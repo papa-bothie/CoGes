@@ -167,6 +167,8 @@ class SignupRequestPage(BaseModel):
     #: Demandes qui attendent l'équipe : le compteur du menu « Demandes ».
     team_queue: int
     smtp_configured: bool
+    #: `COGES_PLATFORM_ALERT_EMAIL` posée : l'équipe est prévenue des demandes à traiter.
+    alert_email_configured: bool
 
 
 class SignupReject(BaseModel):
@@ -196,3 +198,4 @@ class SignupStats(BaseModel):
     #: Délai moyen entre la demande et l'activation, en heures ; `None` sans activation.
     average_hours_to_activation: float | None
     smtp_configured: bool
+    alert_email_configured: bool

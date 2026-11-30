@@ -181,6 +181,8 @@ services:
       # est exigée (check_runtime_env.py). L'API ne fait que savoir si un e-mail part.
       COGES_SIGNUP_ENABLED: ${COGES_SIGNUP_ENABLED:-false}
       COGES_SIGNUP_IP_HASH_KEY: ${COGES_SIGNUP_IP_HASH_KEY:-}
+      # Lue par l'API pour le seul bandeau de la page « Demandes » ; le worker écrit.
+      COGES_PLATFORM_ALERT_EMAIL: ${COGES_PLATFORM_ALERT_EMAIL:-}
       COGES_SUPPORT_WHATSAPP: ${COGES_SUPPORT_WHATSAPP:-221781811756}
       COGES_MERCHANT_URL: https://${COGES_DOMAIN:?}
       # Notifications sur le téléphone (ADR 0120) : les trois ensemble ou aucune ; vides, pas

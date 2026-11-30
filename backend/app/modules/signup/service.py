@@ -489,13 +489,22 @@ def _read(row: Any, known: list[Any] | None = None) -> SignupRequestRead:
     )
 
 
+def alert_email_configured() -> bool:
+    """L'équipe a une adresse où être prévenue (`COGES_PLATFORM_ALERT_EMAIL`)."""
+    return bool((get_settings().platform_alert_email or "").strip())
+
+
 def _known(session: Session, row: Any) -> list[Any]:
-    if row.phone is None and row.email is None:
+    """« Déjà connu » ne sert qu'à décider d'une demande en attente : une demande
+    activée retrouverait sa propre boutique, une refusée ou abandonnée n'a plus rien à
+    décider. La boutique ouverte par la demande est toujours écartée."""
+    if row.status != "pending" or (row.phone is None and row.email is None):
         return []
     return repo.known_accounts(
         session,
         email=None if row.email is None else str(row.email),
         phone=stored_form(row.phone),
+        exclude_company_id=row.activated_company_id,
     )
 
 
@@ -519,6 +528,7 @@ def list_requests(
         page_size=page_size,
         team_queue=repo.team_queue_size(session),
         smtp_configured=mailer.is_configured(),
+        alert_email_configured=alert_email_configured(),
     )
 
 
@@ -599,6 +609,7 @@ def stats(session: Session, *, days: int) -> SignupStats:
             None if row.average_hours is None else round(float(row.average_hours), 1)
         ),
         smtp_configured=mailer.is_configured(),
+        alert_email_configured=alert_email_configured(),
     )
 
 

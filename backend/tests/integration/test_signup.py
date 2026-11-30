@@ -491,6 +491,50 @@ def test_a_known_phone_never_opens_a_second_shop_by_itself(
     assert detail["known_accounts"] and detail["known_accounts"][0]["matched_on"] == "phone"
 
 
+def test_an_activated_request_is_not_known_by_its_own_shop(
+    client: TestClient,
+    owner_engine: Engine,
+    signup_on: None,
+    enqueued: list[tuple[str, dict[str, Any]]],
+    sent: list[dict[str, Any]],
+    admin_headers: dict[str, str],
+) -> None:
+    """La boutique ouverte par la demande n'est pas un compte « déjà connu » : sans ce
+    filtre, toute demande activée s'annonçait doublon d'elle-même."""
+    form = _form()
+    client.post(CREATE, json=form)
+    client.post(VERIFY, json={"token": _verification_token(enqueued, sent)})
+    row = _request(owner_engine, phone_e164=_e164(form["phone"]))
+    assert row.status == "activated" and row.activated_company_id is not None
+    detail = client.get(f"{ADMIN}/{row.id}", headers=admin_headers).json()
+    assert detail["company_id"] == str(row.activated_company_id)
+    assert detail["known_accounts"] == []
+    listed = client.get(ADMIN, params={"status": "activated"}, headers=admin_headers).json()
+    mine = [item for item in listed["items"] if item["id"] == str(row.id)]
+    assert mine and mine[0]["known_accounts"] == []
+
+
+def test_a_pending_request_with_a_manager_phone_is_known(
+    client: TestClient,
+    owner_engine: Engine,
+    signup_on: None,
+    enqueued: list[tuple[str, dict[str, Any]]],
+    sent: list[dict[str, Any]],
+    admin_headers: dict[str, str],
+) -> None:
+    first = _form()
+    client.post(CREATE, json=first)
+    client.post(VERIFY, json={"token": _verification_token(enqueued, sent)})
+    shop = _request(owner_engine, phone_e164=_e164(first["phone"])).activated_company_id
+    # Sans e-mail : la demande attend l'équipe, avec le numéro du gérant de la boutique.
+    client.post(CREATE, json=_form(email=None, phone=first["phone"]))
+    pending = _request(owner_engine, phone_e164=_e164(first["phone"]))
+    assert pending.status == "pending" and pending.path == "team"
+    detail = client.get(f"{ADMIN}/{pending.id}", headers=admin_headers).json()
+    assert [item["company_id"] for item in detail["known_accounts"]] == [str(shop)]
+    assert detail["known_accounts"][0]["matched_on"] == "phone"
+
+
 def test_the_honeypot_writes_nothing(
     client: TestClient, owner_engine: Engine, signup_on: None, enqueued: list[Any]
 ) -> None:
@@ -818,6 +862,46 @@ def test_stats_count_by_path_and_outcome(
     assert after["received_email"] == before["received_email"] + 1
     assert after["received_team"] == before["received_team"] + 1
     assert after["smtp_configured"] is True
+    assert after["alert_email_configured"] is True
+
+
+def test_the_requests_page_says_when_the_team_has_no_alert_address(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    enqueued: list[Any],
+    admin_headers: dict[str, str],
+) -> None:
+    """Le bandeau de la page « Demandes » : l'adresse de l'équipe manque (ADR 0118)."""
+    _settings(monkeypatch, platform_alert_email=None)
+    assert client.get(ADMIN, headers=admin_headers).json()["alert_email_configured"] is False
+    stats = client.get(f"{ADMIN}/stats", headers=admin_headers).json()
+    assert stats["alert_email_configured"] is False
+    _settings(monkeypatch, platform_alert_email="   ")
+    assert client.get(ADMIN, headers=admin_headers).json()["alert_email_configured"] is False
+    _settings(monkeypatch)
+    assert client.get(ADMIN, headers=admin_headers).json()["alert_email_configured"] is True
+
+
+def test_the_team_alert_without_an_address_is_logged_not_silent(
+    monkeypatch: pytest.MonkeyPatch, sent: list[dict[str, Any]]
+) -> None:
+    _settings(monkeypatch, platform_alert_email=None)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        signup_tasks.logger, "warning", lambda message, *_, **__: warnings.append(message)
+    )
+    assert signup_tasks.notify_team.run(str(uuid4())) is False
+    assert signup_tasks.automatic_cap_reached.run() is False
+    assert sent == []
+    assert len(warnings) == 2 and all("COGES_PLATFORM_ALERT_EMAIL" in w for w in warnings)
+
+
+def test_the_team_alert_goes_to_the_team_address(
+    monkeypatch: pytest.MonkeyPatch, sent: list[dict[str, Any]]
+) -> None:
+    _settings(monkeypatch)
+    assert signup_tasks.notify_team.run(str(uuid4())) is True
+    assert sent[-1]["to"] == ["equipe@coges.example.com"]
 
 
 def test_the_shop_code_avoids_reserved_words_and_taken_codes() -> None:

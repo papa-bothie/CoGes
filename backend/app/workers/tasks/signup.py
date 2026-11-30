@@ -17,6 +17,7 @@ Sans SMTP, rien ne part et rien n'échoue (`app/core/mailer.py`).
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +29,8 @@ from app.modules.signup import service as signup_service
 from app.workers.beat import SIGNUP_MAINTENANCE
 from app.workers.celery_app import celery_app
 from app.workers.jobs import tracked_job
+
+logger = logging.getLogger(__name__)
 
 
 def _login_link(slug: str | None = None) -> str:
@@ -83,8 +86,13 @@ def welcome(self: Any, company_id: str, user_id: str) -> bool:
 
 
 def _alert_team(subject: str, lines: list[str]) -> bool:
-    team = get_settings().platform_alert_email
+    team = (get_settings().platform_alert_email or "").strip()
     if not team:
+        # Jamais en silence : sans adresse, personne n'apprend qu'une demande attend.
+        logger.warning(
+            "Alerte de l'équipe non envoyée : COGES_PLATFORM_ALERT_EMAIL est vide",
+            extra={"subject": subject},
+        )
         return False
     link = f"{get_settings().admin_url.rstrip('/')}/demandes"
     return _send(team, emails.team_alert(subject=subject, lines=lines, link=link))
