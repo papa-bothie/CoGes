@@ -226,19 +226,29 @@ SIGNUP_KEY_MIN_LENGTH = 32
 def signup_violations(values: dict[str, str], *, source: str) -> list[str]:
     """Inscription libre-service (ADR 0118) : l'interrupteur vaut true ou false ; ouverte,
     elle exige COGES_SIGNUP_IP_HASH_KEY (HMAC de l'IP, du numéro et de l'e-mail : un
-    sha256 sans clé d'une IPv4 se retrouve en quelques minutes)."""
+    sha256 sans clé d'une IPv4 se retrouve en quelques minutes) et
+    COGES_PLATFORM_ALERT_EMAIL (sans elle, une demande qui attend l'équipe ne prévient
+    personne)."""
     enabled = values.get("COGES_SIGNUP_ENABLED", "false").strip("\"'").lower()
     if enabled not in {"true", "false", ""}:
         return [f"{source} : COGES_SIGNUP_ENABLED vaut true ou false (lu : « {enabled} »)"]
     if enabled != "true":
         return []
+    found: list[str] = []
     key = values.get("COGES_SIGNUP_IP_HASH_KEY", "").strip("\"'")
     if len(key) < SIGNUP_KEY_MIN_LENGTH:
-        return [
+        found.append(
             f"{source} : COGES_SIGNUP_IP_HASH_KEY doit compter {SIGNUP_KEY_MIN_LENGTH} "
             "caractères au moins quand l'inscription est ouverte (openssl rand -hex 32)"
-        ]
-    return []
+        )
+    alert = values.get("COGES_PLATFORM_ALERT_EMAIL", "").strip().strip("\"'").strip()
+    if "@" not in alert:
+        found.append(
+            f"{source} : COGES_PLATFORM_ALERT_EMAIL (adresse de l'équipe) est exigée quand "
+            "l'inscription est ouverte : sans elle, les demandes qui attendent l'équipe ne "
+            "préviennent personne"
+        )
+    return found
 
 
 VAPID_KEYS = ("COGES_VAPID_PUBLIC_KEY", "COGES_VAPID_PRIVATE_KEY", "COGES_VAPID_SUBJECT")

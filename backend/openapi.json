@@ -21368,6 +21368,10 @@
           "smtp_configured": {
             "type": "boolean",
             "title": "Smtp Configured"
+          },
+          "alert_email_configured": {
+            "type": "boolean",
+            "title": "Alert Email Configured"
           }
         },
         "additionalProperties": false,
@@ -21378,7 +21382,8 @@
           "page",
           "page_size",
           "team_queue",
-          "smtp_configured"
+          "smtp_configured",
+          "alert_email_configured"
         ],
         "title": "SignupRequestPage"
       },
@@ -21647,6 +21652,10 @@
           "smtp_configured": {
             "type": "boolean",
             "title": "Smtp Configured"
+          },
+          "alert_email_configured": {
+            "type": "boolean",
+            "title": "Alert Email Configured"
           }
         },
         "additionalProperties": false,
@@ -21661,7 +21670,8 @@
           "pending_team",
           "pending_email",
           "average_hours_to_activation",
-          "smtp_configured"
+          "smtp_configured",
+          "alert_email_configured"
         ],
         "title": "SignupStats"
       },

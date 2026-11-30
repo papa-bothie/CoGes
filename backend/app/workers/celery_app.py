@@ -174,9 +174,14 @@ def _prepare_worker(**_: Any) -> None:
     from app.workers.preflight import (  # noqa: PLC0415
         RedisEvictionPolicyError,
         check_redis_eviction_policy,
+        check_signup_alert,
     )
 
     init_sentry("worker", celery=True)
+    check_signup_alert(
+        signup_enabled=settings.signup_enabled,
+        platform_alert_email=settings.platform_alert_email,
+    )
     try:
         check_redis_eviction_policy(redis_client(), settings.env)
     except RedisEvictionPolicyError:

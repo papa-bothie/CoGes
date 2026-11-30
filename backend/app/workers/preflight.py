@@ -47,3 +47,16 @@ def check_redis_eviction_policy(client: redis.Redis, env: str) -> str | None:
         raise RedisEvictionPolicyError(message)
     logger.warning(message)
     return policy
+
+
+def check_signup_alert(*, signup_enabled: bool, platform_alert_email: str | None) -> bool:
+    """Inscription ouverte sans adresse d'équipe (ADR 0118) : les demandes qui attendent
+    l'équipe et le plafond automatique ne préviennent personne. Avertit, sans refuser :
+    `check_runtime_env.py` bloque déjà le déploiement sur le VPS. Rend vrai si tout va."""
+    if not signup_enabled or (platform_alert_email or "").strip():
+        return True
+    logger.warning(
+        "Inscription ouverte sans COGES_PLATFORM_ALERT_EMAIL : l'équipe ne sera pas "
+        "prévenue des demandes qui l'attendent (docs/runbooks/inscriptions.md)."
+    )
+    return False

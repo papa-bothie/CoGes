@@ -335,6 +335,16 @@ def test_the_script_and_the_api_agree_that_mfa_is_required() -> None:
         ("COGES_SIGNUP_ENABLED=true\n", "COGES_SIGNUP_IP_HASH_KEY doit compter 32"),
         ("COGES_SIGNUP_ENABLED=true\nCOGES_SIGNUP_IP_HASH_KEY=courte\n", "32 caractères"),
         ("COGES_SIGNUP_ENABLED=oui\n", "COGES_SIGNUP_ENABLED vaut true ou false"),
+        (
+            "COGES_SIGNUP_ENABLED=true\nCOGES_SIGNUP_IP_HASH_KEY=" + "a" * 64 + "\n",
+            "COGES_PLATFORM_ALERT_EMAIL (adresse de l'équipe) est exigée",
+        ),
+        (
+            "COGES_SIGNUP_ENABLED=true\nCOGES_SIGNUP_IP_HASH_KEY="
+            + "a" * 64
+            + "\nCOGES_PLATFORM_ALERT_EMAIL=\n",
+            "COGES_PLATFORM_ALERT_EMAIL (adresse de l'équipe) est exigée",
+        ),
     ],
 )
 def test_an_open_signup_needs_its_hash_key(
@@ -350,7 +360,9 @@ def test_an_open_signup_needs_its_hash_key(
     [
         "",
         "COGES_SIGNUP_ENABLED=false\n",
-        "COGES_SIGNUP_ENABLED=true\nCOGES_SIGNUP_IP_HASH_KEY=" + "a" * 64 + "\n",
+        "COGES_SIGNUP_ENABLED=true\nCOGES_SIGNUP_IP_HASH_KEY="
+        + "a" * 64
+        + "\nCOGES_PLATFORM_ALERT_EMAIL=equipe@exemple.sn\n",
     ],
 )
 def test_a_closed_signup_or_a_keyed_one_passes(tmp_path: Path, lines: str) -> None:

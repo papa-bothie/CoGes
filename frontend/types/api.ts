@@ -7775,6 +7775,8 @@ export interface components {
       team_queue: number;
       /** Smtp Configured */
       smtp_configured: boolean;
+      /** Alert Email Configured */
+      alert_email_configured: boolean;
     };
     /** SignupRequestRead */
     SignupRequestRead: {
@@ -7851,6 +7853,8 @@ export interface components {
       average_hours_to_activation: number | null;
       /** Smtp Configured */
       smtp_configured: boolean;
+      /** Alert Email Configured */
+      alert_email_configured: boolean;
     };
     /**
      * SignupVerified

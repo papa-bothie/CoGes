@@ -245,8 +245,15 @@ def team_queue_size(session: Session) -> int:
     )
 
 
-def known_accounts(session: Session, *, email: str | None, phone: str | None) -> list[Any]:
-    """Où ce numéro ou cet e-mail ont déjà un compte (colonnes accordées à l'équipe)."""
+def known_accounts(
+    session: Session,
+    *,
+    email: str | None,
+    phone: str | None,
+    exclude_company_id: UUID | None = None,
+) -> list[Any]:
+    """Où ce numéro ou cet e-mail ont déjà un compte (colonnes accordées à l'équipe),
+    hors la boutique que la demande a elle-même ouverte (`exclude_company_id`)."""
     return list(
         session.execute(
             text(
@@ -257,12 +264,13 @@ def known_accounts(session: Session, *, email: str | None, phone: str | None) ->
                             ELSE 'email' END AS matched_on
                   FROM users u JOIN companies c ON c.id = u.company_id
                  WHERE u.deleted_at IS NULL AND c.deleted_at IS NULL
+                   AND (CAST(:exclude AS uuid) IS NULL OR c.id <> CAST(:exclude AS uuid))
                    AND ((CAST(:phone AS text) IS NOT NULL AND u.phone = CAST(:phone AS text))
                         OR (CAST(:email AS text) IS NOT NULL AND u.email = CAST(:email AS citext)))
                  ORDER BY c.name
                 """
             ),
-            {"email": email, "phone": phone},
+            {"email": email, "phone": phone, "exclude": exclude_company_id},
         ).all()
     )
 
