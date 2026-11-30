@@ -26,7 +26,9 @@ sudo sed -i 's/^COGES_SIGNUP_ENABLED=.*/COGES_SIGNUP_ENABLED=true/' /etc/coges/c
 sudo -u deploy /opt/coges/deploy.sh production <version en place>   # relit l'environnement
 ```
 
-`check_runtime_env.py` refuse de démarrer si la clé manque. Le bouton paraît sur la vitrine
+`check_runtime_env.py` refuse de démarrer si la clé ou `COGES_PLATFORM_ALERT_EMAIL` (adresse
+de l'équipe, ADR 0135) manque. Sans cette adresse, le worker l'écrit au démarrage et à
+chaque alerte non envoyée, et la page « Demandes » de l'administration l'affiche en bandeau. Le bouton paraît sur la vitrine
 et sur la connexion **dans les 5 minutes** (pages relues par le serveur toutes les 5 minutes).
 
 ### Le bouton n'apparaît pas
