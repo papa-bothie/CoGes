@@ -75,6 +75,13 @@ export function RequestList() {
           l&apos;équipe (docs/runbooks/emails.md).
         </Notice>
       )}
+      {stats && !stats.alert_email_configured && (
+        <Notice tone="attention">
+          Aucune adresse d&apos;équipe n&apos;est configurée (COGES_PLATFORM_ALERT_EMAIL) : personne
+          n&apos;est prévenu par e-mail quand une demande attend l&apos;équipe. Consultez cette page
+          régulièrement (docs/runbooks/inscriptions.md).
+        </Notice>
+      )}
       {stats && <StatsCard stats={stats} />}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="File">
