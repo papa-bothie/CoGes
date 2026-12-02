@@ -11,7 +11,7 @@ l'écran. Sur Pro, « Devis » porte un cadenas et propose de passer à Business
 1. **Vendre → Devis → Nouveau devis.**
 2. **Le client** : choisissez un client déjà enregistré, ou « Nouveau client » avec son nom
    et son téléphone. Le client nouveau n'est pas ajouté à vos clients tout de suite : sa
-   fiche n'est créée que si le devis devient une vente. Si son numéro est déjà connu, CoGes
+   fiche n'est créée qu'à l'encaissement de la vente. Si son numéro est déjà connu, CoGes
    reprend la fiche existante.
 3. **Les articles** : cherchez-les dans votre catalogue. Pour chaque ligne, vous pouvez
    changer la quantité, le prix et la remise. Le prix laissé vide est celui du catalogue.
@@ -30,7 +30,8 @@ Un devis ne touche ni au stock, ni à la caisse, ni aux dettes, ni aux chiffres 
   « Ce document n'est pas une facture ».
 - **Les statuts** : En négociation, Accepté par le client, Refusé par le client. Un devis
   se modifie tant qu'il n'est ni refusé, ni expiré, ni transformé.
-- **L'expiration** : à la date dépassée, le devis passe **Expiré**, sauf s'il est accepté.
+- **L'expiration** : à la date dépassée, le devis passe **Expiré**, sauf s'il est accepté
+  ou si sa vente est en cours (transformé la veille, il s'encaisse encore le lendemain).
   Trois jours avant, CoGes vous prévient (une seule fois) pour relancer votre client.
   CoGes n'écrit jamais au client lui-même.
 - **Dupliquer** : un nouveau devis, avec un nouveau numéro, le même client et les mêmes
@@ -55,7 +56,8 @@ Sur la fiche du devis, le **Suivi** montre tout le chemin : Devis → Vente → 
 ## Faire un bon de livraison
 
 1. Ouvrez une **vente validée** et touchez **Bon de livraison**. Il n'y a qu'un seul bon
-   par vente. Si le bon existe déjà, le bouton l'ouvre.
+   en cours par vente : si le bon existe déjà, le bouton l'ouvre. Un bon annulé peut être
+   refait.
 2. Remplissez l'adresse, le quartier, un repère, la personne qui reçoit et son téléphone
    (c'est le client par défaut), et le livreur si vous voulez.
 3. **Les prix sont masqués par défaut.** Cochez « Afficher les prix sur le bon » pour les

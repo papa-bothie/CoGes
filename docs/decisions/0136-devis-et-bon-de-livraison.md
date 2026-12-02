@@ -52,10 +52,14 @@ L'architecture impose une contrainte. Le module des ventes est **sous** celui de
    pas voir qu'il vendait moins que le devis.
 
 **Client rapide (question posée)**
-1. **Le devis garde le nom et le téléphone ; la fiche client est créée à la transformation
-   (retenue).** `customers_service.find_or_create` reprend un client vivant au même numéro
-   (9 derniers chiffres, signes ignorés), sinon il crée la fiche. Les prospects qui
-   n'achètent pas ne remplissent pas la liste des clients.
+1. **Le devis garde le nom et le téléphone ; la fiche client est créée à la confirmation de
+   la vente (retenue, précisée par le propriétaire avant fusion).** « Transformer » pose le
+   client rapide en attente sur le brouillon (`sales.pending_customer_name|phone`). À la
+   confirmation, dans la même transaction, `customers_service.find_or_create` reprend un
+   client vivant au même numéro (9 derniers chiffres, signes ignorés), sinon il crée la
+   fiche. Une transformation abandonnée ne crée personne. Un client choisi à la caisse
+   remplace le client rapide. Les prospects qui n'achètent pas ne remplissent pas la liste
+   des clients.
 2. Créer la fiche tout de suite, comme l'écran de vente.
 
 **Navigation (question posée)**
@@ -96,6 +100,9 @@ L'architecture impose une contrainte. Le module des ventes est **sous** celui de
   `quote_lines_guard` (`CG062`) et `quotes_guard` (`CG061`) verrouillent un devis transformé.
 - Un devis échu se lit « expiré » tout de suite, sans attendre la nuit (`effective_status`).
   Brouillon, envoyé et en négociation expirent ; un devis accepté n'expire jamais.
+- Un devis dont la vente est un **brouillon vivant** n'expire pas, ni à la lecture ni la
+  nuit (`sales_service.quotes_with_live_draft`). Transformé le soir, il se confirme encore
+  le lendemain. Il n'est pas relancé non plus.
 
 **Transformation**
 - `POST /quotes/{id}/convert` part d'un devis envoyé, en négociation ou accepté. Il
@@ -141,8 +148,10 @@ Aucun nouveau type d'événement n'est créé.
 **Table et numéros**
 - `delivery_notes` est en RLS FORCE. Les numéros `BL-000001` viennent de
   `document_counters`.
-- Il y a **un seul bon par vente**, même annulé (`delivery_notes_sale_uq`). Le test le
-  vérifie en concurrence, à 6 appels.
+- Il y a **un seul bon vivant par vente**. `delivery_notes_sale_uq` est un index unique
+  partiel, hors bons annulés : un bon annulé se refait. Le test le vérifie en concurrence, à
+  6 appels, et sur un bon annulé puis refait. La liste par vente rend le bon vivant
+  d'abord.
 - Un bon se crée seulement sur une vente confirmée : le service refuse avec
   `delivery_sale_not_confirmed`, et la base aussi (`CG063`).
 - Les lignes **ne sont pas recopiées**. Ce sont celles de la vente, lues par
