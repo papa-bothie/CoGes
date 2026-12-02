@@ -41,7 +41,7 @@ def list_delivery_notes(
     sale_id: Annotated[UUID | None, Query()] = None,
 ) -> DeliveryNotePage:
     """« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon
-    d'une vente (aucun ou un seul)."""
+    d'une vente : le vivant d'abord, puis ses bons annulés."""
     notes, total = service.list_notes(
         tenant.session,
         tenant.ctx,

@@ -2,7 +2,8 @@
 
 Ajout seul, rétrocompatible (ADR 0083).
 
-- **`delivery_notes`** : un bon par vente confirmée, jamais deux (`delivery_notes_sale_uq`),
+- **`delivery_notes`** : un bon vivant par vente confirmée (`delivery_notes_sale_uq`, index
+  partiel hors bons annulés : un bon annulé se refait),
   numéroté `BL-000001` par `document_counters`. Un document, pas un mouvement : il ne
   touche ni au stock, ni à la caisse. Les lignes ne sont **pas** recopiées : ce sont
   celles de la vente, lues à l'affichage.
@@ -68,8 +69,6 @@ def upgrade() -> None:
           updated_at      timestamptz NOT NULL DEFAULT now(),
           CONSTRAINT delivery_notes_tenant_uq UNIQUE (company_id, id),
           CONSTRAINT delivery_notes_no_uq UNIQUE (company_id, delivery_no),
-          -- Un seul bon par vente (L1), même annulé.
-          CONSTRAINT delivery_notes_sale_uq UNIQUE (company_id, sale_id),
           CONSTRAINT delivery_notes_sale_fk FOREIGN KEY (company_id, sale_id)
             REFERENCES sales (company_id, id),
           CONSTRAINT delivery_notes_created_by_fk FOREIGN KEY (company_id, created_by)
@@ -89,6 +88,11 @@ def upgrade() -> None:
           )
         )
         """
+    )
+    # Un seul bon vivant par vente (L1) : un bon annulé laisse la place à un nouveau.
+    op.execute(
+        "CREATE UNIQUE INDEX delivery_notes_sale_uq ON delivery_notes (company_id, sale_id) "
+        "WHERE status <> 'cancelled'"
     )
     op.execute(
         "CREATE INDEX delivery_notes_company_status "

@@ -243,6 +243,9 @@ class SaleRead(BaseModel):
     correction_seconds_left: int | None = None
     #: Le devis d'où vient la vente (ADR 0136), ou `None`.
     quote_id: UUID | None = None
+    #: Client rapide du devis, sans fiche jusqu'à la confirmation (brouillon seulement).
+    pending_customer_name: str | None = None
+    pending_customer_phone: str | None = None
     #: La vente annulée que ce brouillon (ou cette vente) remplace.
     corrects_sale: SaleLink | None = None
     #: La vente qui remplace celle-ci : `draft` tant qu'elle n'est pas réencaissée.

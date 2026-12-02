@@ -422,14 +422,36 @@ def test_conversion_beyond_stock_is_prefilled_but_never_sold(
     assert _stock_of(api_client, token, product) == Decimal("0")
 
 
-def test_a_quick_customer_becomes_a_customer_at_conversion_only(
+def test_a_quick_customer_becomes_a_customer_at_confirmation_only(
     api_client: TestClient, token: str, shop: DemoCompany, session_factory: sessionmaker[Any]
 ) -> None:
+    """Transformer ne crée aucune fiche : une transformation abandonnée ne laisse personne.
+    La fiche naît à la confirmation de la vente, ou se retrouve par le téléphone."""
     product = _make_product(api_client, token)
     phone = f"77 {uuid4().int % 1000:03d} {uuid4().int % 100:02d} {uuid4().int % 100:02d}"
-    customers_before = read_scalar_in_tenant(
-        session_factory, shop.company_id, "SELECT count(*) FROM customers"
+
+    def customers() -> int:
+        return int(
+            read_scalar_in_tenant(
+                session_factory, shop.company_id, "SELECT count(*) FROM customers"
+            )
+        )
+
+    before = customers()
+    abandoned = _quote(
+        api_client,
+        token,
+        [{"product_id": product, "qty": "1"}],
+        customer_name="Prospect abandonné",
+        customer_phone="70 000 00 01",
     )
+    _status(api_client, token, abandoned["id"], "sent")
+    draft = _convert(api_client, token, abandoned["id"]).json()["sale_id"]
+    draft_read = api_client.get(f"/api/v1/sales/{draft}", headers=auth_headers(token)).json()
+    assert draft_read["customer_id"] is None
+    assert draft_read["pending_customer_name"] == "Prospect abandonné"
+    assert customers() == before
+
     quote = _quote(
         api_client,
         token,
@@ -438,14 +460,15 @@ def test_a_quick_customer_becomes_a_customer_at_conversion_only(
         customer_phone=phone,
     )
     _status(api_client, token, quote["id"], "sent")
-    assert (
-        read_scalar_in_tenant(session_factory, shop.company_id, "SELECT count(*) FROM customers")
-        == customers_before
-    )
-
     sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    assert customers() == before
+    # À crédit : la fiche naît avant la dette, dans la même transaction.
+    confirmed = _confirm(api_client, token, sale_id, paid="0")
+    assert confirmed.status_code == 200, confirmed.text
+    assert customers() == before + 1
     sale = api_client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()
     assert sale["customer_name"] == "Moussa Diallo"
+    assert sale["pending_customer_name"] is None
 
     # Même téléphone, écrit autrement : la même fiche, jamais un doublon.
     other = _quote(
@@ -457,8 +480,33 @@ def test_a_quick_customer_becomes_a_customer_at_conversion_only(
     )
     _status(api_client, token, other["id"], "sent")
     other_sale = _convert(api_client, token, other["id"]).json()["sale_id"]
+    assert _confirm(api_client, token, other_sale).status_code == 200
     other_read = api_client.get(f"/api/v1/sales/{other_sale}", headers=auth_headers(token)).json()
     assert other_read["customer_id"] == sale["customer_id"]
+    assert customers() == before + 1
+
+
+def test_a_customer_picked_at_the_till_replaces_the_quick_one(
+    api_client: TestClient, token: str, shop: DemoCompany, session_factory: sessionmaker[Any]
+) -> None:
+    product = _make_product(api_client, token)
+    chosen = _make_customer(api_client, token)
+    quote = _quote(api_client, token, [{"product_id": product, "qty": "1"}], customer_name="X")
+    _status(api_client, token, quote["id"], "sent")
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    patched = api_client.patch(
+        f"/api/v1/sales/{sale_id}", headers=auth_headers(token), json={"customer_id": chosen}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["pending_customer_name"] is None
+    before = read_scalar_in_tenant(
+        session_factory, shop.company_id, "SELECT count(*) FROM customers"
+    )
+    assert _confirm(api_client, token, sale_id).status_code == 200
+    after = read_scalar_in_tenant(
+        session_factory, shop.company_id, "SELECT count(*) FROM customers"
+    )
+    assert after == before
 
 
 def test_duplicate_takes_current_catalogue_prices(api_client: TestClient, token: str) -> None:
@@ -567,6 +615,46 @@ def test_expiry_and_reminder_are_idempotent(
     # Accepté : il n'expire jamais.
     assert stored(accepted["id"]) == "accepted"
     assert stored(soon["id"]) == "sent"
+
+
+def test_a_quote_converted_in_the_evening_is_confirmed_the_next_morning(
+    api_client: TestClient,
+    token: str,
+    shop: DemoCompany,
+    session_factory: sessionmaker[Any],
+    workers_bound_to_test_database: None,
+) -> None:
+    """Transformé la veille de son échéance, le devis ne passe pas « expiré » la nuit tant
+    que sa vente est un brouillon : la confirmation du lendemain est acceptée."""
+    product = _make_product(api_client, token)
+    quote = _quote(api_client, token, [{"product_id": product, "qty": "1"}])
+    _status(api_client, token, quote["id"], "sent")
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    _backdate(
+        session_factory, shop.company_id, quote["id"], valid_until=date.today() - timedelta(days=1)
+    )
+
+    quotes_daily(str(shop.company_id), date.today().isoformat())
+    stored = read_scalar_in_tenant(
+        session_factory,
+        shop.company_id,
+        "SELECT status FROM quotes WHERE id = :id",
+        {"id": quote["id"]},
+    )
+    assert stored == "sent"
+    read = api_client.get(f"/api/v1/quotes/{quote['id']}", headers=auth_headers(token)).json()
+    assert read["status"] == "sent" and read["convertible"] is True
+    # « Transformer » rouvre le même brouillon, même échu.
+    assert _convert(api_client, token, quote["id"]).json()["sale_id"] == sale_id
+
+    confirmed = _confirm(api_client, token, sale_id)
+    assert confirmed.status_code == 200, confirmed.text
+    assert (
+        api_client.get(f"/api/v1/quotes/{quote['id']}", headers=auth_headers(token)).json()[
+            "status"
+        ]
+        == "converted"
+    )
 
 
 def test_the_service_never_reminds_twice(

@@ -4724,7 +4724,7 @@
           "delivery_notes"
         ],
         "summary": "List Delivery Notes",
-        "description": "« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon\nd'une vente (aucun ou un seul).",
+        "description": "« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon\nd'une vente : le vivant d'abord, puis ses bons annulés.",
         "operationId": "list_delivery_notes_api_v1_delivery_notes_get",
         "parameters": [
           {
@@ -22175,6 +22175,28 @@
             ],
             "title": "Quote Id"
           },
+          "pending_customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Customer Name"
+          },
+          "pending_customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Customer Phone"
+          },
           "corrects_sale": {
             "anyOf": [
               {
@@ -22680,6 +22702,28 @@
               }
             ],
             "title": "Quote Id"
+          },
+          "pending_customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Customer Name"
+          },
+          "pending_customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Customer Phone"
           },
           "corrects_sale": {
             "anyOf": [

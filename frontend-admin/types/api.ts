@@ -1566,7 +1566,7 @@ export interface paths {
     /**
      * List Delivery Notes
      * @description « À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon
-     *     d'une vente (aucun ou un seul).
+     *     d'une vente : le vivant d'abord, puis ses bons annulés.
      */
     get: operations["list_delivery_notes_api_v1_delivery_notes_get"];
     put?: never;
@@ -7886,6 +7886,10 @@ export interface components {
       correction_seconds_left?: number | null;
       /** Quote Id */
       quote_id?: string | null;
+      /** Pending Customer Name */
+      pending_customer_name?: string | null;
+      /** Pending Customer Phone */
+      pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
       /** Seller Name */
@@ -8032,6 +8036,10 @@ export interface components {
       correction_seconds_left?: number | null;
       /** Quote Id */
       quote_id?: string | null;
+      /** Pending Customer Name */
+      pending_customer_name?: string | null;
+      /** Pending Customer Phone */
+      pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
     };

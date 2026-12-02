@@ -17,6 +17,8 @@ la colonne nouvelles, et n'écrit jamais `sales.quote_id`.
   non annulée par devis (`sales_quote_live_uq`). À la confirmation, dans la même
   transaction, `sale_confirm_converts_quote` passe le devis en `converted` avec le lien
   vers la vente, ou refuse (`CG060`) s'il n'est plus transformable.
+  `sales.pending_customer_name|phone` : le client rapide du devis, en attente sur le
+  brouillon ; la fiche client n'est créée qu'à la confirmation.
 - Permissions `quotes:read|create|update|convert` (verbe `convert` ajouté au vocabulaire),
   type d'alerte `quote_expiring`, droit d'offre `quotes` pour Business et Premium.
 - RLS FORCE sur les deux tables ; `coges_analytics` n'y a aucun accès.
@@ -113,6 +115,9 @@ def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS sale_confirm_converts_quote()")
     op.execute("DROP INDEX IF EXISTS sales_quote_live_uq")
     op.execute("ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_quote_fk")
+    op.execute("ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_pending_customer_check")
+    op.execute("ALTER TABLE sales DROP COLUMN IF EXISTS pending_customer_phone")
+    op.execute("ALTER TABLE sales DROP COLUMN IF EXISTS pending_customer_name")
     op.execute("ALTER TABLE sales DROP COLUMN IF EXISTS quote_id")
     op.execute("DROP TABLE quote_lines")
     op.execute("DROP TABLE quotes")
@@ -293,6 +298,21 @@ def _rls(table: str) -> None:
 
 def _sales_quote_link() -> None:
     op.execute("ALTER TABLE sales ADD COLUMN quote_id uuid")
+    # Client rapide d'un devis, en attente : sa fiche n'est créée qu'à la confirmation de la
+    # vente ; une transformation abandonnée ne laisse aucun client derrière elle.
+    op.execute(
+        """
+        ALTER TABLE sales
+          ADD COLUMN pending_customer_name text,
+          ADD COLUMN pending_customer_phone text,
+          ADD CONSTRAINT sales_pending_customer_check CHECK (
+            (pending_customer_name IS NULL AND pending_customer_phone IS NULL)
+            OR (customer_id IS NULL AND status = 'draft'
+                AND char_length(btrim(pending_customer_name)) BETWEEN 1 AND 120
+                AND coalesce(char_length(pending_customer_phone), 0) <= 32)
+          )
+        """
+    )
     op.execute(
         "ALTER TABLE sales ADD CONSTRAINT sales_quote_fk FOREIGN KEY (company_id, quote_id) "
         "REFERENCES quotes (company_id, id)"

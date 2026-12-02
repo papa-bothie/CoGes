@@ -14,7 +14,10 @@ import { displayNumber } from "@/lib/units";
 
 const t = labels.deliveries;
 
-/** Le bon de livraison d'une vente, s'il existe (`null` sinon) ; `undefined` sans le droit. */
+/**
+ * Le bon de livraison vivant d'une vente (`null` s'il n'y en a pas, ou seulement des bons
+ * annulés : un bon annulé se refait) ; `undefined` sans le droit.
+ */
 export function useSaleDeliveryNote(saleId: string, enabled = true) {
   const canRead = usePermission("deliveries:read");
   return useQuery({
@@ -23,7 +26,7 @@ export function useSaleDeliveryNote(saleId: string, enabled = true) {
       const page = await unwrap(
         api.GET("/api/v1/delivery-notes", { params: { query: { sale_id: saleId } } }),
       );
-      return page.items[0] ?? null;
+      return page.items.find((item) => item.status !== "cancelled") ?? null;
     },
     enabled: canRead && enabled,
   });

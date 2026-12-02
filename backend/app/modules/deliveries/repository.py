@@ -31,9 +31,21 @@ class DeliveryNoteRepository(TenantRepository[DeliveryNote]):
         )
         return self.session.execute(stmt).scalar_one_or_none()
 
-    def for_sale(self, sale_id: UUID) -> DeliveryNote | None:
-        stmt = self._select().where(DeliveryNote.sale_id == sale_id)
+    def live_for_sale(self, sale_id: UUID) -> DeliveryNote | None:
+        """Le bon non annulé de la vente : un seul au plus (`delivery_notes_sale_uq`)."""
+        stmt = self._select().where(
+            DeliveryNote.sale_id == sale_id, DeliveryNote.status != "cancelled"
+        )
         return self.session.execute(stmt).scalar_one_or_none()
+
+    def all_for_sale(self, sale_id: UUID) -> Sequence[DeliveryNote]:
+        """Les bons de la vente, le vivant d'abord, puis les annulés du plus récent."""
+        stmt = (
+            self._select()
+            .where(DeliveryNote.sale_id == sale_id)
+            .order_by(_STATUS_ORDER, DeliveryNote.created_at.desc(), DeliveryNote.id.desc())
+        )
+        return list(self.session.execute(stmt).scalars())
 
     def page_filtered(
         self,

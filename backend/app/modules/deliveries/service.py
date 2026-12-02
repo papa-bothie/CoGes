@@ -143,8 +143,8 @@ def list_notes(
 ) -> tuple[Sequence[DeliveryNote], int]:
     repository = DeliveryNoteRepository(session, ctx)
     if sale_id is not None:
-        note = repository.for_sale(sale_id)
-        return ([note], 1) if note is not None else ([], 0)
+        notes = repository.all_for_sale(sale_id)
+        return notes, len(notes)
     term = (search or "").strip() or None
     sale_ids: list[UUID] = []
     if term:
@@ -220,12 +220,13 @@ def build_detail(session: Session, ctx: TenantContext, note: DeliveryNote) -> De
 
 
 def create_note(session: Session, ctx: TenantContext, payload: DeliveryNoteCreate) -> DeliveryNote:
-    """Bon d'une vente validée, un seul par vente (L1). Récepteur omis : le client."""
+    """Bon d'une vente validée, un seul vivant par vente (L1) : un bon annulé se refait.
+    Récepteur omis : le client."""
     sale = sales_service.get_sale(session, ctx, payload.sale_id)
     details = {"sale_id": str(sale.id)}
     if sale.status != "confirmed":
         raise DeliverySaleNotConfirmedError(details={**details, "status": sale.status})
-    existing = DeliveryNoteRepository(session, ctx).for_sale(sale.id)
+    existing = DeliveryNoteRepository(session, ctx).live_for_sale(sale.id)
     if existing is not None:
         raise DeliveryNoteExistsError(details={**details, "delivery_note_id": str(existing.id)})
 

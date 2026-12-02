@@ -359,9 +359,11 @@ export function SaleEditor({
   const total = wholeUnits(data?.total);
   const partCheck = partPaymentCheck(paidInput, total, currency);
   const change = changeDue(typedAmount(given), total);
-  const customerName = saleId ? data?.customer_name : pendingCustomer?.name;
+  // Client rapide d'un devis (ADR 0136) : nommé ici, sa fiche naît à l'encaissement.
+  const quickCustomer = saleId ? (data?.pending_customer_name ?? null) : null;
+  const customerName = saleId ? (data?.customer_name ?? quickCustomer) : pendingCustomer?.name;
   const customerId = saleId ? data?.customer_id : pendingCustomer?.id;
-  const needCustomer = mode !== "full" && !customerId;
+  const needCustomer = mode !== "full" && !customerId && !quickCustomer;
 
   const paidAmount = (): string | null => {
     if (!data) return null;
@@ -399,7 +401,11 @@ export function SaleEditor({
     onSuccess: (confirmed: SaleDetail) => {
       draft.clear();
       idempotency.renew();
-      setDone({ sale: confirmed, line: successLine(confirmed), phone: customerPhone });
+      setDone({
+        sale: confirmed,
+        line: successLine(confirmed),
+        phone: customerPhone ?? data?.pending_customer_phone ?? null,
+      });
       queryClient.setQueryData(queryKeys.sales.detail(confirmed.id), confirmed);
       for (const key of [queryKeys.sales.all, queryKeys.stock.all, queryKeys.dashboard]) {
         void queryClient.invalidateQueries({ queryKey: key });
@@ -552,7 +558,9 @@ export function SaleEditor({
                     {customerName ?? labels.kit.walkIn}
                   </span>
                   <span className="block text-muted-foreground">
-                    {customerName ? (customerPhone ?? "") : t.walkInHint}
+                    {customerName
+                      ? (customerPhone ?? data?.pending_customer_phone ?? "")
+                      : t.walkInHint}
                   </span>
                 </span>
                 <span className="font-bold text-clients-encre">{t.change}</span>

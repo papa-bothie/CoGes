@@ -119,8 +119,14 @@ def today(session: Session, ctx: TenantContext) -> date:
     return clock.today_in(companies_service.get_timezone(session, ctx))
 
 
-def effective_status(quote: Quote, on: date) -> str:
-    """Le statut tel qu'il est vraiment : un devis échu est expiré, même avant la nuit."""
+def effective_status(quote: Quote, on: date, *, drafting: bool = False) -> str:
+    """Le statut tel qu'il est vraiment : un devis échu est expiré, même avant la nuit.
+
+    `drafting` : sa vente est un brouillon en cours. Il n'expire pas alors : le commerçant
+    l'a transformé avant l'échéance, la vente se confirme encore le lendemain.
+    """
+    if drafting:
+        return quote.status
     if quote.status in EXPIRING_STATUSES and quote.valid_until < on:
         return "expired"
     return quote.status
@@ -231,7 +237,7 @@ def _read(
     sale: Any,
     names: dict[UUID, str],
 ) -> QuoteRead:
-    status = effective_status(quote, on)
+    status = effective_status(quote, on, drafting=sale is not None and sale.status == "draft")
     totals = totals or _EMPTY
     expires = (quote.valid_until - on).days if status in EXPIRING_STATUSES else None
     return QuoteRead(
@@ -347,8 +353,12 @@ def create_quote(session: Session, ctx: TenantContext, payload: QuoteCreate) -> 
     return quote
 
 
-def _assert_editable(quote: Quote, on: date) -> None:
-    status = effective_status(quote, on)
+def _drafting(session: Session, ctx: TenantContext, quote: Quote) -> bool:
+    return quote.id in sales_service.quotes_with_live_draft(session, ctx, [quote.id])
+
+
+def _assert_editable(quote: Quote, on: date, *, drafting: bool) -> None:
+    status = effective_status(quote, on, drafting=drafting)
     if status not in EDITABLE_STATUSES:
         raise QuoteNotEditableError(details={"quote_id": str(quote.id), "status": status})
 
@@ -358,7 +368,7 @@ def update_quote(
 ) -> Quote:
     """Modifie un devis tant qu'il n'est ni transformé, ni refusé, ni expiré (D4)."""
     quote = _locked(session, ctx, quote_id)
-    _assert_editable(quote, today(session, ctx))
+    _assert_editable(quote, today(session, ctx), drafting=_drafting(session, ctx, quote))
     fields = payload.model_fields_set
     if fields & {"customer_id", "customer_name", "customer_phone"}:
         _set_customer(
@@ -395,7 +405,7 @@ def change_status(
     """
     quote = _locked(session, ctx, quote_id)
     on = today(session, ctx)
-    current = effective_status(quote, on)
+    current = effective_status(quote, on, drafting=_drafting(session, ctx, quote))
     target = payload.status
     if current == target:
         return quote
@@ -450,29 +460,34 @@ def convert_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quote
     Le devis est verrouillé : deux appuis simultanés ouvrent un seul brouillon. Rien n'est
     vendu ici : la vente se confirme sur l'écran de vente, après les retouches du
     commerçant, et c'est cette confirmation qui passe le devis en « transformé ».
-    Client rapide : sa fiche est retrouvée par le téléphone ou créée maintenant.
+    Client rapide : il reste en attente sur le brouillon ; sa fiche est retrouvée par le
+    téléphone ou créée à la confirmation de la vente, jamais ici.
     """
     quote = _locked(session, ctx, quote_id)
-    status = effective_status(quote, today(session, ctx))
+    existing = sales_service.live_sale_for_quote(session, ctx, quote.id)
+    status = effective_status(
+        quote,
+        today(session, ctx),
+        drafting=existing is not None and existing.status == "draft",
+    )
     if status not in CONVERTIBLE_STATUSES:
         raise QuoteNotConvertibleError(details={"quote_id": str(quote.id), "status": status})
-    existing = sales_service.live_sale_for_quote(session, ctx, quote.id)
     if existing is not None:
         return QuoteConversion(sale_id=existing.id, sale_no=existing.sale_no)
     lines = QuoteLineRepository(session, ctx).live_for(quote.id)
     if not lines:
         raise QuoteEmptyError(details={"quote_id": str(quote.id)})
-    customer_id = quote.customer_id
-    if customer_id is None:
-        assert quote.customer_name is not None
-        customer_id = customers_service.find_or_create(
-            session, ctx, name=quote.customer_name, phone=quote.customer_phone
-        ).id
+    pending = (
+        None
+        if quote.customer_id is not None or quote.customer_name is None
+        else (quote.customer_name, quote.customer_phone)
+    )
     sale = sales_service.open_draft_for_quote(
         session,
         ctx,
         quote_id=quote.id,
-        customer_id=customer_id,
+        customer_id=quote.customer_id,
+        pending_customer=pending,
         lines=[
             sales_service.QuoteDraftLine(
                 product_id=line.product_id,
@@ -498,9 +513,17 @@ class ExpiringQuote:
 
 
 def expire_overdue(session: Session, ctx: TenantContext, on: date | None = None) -> int:
-    """Passe en « expiré » les devis échus encore ouverts. Idempotent : rend le compte."""
+    """Passe en « expiré » les devis échus encore ouverts. Idempotent : rend le compte.
+
+    Un devis dont la vente est un brouillon en cours n'expire pas : transformé le soir, il
+    se confirme encore le lendemain matin (ADR 0136).
+    """
     reference = on or today(session, ctx)
-    quotes = QuoteRepository(session, ctx).to_expire(reference)
+    candidates = QuoteRepository(session, ctx).to_expire(reference)
+    drafting = sales_service.quotes_with_live_draft(
+        session, ctx, [quote.id for quote in candidates]
+    )
+    quotes = [quote for quote in candidates if quote.id not in drafting]
     for quote in quotes:
         quote.status = "expired"
     _flush(session, details={})
@@ -516,9 +539,14 @@ def take_reminders(
     même si la nuit passe deux fois (ou rattrape une nuit manquée).
     """
     reference = on or today(session, ctx)
-    quotes = QuoteRepository(session, ctx).to_remind(
+    candidates = QuoteRepository(session, ctx).to_remind(
         reference, reference + timedelta(days=REMINDER_DAYS)
     )
+    # En cours de vente : inutile de relancer le client.
+    drafting = sales_service.quotes_with_live_draft(
+        session, ctx, [quote.id for quote in candidates]
+    )
+    quotes = [quote for quote in candidates if quote.id not in drafting]
     now = datetime.now(UTC)
     for quote in quotes:
         quote.reminded_at = now

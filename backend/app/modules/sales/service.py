@@ -535,6 +535,11 @@ def update_sale(session: Session, ctx: TenantContext, sale_id: UUID, payload: Sa
         if field == "sold_at" and value is None:
             continue
         setattr(sale, field, value)
+    if "customer_id" in changes:
+        # Un client choisi à la caisse (ou « client de passage ») remplace le client
+        # rapide du devis : sa fiche ne sera pas créée.
+        sale.pending_customer_name = None
+        sale.pending_customer_phone = None
     _flush(session, sale, details={"sale_id": str(sale.id)})
     return sale
 
@@ -695,6 +700,16 @@ def confirm_sale(
     items = item_repository.for_sale_ordered_by_product(sale.id)
     if not items:
         raise SaleEmptyError(details={"sale_id": str(sale.id)})
+
+    # Le client rapide d'un devis devient une fiche maintenant, et seulement maintenant :
+    # une transformation abandonnée n'a créé personne (ADR 0136). Même transaction : un
+    # refus plus loin annule aussi la fiche.
+    if sale.customer_id is None and sale.pending_customer_name is not None:
+        sale.customer_id = customers_service.find_or_create(
+            session, ctx, name=sale.pending_customer_name, phone=sale.pending_customer_phone
+        ).id
+        sale.pending_customer_name = None
+        sale.pending_customer_phone = None
 
     summaries = products_service.get_summaries(session, ctx, [item.product_id for item in items])
     tax_enabled = companies_service.is_tax_enabled(session, ctx)
@@ -1158,12 +1173,27 @@ def sales_of_quotes(
     return links
 
 
+def quotes_with_live_draft(
+    session: Session, ctx: TenantContext, quote_ids: Sequence[UUID]
+) -> set[UUID]:
+    """Les devis dont la vente est un brouillon en cours (ADR 0136) : ils n'expirent pas,
+    la vente se confirme encore le lendemain."""
+    if not quote_ids:
+        return set()
+    return {
+        sale.quote_id
+        for sale in SaleRepository(session, ctx).for_quotes(quote_ids)
+        if sale.status == "draft" and sale.quote_id is not None
+    }
+
+
 def open_draft_for_quote(
     session: Session,
     ctx: TenantContext,
     *,
     quote_id: UUID,
     customer_id: UUID | None,
+    pending_customer: tuple[str, str | None] | None = None,
     lines: Sequence[QuoteDraftLine],
 ) -> Sale:
     """Ouvre le brouillon qui transforme un devis, prérempli (ADR 0136).
@@ -1177,6 +1207,9 @@ def open_draft_for_quote(
     baisser la quantité ou de recevoir de la marchandise. La confirmation reste
     l'autorité, et ne vend jamais au-delà du stock. Un prix différent de la fiche est
     gardé comme un prix changé à la caisse (ADR 0107).
+
+    `pending_customer` : le client rapide du devis (nom, téléphone). Il reste en attente
+    sur le brouillon ; sa fiche n'est créée qu'à la confirmation (`confirm_sale`).
     """
     if customer_id is not None:
         customers_service.assert_exists(session, ctx, customer_id)
@@ -1192,6 +1225,8 @@ def open_draft_for_quote(
             paid_total=Decimal("0"),
             created_by=ctx.user_id,
             quote_id=quote_id,
+            pending_customer_name=None if pending_customer is None else pending_customer[0],
+            pending_customer_phone=None if pending_customer is None else pending_customer[1],
         )
     )
     _flush(session, sale, details={"quote_id": str(quote_id)})
@@ -1300,6 +1335,8 @@ def build_read(
         corrects_sale=_link(corrects),
         corrected_by_sale=_link(corrected_by),
         quote_id=sale.quote_id,
+        pending_customer_name=sale.pending_customer_name,
+        pending_customer_phone=sale.pending_customer_phone,
     )
 
 

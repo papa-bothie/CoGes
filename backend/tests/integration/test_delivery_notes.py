@@ -234,6 +234,42 @@ def test_cancel_while_not_delivered(api_client: TestClient, token: str) -> None:
     assert _status(api_client, token, note["id"], status="in_transit").status_code == 409
 
 
+def test_a_cancelled_note_is_redone_for_the_same_sale(
+    api_client: TestClient, token: str, shop: DemoCompany, session_factory: sessionmaker[Any]
+) -> None:
+    """L'index unique est partiel : un bon annulé laisse la place à un nouveau bon, jamais
+    à deux bons vivants pour une vente."""
+    sale_id = _sale(api_client, token)
+    first = _create(api_client, token, sale_id).json()
+    assert _status(api_client, token, first["id"], status="cancelled").status_code == 200
+
+    second = _create(api_client, token, sale_id)
+    assert second.status_code == 201, second.text
+    assert second.json()["delivery_no"] != first["delivery_no"]
+    third = _create(api_client, token, sale_id)
+    assert third.status_code == 409
+    assert third.json()["error"]["code"] == "delivery_note_exists"
+
+    by_sale = api_client.get(
+        "/api/v1/delivery-notes", params={"sale_id": sale_id}, headers=auth_headers(token)
+    ).json()["items"]
+    assert [item["id"] for item in by_sale] == [second.json()["id"], first["id"]]
+    # La base, pas le service : un second bon vivant est refusé par l'index.
+    ctx = TenantContext.bootstrap(shop.company_id)
+    with (
+        pytest.raises(Exception, match="delivery_notes_sale_uq"),
+        tenant_transaction(ctx, session_factory=session_factory) as session,
+    ):
+        session.execute(
+            text(
+                "INSERT INTO delivery_notes (company_id, delivery_no, sale_id, created_by) "
+                "SELECT company_id, 'BL-888888', sale_id, created_by FROM delivery_notes "
+                "WHERE id = :id"
+            ),
+            {"id": second.json()["id"]},
+        )
+
+
 def test_list_puts_to_deliver_first_and_finds_the_note_of_a_sale(
     api_client: TestClient, token: str
 ) -> None:
