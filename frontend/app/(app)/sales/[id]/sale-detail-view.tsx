@@ -30,6 +30,8 @@ import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { receiptText, whatsappLink } from "@/lib/whatsapp";
 
+import { DeliveryNoteButton } from "@/components/sales/delivery-note-button";
+
 import { CorrectSale } from "../correct-sale";
 
 type SaleDetail = Schemas["SaleDetail"];
@@ -201,6 +203,7 @@ export function SaleDetailView({ saleId }: { saleId: string }) {
               </Link>
             </Can>
           )}
+          <DeliveryNoteButton saleId={data.id} className={TILE} />
           <CorrectSale sale={data} receivedAt={sale.dataUpdatedAt} />
           <Can permission="sales:cancel">
             <button

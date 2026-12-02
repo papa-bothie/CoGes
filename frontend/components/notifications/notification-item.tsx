@@ -12,6 +12,7 @@ import {
   Receipt,
   ShieldCheck,
   Sparkles,
+  FileText,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -36,6 +37,7 @@ const ICONS: Record<AppNotification["type"], { icon: LucideIcon; tone: string }>
   login_failures: { icon: KeyRound, tone: "bg-warning/10 text-warning-ink" },
   trial_ending: { icon: CalendarClock, tone: "bg-warning/10 text-warning-ink" },
   support_access: { icon: ShieldCheck, tone: "bg-warning/10 text-warning-ink" },
+  quote_expiring: { icon: FileText, tone: "bg-warning/10 text-warning-ink" },
 };
 
 /** Marque lu / non lu ; le compteur de la cloche et le tableau de bord suivent. */

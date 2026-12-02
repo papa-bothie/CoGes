@@ -58,6 +58,11 @@ export function notificationHref(notification: Pick<AppNotification, "type" | "d
     case "support_access":
       // Accès support (ADR 0092) : le motif est dans l'historique de la boutique.
       return "/settings/history";
+    case "quote_expiring": {
+      // Devis qui expire bientôt (ADR 0136) : la fiche, d'où le relancer.
+      const quote = id(data, "quote_id");
+      return quote ? `/sales/quotes/${quote}` : "/sales/quotes";
+    }
     default:
       return "/notifications";
   }
@@ -94,6 +99,8 @@ export function alertLook(notification: Pick<AppNotification, "type" | "data">):
       return { tone: "argent", action: t.trial };
     case "support_access":
       return { tone: "stock", action: t.history };
+    case "quote_expiring":
+      return { tone: "stock", action: t.quote };
     default:
       return { tone: "conseils", action: t.advice };
   }

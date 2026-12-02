@@ -25,6 +25,14 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/sales/[id]/returns/new": "sale_returns:create",
   "/sales/returns/[id]": "sale_returns:read",
   "/sales/returns/[id]/receipt": "sale_returns:read",
+  // Devis (ADR 0136) : l'offre est vérifiée par le serveur, l'écran montre la carte Business.
+  "/sales/quotes": "quotes:read",
+  "/sales/quotes/new": "quotes:create",
+  "/sales/quotes/[id]": "quotes:read",
+  "/sales/quotes/[id]/edit": "quotes:update",
+  // Bons de livraison (ADR 0136) : toutes les offres.
+  "/sales/deliveries": "deliveries:read",
+  "/sales/deliveries/[id]": "deliveries:read",
 
   "/products": "inventory:read",
   "/products/new": { allOf: ["products:create", "inventory:create"] },

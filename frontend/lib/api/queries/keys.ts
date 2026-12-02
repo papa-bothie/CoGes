@@ -14,6 +14,18 @@ export const queryKeys = {
     receipt: (id: string) => ["sales", "receipt", id] as const,
     returns: (id: string) => ["sales", "returns", id] as const,
   },
+  /** Devis (ADR 0136). */
+  quotes: {
+    all: ["quotes"] as const,
+    list: (params: Record<string, unknown>) => ["quotes", "list", params] as const,
+    detail: (id: string) => ["quotes", "detail", id] as const,
+  },
+  /** Bons de livraison (ADR 0136). */
+  deliveries: {
+    all: ["delivery-notes"] as const,
+    list: (params: Record<string, unknown>) => ["delivery-notes", "list", params] as const,
+    detail: (id: string) => ["delivery-notes", "detail", id] as const,
+  },
   saleReturns: {
     all: ["sale-returns"] as const,
     detail: (id: string) => ["sale-returns", "detail", id] as const,

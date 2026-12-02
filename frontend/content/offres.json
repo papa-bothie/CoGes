@@ -43,7 +43,8 @@
         "physical_inventory",
         "invoice_branding",
         "stock_locations",
-        "priority_support"
+        "priority_support",
+        "quotes"
       ]
     },
     {
@@ -66,7 +67,8 @@
         "physical_inventory",
         "invoice_branding",
         "stock_locations",
-        "priority_support"
+        "priority_support",
+        "quotes"
       ]
     }
   ]

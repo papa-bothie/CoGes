@@ -25,7 +25,8 @@ export type FeatureCode =
   | "physical_inventory"
   | "invoice_branding"
   | "stock_locations"
-  | "priority_support";
+  | "priority_support"
+  | "quotes";
 
 export type Offre = {
   code: PlanCode;
@@ -73,6 +74,7 @@ export const FEATURE_LABELS: Record<FeatureCode, string> = {
   invoice_branding: "Facture à vos couleurs (bientôt)",
   stock_locations: "Dépôt et réserve (bientôt)",
   priority_support: "Support prioritaire",
+  quotes: "Devis à envoyer et à transformer en vente",
 };
 
 /** Ce qu'ajoute Business à Pro, dans l'ordre du catalogue. */

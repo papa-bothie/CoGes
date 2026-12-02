@@ -5,6 +5,7 @@ import { Loader2, Plus, Search, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { SalesTabs } from "@/components/sales/sales-tabs";
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
 import { Avatar } from "@/components/kit/list-row";
@@ -209,6 +210,7 @@ export function SalesListView() {
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
+      <SalesTabs current="sales" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
