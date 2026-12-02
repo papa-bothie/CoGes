@@ -22,10 +22,26 @@ from app.main import app
 FEATURE_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/imports/{kind}"): "imports",
     ("GET", "/api/v1/imports/{kind}/template"): "imports",
+    # Devis (ADR 0136) : Business et Premium seulement.
+    ("GET", "/api/v1/quotes"): "quotes",
+    ("POST", "/api/v1/quotes"): "quotes",
+    ("GET", "/api/v1/quotes/{quote_id}"): "quotes",
+    ("PATCH", "/api/v1/quotes/{quote_id}"): "quotes",
+    ("POST", "/api/v1/quotes/{quote_id}/status"): "quotes",
+    ("POST", "/api/v1/quotes/{quote_id}/duplicate"): "quotes",
+    ("POST", "/api/v1/quotes/{quote_id}/convert"): "quotes",
+    ("GET", "/api/v1/quotes/{quote_id}/pdf"): "quotes",
+    # Bons de livraison (ADR 0136) : toutes les offres, sous le droit commun `documents`.
+    ("GET", "/api/v1/delivery-notes"): "documents",
+    ("POST", "/api/v1/delivery-notes"): "documents",
+    ("GET", "/api/v1/delivery-notes/{note_id}"): "documents",
+    ("PATCH", "/api/v1/delivery-notes/{note_id}"): "documents",
+    ("POST", "/api/v1/delivery-notes/{note_id}/status"): "documents",
+    ("GET", "/api/v1/delivery-notes/{note_id}/pdf"): "documents",
 }
 
 #: Les préfixes dont chaque route exige un droit précis.
-GUARDED_PREFIXES: dict[str, str] = {"/api/v1/imports": "imports"}
+GUARDED_PREFIXES: dict[str, str] = {"/api/v1/imports": "imports", "/api/v1/quotes": "quotes"}
 
 
 def _features(dependant: Dependant) -> set[str]:

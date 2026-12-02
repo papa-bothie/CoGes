@@ -241,6 +241,8 @@ class SaleRead(BaseModel):
     #: si elle ne se corrige pas (délai passé, retour, dette réglée, déjà corrigée). Le
     #: droit de vendre reste à vérifier : ce champ ne dit rien de la personne (ADR 0119).
     correction_seconds_left: int | None = None
+    #: Le devis d'où vient la vente (ADR 0136), ou `None`.
+    quote_id: UUID | None = None
     #: La vente annulée que ce brouillon (ou cette vente) remplace.
     corrects_sale: SaleLink | None = None
     #: La vente qui remplace celle-ci : `draft` tant qu'elle n'est pas réencaissée.

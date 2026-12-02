@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core import plan_features
 from app.core.errors import sqlstate
 from app.core.tenancy import TenantContext, tenant_transaction
+from app.modules.rbac import service as rbac_service
 from tests.conftest import (
     BACKEND_ROOT,
     DemoCompany,
@@ -41,6 +42,8 @@ from tests.integration.billing_harness import set_subscription, subscription_row
 pytestmark = pytest.mark.usefixtures("app_bound_to_test_database")
 
 #: La source partagée du front (vitrine et « Mon abonnement ») : un seul endroit.
+#: Ressources nées après la révision 0042 (ADR 0136).
+NEWER_RESOURCES = ("quotes:", "deliveries:")
 OFFERS_JSON = BACKEND_ROOT.parent / "frontend" / "content" / "offres.json"
 
 IMPORT_ROUTES = (
@@ -125,7 +128,7 @@ def test_the_catalogue_is_written_in_the_database(owner_engine: Engine) -> None:
 
 
 def test_the_catalogue_of_codes_is_closed() -> None:
-    assert len(set(plan_features.CATALOGUE)) == 13
+    assert len(set(plan_features.CATALOGUE)) == 14
     assert set(plan_features.COMMON_FEATURES).isdisjoint(plan_features.BUSINESS_FEATURES)
     assert set(plan_features.BUSINESS_FEATURES) == plan_features.GRANTABLE
     assert set(plan_features.PLAN_FEATURES["premium"]) >= set(
@@ -466,8 +469,21 @@ def test_existing_shops_move_to_pro_with_acquired_rights(
     owner_engine: Engine,
     session_factory: sessionmaker[Any],
     platform_session_factory: sessionmaker[Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     command.downgrade(alembic_config, "0042")
+    # En 0042, les droits des devis et des livraisons (révisions 0046, 0047) n'existent pas :
+    # les boutiques « d'avant » naissent avec la matrice de leur époque.
+    monkeypatch.setattr(
+        rbac_service,
+        "SYSTEM_ROLES",
+        {
+            name: None
+            if codes is None
+            else frozenset(c for c in codes if not c.startswith(NEWER_RESOURCES))
+            for name, codes in rbac_service.SYSTEM_ROLES.items()
+        },
+    )
     try:
         trial = _create_demo_company(f"avant-essai-{uuid4().hex[:6]}")
         paid = _create_demo_company(f"avant-payee-{uuid4().hex[:6]}")
@@ -504,6 +520,7 @@ def test_existing_shops_move_to_pro_with_acquired_rights(
         }
     finally:
         command.upgrade(alembic_config, "head")
+        monkeypatch.undo()
 
     for shop in (trial, paid, suspended, licensed):
         row = subscription_row(platform_session_factory, shop.company_id)

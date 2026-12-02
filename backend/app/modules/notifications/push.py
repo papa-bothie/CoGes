@@ -199,3 +199,21 @@ def support_access() -> PushMessage:
         body="Lecture seule. La raison est dans votre historique.",
         url="/settings/history",
     )
+
+
+def expiry_words(days_left: int) -> str:
+    """« dans 3 jours », « demain », « aujourd'hui »."""
+    if days_left <= 0:
+        return "aujourd'hui"
+    if days_left == 1:
+        return "demain"
+    return f"dans {days_left} jours"
+
+
+def quote_expiring(number: str, quote_id: UUID, days_left: int = 3) -> PushMessage:
+    """« Le devis n° 12 expire dans 3 jours » : de quoi relancer le client à temps."""
+    return PushMessage(
+        title=f"Le devis n° {number} expire {expiry_words(days_left)}",
+        body="Pensez à relancer votre client.",
+        url=f"/sales/quotes/{quote_id}",
+    )

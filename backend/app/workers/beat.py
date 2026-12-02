@@ -42,6 +42,8 @@ SUPPORT_SESSIONS_CLOSE = "platform.support_sessions_close"
 SIGNUP_MAINTENANCE = "signup.maintenance"
 #: Photos des articles (ADR 0121) : images orphelines retirées de Cloudinary.
 SWEEP_PHOTOS = "products.sweep_photos_all"
+#: Devis échus et relances « expire dans 3 jours » (ADR 0136).
+QUOTES_DAILY = "quotes.daily_all"
 
 #: Délai dur d'une tâche (`task_time_limit`). Une trace restée `running` au-delà est
 #: celle d'un worker tué : la lecture la compte comme un échec.
@@ -147,6 +149,12 @@ BEAT_SCHEDULE: dict[str, dict[str, Any]] = {
         "task": SWEEP_PHOTOS,
         "schedule": crontab(hour="4", minute="45"),
     },
+    # 06 h 10 — devis échus passés en « expiré », et relance du commerçant 3 jours avant
+    # l'expiration d'un devis envoyé (ADR 0136). Idempotent : une seule relance par devis.
+    "quotes-daily": {
+        "task": QUOTES_DAILY,
+        "schedule": crontab(hour="6", minute="10"),
+    },
     # Toutes les 5 min — « beat est vivant et un worker consomme ». Écrit dans Redis et
     # pingue, sans toucher la base, qui peut ainsi s'endormir en préproduction.
     "beat-tick": {
@@ -189,4 +197,5 @@ JOB_FRESHNESS: dict[str, Freshness] = {
     SUBSCRIPTIONS_DAILY: Freshness(DAILY, RENEWAL_NOTICE),
     SUPPORT_SESSIONS_CLOSE: Freshness(DAILY),
     SWEEP_PHOTOS: Freshness(DAILY, "products.sweep_photos"),
+    QUOTES_DAILY: Freshness(DAILY, "quotes.daily"),
 }

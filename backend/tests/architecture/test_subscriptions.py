@@ -31,6 +31,7 @@ import app.workers.tasks.system  # noqa: F401  isort:skip
 import app.workers.tasks.platform  # noqa: F401  isort:skip
 import app.workers.tasks.signup  # noqa: F401  isort:skip
 import app.workers.tasks.products  # noqa: F401  isort:skip
+import app.workers.tasks.quotes  # noqa: F401  isort:skip
 
 
 def test_every_event_type_has_at_least_one_subscriber() -> None:

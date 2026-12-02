@@ -103,13 +103,15 @@ def list_sales(
     state: Annotated[SalePaymentState | None, Query()] = None,
     include_drafts: Annotated[bool, Query()] = True,
     mine: Annotated[bool, Query()] = False,
+    from_quote: Annotated[bool | None, Query()] = None,
 ) -> SalePage:
     """Ventes de la plus récente à la plus ancienne, filtrables.
 
     `search` trouve un **numéro exact** (« V-001044 » ou « 1044 ») ou le nom d'un client ;
     `state` : payées, pas encore payées, avec retour, annulées (ADR 0070).
     `include_drafts=false` écarte les brouillons ; `mine=true` ne garde que les ventes
-    saisies par l'utilisateur du jeton.
+    saisies par l'utilisateur du jeton ; `from_quote` garde les ventes nées d'un devis
+    (`true`) ou les autres (`false`, ADR 0136).
     """
     sales, total, returned_totals = service.list_sales(
         tenant.session,
@@ -124,6 +126,7 @@ def list_sales(
         state=state,
         include_drafts=include_drafts,
         mine=mine,
+        from_quote=from_quote,
     )
     return SalePage(
         items=service.build_page(tenant.session, tenant.ctx, sales, returned_totals),

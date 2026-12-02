@@ -3207,7 +3207,7 @@
           "sales"
         ],
         "summary": "List Sales",
-        "description": "Ventes de la plus récente à la plus ancienne, filtrables.\n\n`search` trouve un **numéro exact** (« V-001044 » ou « 1044 ») ou le nom d'un client ;\n`state` : payées, pas encore payées, avec retour, annulées (ADR 0070).\n`include_drafts=false` écarte les brouillons ; `mine=true` ne garde que les ventes\nsaisies par l'utilisateur du jeton.",
+        "description": "Ventes de la plus récente à la plus ancienne, filtrables.\n\n`search` trouve un **numéro exact** (« V-001044 » ou « 1044 ») ou le nom d'un client ;\n`state` : payées, pas encore payées, avec retour, annulées (ADR 0070).\n`include_drafts=false` écarte les brouillons ; `mine=true` ne garde que les ventes\nsaisies par l'utilisateur du jeton ; `from_quote` garde les ventes nées d'un devis\n(`true`) ou les autres (`false`, ADR 0136).",
         "operationId": "list_sales_api_v1_sales_get",
         "parameters": [
           {
@@ -3351,6 +3351,22 @@
               "type": "boolean",
               "default": false,
               "title": "Mine"
+            }
+          },
+          {
+            "name": "from_quote",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Quote"
             }
           }
         ],
@@ -4277,6 +4293,754 @@
                   "$ref": "#/components/schemas/SaleReturnDetail"
                 }
               }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "List Quotes",
+        "description": "Devis du plus récent au plus ancien ; `status` répétable ; `search` : client\n(nom, téléphone) ou numéro (« DEV-000012 » ou « 12 »).",
+        "operationId": "list_quotes_api_v1_quotes_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Create Quote",
+        "description": "Nouveau devis brouillon, numéroté (`DEV-000001`). Aucun effet sur le stock ni l'argent.",
+        "operationId": "create_quote_api_v1_quotes_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{quote_id}": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Read Quote",
+        "operationId": "read_quote_api_v1_quotes__quote_id__get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Update Quote",
+        "description": "Client, validité, note ; `lines` remplace toutes les lignes. Refusé (409) sur un\ndevis transformé, refusé ou expiré.",
+        "operationId": "update_quote_api_v1_quotes__quote_id__patch",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{quote_id}/status": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Change Quote Status",
+        "description": "Envoyé, en négociation, accepté ou refusé. Le même statut ne change rien.",
+        "operationId": "change_quote_status_api_v1_quotes__quote_id__status_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteStatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{quote_id}/duplicate": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Duplicate Quote",
+        "description": "Nouveau brouillon : nouveau numéro, mêmes client et lignes, prix du catalogue.",
+        "operationId": "duplicate_quote_api_v1_quotes__quote_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{quote_id}/convert": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Convert Quote",
+        "description": "Ouvre le brouillon de vente prérempli (ou le rouvre). La vente se confirme ensuite\npar `POST /sales/{id}/confirm`, qui passe le devis en « transformé ».",
+        "operationId": "convert_quote_api_v1_quotes__quote_id__convert_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteConversion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{quote_id}/pdf": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Read Quote Pdf",
+        "description": "Le devis en PDF A4, à télécharger ou partager (D9).",
+        "operationId": "read_quote_pdf_api_v1_quotes__quote_id__pdf_get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le devis, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-notes": {
+      "get": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "List Delivery Notes",
+        "description": "« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon\nd'une vente (aucun ou un seul).",
+        "operationId": "list_delivery_notes_api_v1_delivery_notes_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeliveryStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "sale_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sale Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNotePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Create Delivery Note",
+        "description": "Bon d'une vente validée, un seul par vente. Ne touche ni au stock ni à la caisse.",
+        "operationId": "create_delivery_note_api_v1_delivery_notes_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryNoteCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-notes/{note_id}": {
+      "get": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Read Delivery Note",
+        "operationId": "read_delivery_note_api_v1_delivery_notes__note_id__get",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Update Delivery Note",
+        "operationId": "update_delivery_note_api_v1_delivery_notes__note_id__patch",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryNoteUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-notes/{note_id}/status": {
+      "post": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Change Delivery Status",
+        "description": "En cours, livré (date et récepteur), annulé (tant que pas livré).",
+        "operationId": "change_delivery_status_api_v1_delivery_notes__note_id__status_post",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryStatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryNoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-notes/{note_id}/pdf": {
+      "get": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Read Delivery Note Pdf",
+        "description": "Le bon en PDF A4 : prix masqués sauf si le bon les montre (L4).",
+        "operationId": "read_delivery_note_pdf_api_v1_delivery_notes__note_id__pdf_get",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le bon, en PDF",
+            "content": {
+              "application/pdf": {}
             }
           },
           "422": {
@@ -10218,11 +10982,6 @@
         "title": "ActiveAlert",
         "description": "Une alerte non lue de l'utilisateur courant."
       },
-      "Address": {
-        "type": "string",
-        "maxLength": 200,
-        "minLength": 1
-      },
       "AllocationInput": {
         "properties": {
           "debt_id": {
@@ -11864,7 +12623,7 @@
       "CustomerCreate": {
         "properties": {
           "name": {
-            "$ref": "#/components/schemas/CustomerName"
+            "$ref": "#/components/schemas/app__modules__customers__schemas__CustomerName"
           },
           "code": {
             "anyOf": [
@@ -11917,11 +12676,6 @@
         "title": "CustomerCreate",
         "description": "`code` omis : le serveur en attribue un (`CLI-0001`), modifiable ensuite."
       },
-      "CustomerName": {
-        "type": "string",
-        "maxLength": 200,
-        "minLength": 1
-      },
       "CustomerPage": {
         "properties": {
           "items": {
@@ -11953,6 +12707,11 @@
           "total"
         ],
         "title": "CustomerPage"
+      },
+      "CustomerPhone": {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 1
       },
       "CustomerRead": {
         "properties": {
@@ -12233,7 +12992,7 @@
           "name": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CustomerName"
+                "$ref": "#/components/schemas/app__modules__customers__schemas__CustomerName"
               },
               {
                 "type": "null"
@@ -12947,35 +13706,6 @@
         "title": "DeliveryLineCreate",
         "description": "Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement."
       },
-      "DeliveryLineRead": {
-        "properties": {
-          "product_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Product Id"
-          },
-          "movement_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Movement Id"
-          },
-          "qty": {
-            "$ref": "#/components/schemas/Quantity-Output"
-          },
-          "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "product_id",
-          "movement_id",
-          "qty",
-          "unit_cost"
-        ],
-        "title": "DeliveryLineRead"
-      },
       "DeliveryLineRow": {
         "properties": {
           "product_id": {
@@ -13004,6 +13734,559 @@
           "unit"
         ],
         "title": "DeliveryLineRow"
+      },
+      "DeliveryNoteCreate": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__deliveries__schemas__Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "district": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/District"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "landmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__deliveries__schemas__Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonPhone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "courier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sale_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Id"
+          },
+          "show_prices": {
+            "type": "boolean",
+            "title": "Show Prices",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sale_id"
+        ],
+        "title": "DeliveryNoteCreate",
+        "description": "Bon d'une vente confirmée. Récepteur omis : le client de la vente."
+      },
+      "DeliveryNoteDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "delivery_no": {
+            "type": "string",
+            "title": "Delivery No"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "sale": {
+            "$ref": "#/components/schemas/DeliverySaleLink"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "landmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landmark"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
+          },
+          "courier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courier"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "show_prices": {
+            "type": "boolean",
+            "title": "Show Prices"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__deliveries__schemas__DeliveryLineRead"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "delivery_no",
+          "status",
+          "sale",
+          "customer_name",
+          "customer_phone",
+          "address",
+          "district",
+          "landmark",
+          "recipient_name",
+          "recipient_phone",
+          "courier",
+          "delivered_at",
+          "note",
+          "show_prices",
+          "created_at",
+          "editable",
+          "lines",
+          "total"
+        ],
+        "title": "DeliveryNoteDetail"
+      },
+      "DeliveryNotePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryNoteRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "DeliveryNotePage"
+      },
+      "DeliveryNoteRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "delivery_no": {
+            "type": "string",
+            "title": "Delivery No"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "sale": {
+            "$ref": "#/components/schemas/DeliverySaleLink"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "landmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landmark"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
+          },
+          "courier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courier"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "show_prices": {
+            "type": "boolean",
+            "title": "Show Prices"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "delivery_no",
+          "status",
+          "sale",
+          "customer_name",
+          "customer_phone",
+          "address",
+          "district",
+          "landmark",
+          "recipient_name",
+          "recipient_phone",
+          "courier",
+          "delivered_at",
+          "note",
+          "show_prices",
+          "created_at",
+          "editable"
+        ],
+        "title": "DeliveryNoteRead"
+      },
+      "DeliveryNoteUpdate": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__deliveries__schemas__Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "district": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/District"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "landmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__deliveries__schemas__Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonPhone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "courier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "show_prices": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Prices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeliveryNoteUpdate"
       },
       "DeliveryPaymentMode": {
         "type": "string",
@@ -13060,7 +14343,7 @@
           },
           "lines": {
             "items": {
-              "$ref": "#/components/schemas/DeliveryLineRead"
+              "$ref": "#/components/schemas/app__modules__inventory__schemas__DeliveryLineRead"
             },
             "type": "array",
             "title": "Lines"
@@ -13081,6 +14364,92 @@
         "title": "DeliveryRead",
         "description": "Ce que la livraison a écrit : la dette qui la porte, ce qui est payé et ce qui reste."
       },
+      "DeliverySaleLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sale_no": {
+            "type": "string",
+            "title": "Sale No"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sale_no",
+          "quote_id"
+        ],
+        "title": "DeliverySaleLink"
+      },
+      "DeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "to_deliver",
+          "in_transit",
+          "delivered",
+          "cancelled"
+        ]
+      },
+      "DeliveryStatusChange": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DeliveryTarget"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "DeliveryStatusChange",
+        "description": "En cours, livré (date et récepteur exigés, L3) ou annulé (tant que pas livré)."
+      },
+      "DeliveryTarget": {
+        "type": "string",
+        "enum": [
+          "in_transit",
+          "delivered",
+          "cancelled"
+        ]
+      },
       "Description": {
         "anyOf": [
           {
@@ -13091,6 +14460,10 @@
             "type": "null"
           }
         ]
+      },
+      "District": {
+        "type": "string",
+        "maxLength": 120
       },
       "ExpenseAmount": {
         "$ref": "#/components/schemas/Amount-Input",
@@ -16066,6 +17439,10 @@
         "title": "NextWeekRow",
         "description": "« La semaine prochaine, vous devriez vendre environ 7 sacs (entre 5 et 9) »."
       },
+      "Note": {
+        "type": "string",
+        "maxLength": 1000
+      },
       "NotificationPage": {
         "properties": {
           "items": {
@@ -16186,7 +17563,8 @@
           "insight_critical",
           "login_failures",
           "trial_ending",
-          "support_access"
+          "support_access",
+          "quote_expiring"
         ],
         "title": "NotificationType",
         "description": "Liste **fermée**, identique au `CHECK` de `notifications.type` (§ 8.8).\n\nLes deux dernières valeurs appartiennent à CoGes Intelligence (phase 09) ; elles\nfigurent ici parce que le `CHECK` les porte déjà, et qu'une énumération qui\ndiverge de la base est un 500 qui attend son heure."
@@ -16992,6 +18370,10 @@
         ],
         "title": "PermissionRead"
       },
+      "PersonName": {
+        "type": "string",
+        "maxLength": 120
+      },
       "PersonPaymentPage": {
         "properties": {
           "items": {
@@ -17110,6 +18492,10 @@
         ],
         "title": "PersonPaymentRow",
         "description": "Un versement d'un client, ou à un fournisseur, et ce qu'il paie."
+      },
+      "PersonPhone": {
+        "type": "string",
+        "maxLength": 32
       },
       "PersonRow": {
         "properties": {
@@ -18573,6 +19959,744 @@
         ],
         "title": "QueueDepth",
         "description": "Tâches en attente dans la file Celery ; `None` si Redis n'a pas répondu."
+      },
+      "QuoteConversion": {
+        "properties": {
+          "sale_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Id"
+          },
+          "sale_no": {
+            "type": "string",
+            "title": "Sale No"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sale_id",
+          "sale_no"
+        ],
+        "title": "QuoteConversion",
+        "description": "Le brouillon prérempli qui transforme le devis : l'écran de vente s'y ouvre."
+      },
+      "QuoteCreate": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__quotes__schemas__CustomerName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerPhone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validity_days": {
+            "$ref": "#/components/schemas/ValidityDays",
+            "default": 30
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineInput"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Lines",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuoteCreate"
+      },
+      "QuoteDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "quote_no": {
+            "type": "string",
+            "title": "Quote No"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatus"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
+          "is_quick_customer": {
+            "type": "boolean",
+            "title": "Is Quick Customer"
+          },
+          "issued_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Issued On"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until"
+          },
+          "validity_days": {
+            "type": "integer",
+            "title": "Validity Days"
+          },
+          "expires_in_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Days"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "discount_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "line_count": {
+            "type": "integer",
+            "title": "Line Count"
+          },
+          "sale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteSaleLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "converted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Converted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "convertible": {
+            "type": "boolean",
+            "title": "Convertible"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineRead"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "quote_no",
+          "status",
+          "customer_id",
+          "customer_name",
+          "customer_phone",
+          "is_quick_customer",
+          "issued_on",
+          "valid_until",
+          "validity_days",
+          "expires_in_days",
+          "note",
+          "subtotal",
+          "discount_total",
+          "tax_total",
+          "total",
+          "line_count",
+          "sale",
+          "sent_at",
+          "converted_at",
+          "created_at",
+          "editable",
+          "convertible",
+          "lines"
+        ],
+        "title": "QuoteDetail"
+      },
+      "QuoteDiscount": {
+        "$ref": "#/components/schemas/Amount-Input",
+        "ge": "0"
+      },
+      "QuoteLineInput": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/QuoteQty"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotePrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discount": {
+            "$ref": "#/components/schemas/QuoteDiscount",
+            "default": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "QuoteLineInput",
+        "description": "Une ligne saisie : prix omis = prix du catalogue du moment."
+      },
+      "QuoteLineRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax_rate": {
+            "$ref": "#/components/schemas/Rate-Output"
+          },
+          "net_amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax_amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "line_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "product_id",
+          "label",
+          "unit",
+          "qty",
+          "unit_price",
+          "discount",
+          "tax_rate",
+          "net_amount",
+          "tax_amount",
+          "line_total"
+        ],
+        "title": "QuoteLineRead"
+      },
+      "QuoteNote": {
+        "type": "string",
+        "maxLength": 1000
+      },
+      "QuotePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "QuotePage"
+      },
+      "QuotePrice": {
+        "$ref": "#/components/schemas/Amount-Input",
+        "ge": "0"
+      },
+      "QuoteQty": {
+        "$ref": "#/components/schemas/Quantity-Input",
+        "gt": "0"
+      },
+      "QuoteRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "quote_no": {
+            "type": "string",
+            "title": "Quote No"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatus"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
+          },
+          "is_quick_customer": {
+            "type": "boolean",
+            "title": "Is Quick Customer"
+          },
+          "issued_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Issued On"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until"
+          },
+          "validity_days": {
+            "type": "integer",
+            "title": "Validity Days"
+          },
+          "expires_in_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires In Days"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "subtotal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "discount_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "line_count": {
+            "type": "integer",
+            "title": "Line Count"
+          },
+          "sale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteSaleLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "converted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Converted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "convertible": {
+            "type": "boolean",
+            "title": "Convertible"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "quote_no",
+          "status",
+          "customer_id",
+          "customer_name",
+          "customer_phone",
+          "is_quick_customer",
+          "issued_on",
+          "valid_until",
+          "validity_days",
+          "expires_in_days",
+          "note",
+          "subtotal",
+          "discount_total",
+          "tax_total",
+          "total",
+          "line_count",
+          "sale",
+          "sent_at",
+          "converted_at",
+          "created_at",
+          "editable",
+          "convertible"
+        ],
+        "title": "QuoteRead",
+        "description": "Devis en liste : l'en-tête et ses totaux, sans ses lignes."
+      },
+      "QuoteSaleLink": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sale_no": {
+            "type": "string",
+            "title": "Sale No"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "confirmed",
+              "cancelled"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sale_no",
+          "status"
+        ],
+        "title": "QuoteSaleLink"
+      },
+      "QuoteStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "sent",
+          "negotiating",
+          "accepted",
+          "refused",
+          "expired",
+          "converted"
+        ]
+      },
+      "QuoteStatusChange": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatusTarget"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "QuoteStatusChange"
+      },
+      "QuoteStatusTarget": {
+        "type": "string",
+        "enum": [
+          "sent",
+          "negotiating",
+          "accepted",
+          "refused"
+        ]
+      },
+      "QuoteUpdate": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__modules__quotes__schemas__CustomerName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerPhone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validity_days": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidityDays"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QuoteLineInput"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuoteUpdate",
+        "description": "Modification : champs omis inchangés ; `lines` remplace toutes les lignes."
       },
       "Rate-Input": {
         "anyOf": [
@@ -20039,6 +22163,18 @@
             ],
             "title": "Correction Seconds Left"
           },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
           "corrects_sale": {
             "anyOf": [
               {
@@ -20532,6 +22668,18 @@
               }
             ],
             "title": "Correction Seconds Left"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
           },
           "corrects_sale": {
             "anyOf": [
@@ -22911,7 +25059,7 @@
           "address": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Address"
+                "$ref": "#/components/schemas/app__modules__suppliers__schemas__Address"
               },
               {
                 "type": "null"
@@ -24019,6 +26167,11 @@
         ],
         "title": "ValidationError"
       },
+      "ValidityDays": {
+        "type": "integer",
+        "maximum": 365.0,
+        "minimum": 1.0
+      },
       "WatchDebt": {
         "properties": {
           "customer_id": {
@@ -24154,6 +26307,103 @@
         ],
         "title": "WorkersHealth",
         "description": "Bilan de la zone B (ADR 0077). Rendu en 200 si tout va bien, en 503 sinon.\n\n`problems` liste les causes en codes stables (`heartbeat_missing:beat`,\n`outbox_lagging`, `job_stale:reconcile.rebuild_stock_all`…) : c'est ce que lit\nle guide `docs/runbooks/workers.md`."
+      },
+      "app__modules__customers__schemas__CustomerName": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "app__modules__deliveries__schemas__Address": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "app__modules__deliveries__schemas__DeliveryLineRead": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "line_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "description",
+          "unit",
+          "qty",
+          "unit_price",
+          "line_total"
+        ],
+        "title": "DeliveryLineRead",
+        "description": "Une ligne de la vente, lue telle quelle : jamais recopiée dans le bon."
+      },
+      "app__modules__inventory__schemas__DeliveryLineRead": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "movement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Movement Id"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "unit_cost": {
+            "$ref": "#/components/schemas/UnitCost-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "movement_id",
+          "qty",
+          "unit_cost"
+        ],
+        "title": "DeliveryLineRead"
+      },
+      "app__modules__quotes__schemas__CustomerName": {
+        "type": "string",
+        "maxLength": 120,
+        "minLength": 1
+      },
+      "app__modules__suppliers__schemas__Address": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
       }
     }
   }

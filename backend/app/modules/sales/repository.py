@@ -33,6 +33,21 @@ class SaleRepository(TenantRepository[Sale]):
         stmt = self._select().where(Sale.id == sale_id).with_for_update()
         return self.session.execute(stmt).scalar_one_or_none()
 
+    def live_for_quote(self, quote_id: UUID) -> Sale | None:
+        """La vente non annulée née de ce devis (ADR 0136). Une seule au plus
+        (`sales_quote_live_uq`)."""
+        stmt = self._select().where(Sale.quote_id == quote_id, Sale.status != "cancelled")
+        return self.session.execute(stmt).scalar_one_or_none()
+
+    def for_quotes(self, quote_ids: Sequence[UUID]) -> Sequence[Sale]:
+        """Ventes nées de ces devis, les plus récentes d'abord (ADR 0136)."""
+        stmt = (
+            self._select()
+            .where(Sale.quote_id.in_(list(quote_ids)))
+            .order_by(Sale.created_at.desc(), Sale.id.desc())
+        )
+        return list(self.session.execute(stmt).scalars())
+
     def correction_of(self, sale_id: UUID) -> Sale | None:
         """La vente qui corrige celle-ci (ADR 0119), ou `None`. Une seule au plus."""
         stmt = self._select().where(Sale.corrects_sale_id == sale_id)
@@ -61,8 +76,12 @@ class SaleRepository(TenantRepository[Sale]):
         search_customer_ids: Sequence[UUID] | None = None,
         include_drafts: bool = True,
         created_by: UUID | None = None,
+        from_quote: bool | None = None,
     ) -> list[ColumnElement[bool]]:
         filters: list[ColumnElement[bool]] = []
+        if from_quote is not None:
+            # Ventes nées d'un devis, ou les autres (ADR 0136).
+            filters.append(Sale.quote_id.is_not(None) if from_quote else Sale.quote_id.is_(None))
         if status is not None:
             filters.append(Sale.status == status)
         if not include_drafts:
@@ -182,6 +201,7 @@ class SaleRepository(TenantRepository[Sale]):
         search_customer_ids: Sequence[UUID] | None = None,
         include_drafts: bool = True,
         created_by: UUID | None = None,
+        from_quote: bool | None = None,
     ) -> Sequence[Sale]:
         """Ventes de la plus récente à la plus ancienne, `id` pour départager."""
         if page < 1:
@@ -201,6 +221,7 @@ class SaleRepository(TenantRepository[Sale]):
                     search_customer_ids=search_customer_ids,
                     include_drafts=include_drafts,
                     created_by=created_by,
+                    from_quote=from_quote,
                 )
             )
             .order_by(Sale.sold_at.desc(), Sale.id.desc())
@@ -221,6 +242,7 @@ class SaleRepository(TenantRepository[Sale]):
         search_customer_ids: Sequence[UUID] | None = None,
         include_drafts: bool = True,
         created_by: UUID | None = None,
+        from_quote: bool | None = None,
     ) -> int:
         stmt = (
             select(func.count())
@@ -237,6 +259,7 @@ class SaleRepository(TenantRepository[Sale]):
                     search_customer_ids=search_customer_ids,
                     include_drafts=include_drafts,
                     created_by=created_by,
+                    from_quote=from_quote,
                 ),
             )
         )

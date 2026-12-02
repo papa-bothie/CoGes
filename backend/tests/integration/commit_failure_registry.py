@@ -192,6 +192,25 @@ class World:
             )["id"]
         )
 
+    def quote(self, *, status: str | None = None) -> str:
+        """Un devis d'une ligne (ADR 0136), passé au statut demandé."""
+        quote_id = str(
+            self.post(
+                "/api/v1/quotes",
+                {
+                    "customer_name": f"Prospect C1 {self.marker()}",
+                    "lines": [{"product_id": self.product(), "qty": "1"}],
+                },
+            )["id"]
+        )
+        if status is not None:
+            self.post(f"/api/v1/quotes/{quote_id}/status", {"status": status})
+        return quote_id
+
+    def delivery_note(self) -> str:
+        """Le bon d'une vente confirmée (ADR 0136)."""
+        return str(self.post("/api/v1/delivery-notes", {"sale_id": self.confirmed_sale()[0]})["id"])
+
     def sale_return(self) -> str:
         sale_id, item_id, _ = self.confirmed_sale()
         return str(
@@ -546,6 +565,34 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ),
     ("POST", "/api/v1/sales/{sale_id}/returns"): Critical(_sale_return),
     ("POST", "/api/v1/sale-returns/{return_id}/refunds"): Critical(_refund),
+    # --- Devis (ADR 0136) : aucun argent, aucun stock ; un COMMIT refusé ne laisse rien.
+    ("POST", "/api/v1/quotes"): Critical(
+        lambda w: Call("POST", "/api/v1/quotes", {"customer_name": "Prospect refusé"})
+    ),
+    ("PATCH", "/api/v1/quotes/{quote_id}"): Critical(
+        lambda w: Call("PATCH", f"/api/v1/quotes/{w.quote()}", {"note": "Note refusée"})
+    ),
+    ("POST", "/api/v1/quotes/{quote_id}/status"): Critical(
+        lambda w: Call("POST", f"/api/v1/quotes/{w.quote()}/status", {"status": "sent"})
+    ),
+    ("POST", "/api/v1/quotes/{quote_id}/duplicate"): Critical(
+        lambda w: Call("POST", f"/api/v1/quotes/{w.quote()}/duplicate")
+    ),
+    ("POST", "/api/v1/quotes/{quote_id}/convert"): Critical(
+        lambda w: Call("POST", f"/api/v1/quotes/{w.quote(status='sent')}/convert")
+    ),
+    # --- Bons de livraison (ADR 0136) : un document, aucun argent, aucun stock.
+    ("POST", "/api/v1/delivery-notes"): Critical(
+        lambda w: Call("POST", "/api/v1/delivery-notes", {"sale_id": w.confirmed_sale()[0]})
+    ),
+    ("PATCH", "/api/v1/delivery-notes/{note_id}"): Critical(
+        lambda w: Call("PATCH", f"/api/v1/delivery-notes/{w.delivery_note()}", {"note": "Refusé"})
+    ),
+    ("POST", "/api/v1/delivery-notes/{note_id}/status"): Critical(
+        lambda w: Call(
+            "POST", f"/api/v1/delivery-notes/{w.delivery_note()}/status", {"status": "in_transit"}
+        )
+    ),
     # --- Argent
     ("POST", "/api/v1/payments"): Critical(_payment),
     ("POST", "/api/v1/payments/{payment_id}/cancel"): Critical(

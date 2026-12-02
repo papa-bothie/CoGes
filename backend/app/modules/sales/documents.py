@@ -11,21 +11,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
 from zoneinfo import ZoneInfo
 
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     Flowable,
     HRFlowable,
-    KeepTogether,
     Spacer,
     Table,
     TableStyle,
 )
 
-from app.core import pdf
-from app.core.display import PAYMENT_METHODS, amount, amount_in_words, figure, qty, qty_with_unit
+from app.core import pdf, pdf_a4
+from app.core.display import PAYMENT_METHODS, amount, amount_in_words, figure, qty
 from app.modules.sales.schemas import ReceiptCompany, ReceiptRead, SaleReturnDetail
 
 MONTHS = [
@@ -98,372 +96,131 @@ def _paid_by_method(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
     return [(PAYMENT_METHODS.get(method, method), total) for method, total in totals.items()]
 
 
-def _ids(receipt: ReceiptRead) -> str:
-    company = receipt.company
-    return " · ".join(
-        part
-        for part in (company.ninea and f"NINEA {company.ninea}", company.rc and f"RC {company.rc}")
-        if part
-    )
-
-
-def _initials(name: str) -> str:
-    """Premières lettres des deux derniers mots, signes ignorés : « Diop & Fils <Keur> »
-    → « FK ». Le résultat passe encore par `pdf.text` avant ReportLab."""
-    letters = [
-        next(c for c in word if c.isalnum())
-        for word in name.split()
-        if any(c.isalnum() for c in word)
-    ]
-    return "".join(letters[-2:]).upper()
-
-
 def _seller(receipt: ReceiptRead) -> str:
     """Nom du vendeur sans espaces autour ; vide s'il n'y en a pas."""
     return (receipt.seller_name or "").strip()
 
 
-def _line_no(index: int) -> str:
-    """« 01 », « 02 »… : le numéro d'une ligne de la facture."""
-    return f"{index + 1:02d}"
-
-
 # --------------------------------------------------------------------- facture A4
+
+
+def a4_shop(company: ReceiptCompany) -> pdf_a4.A4Shop:
+    """L'en-tête de la boutique pour le gabarit A4 commun (facture, devis, livraison)."""
+    return pdf_a4.A4Shop(
+        name=company.name,
+        currency=company.currency,
+        address=company.address,
+        phone=company.phone,
+        ninea=company.ninea,
+        rc=company.rc,
+        receipt_footer=company.receipt_footer,
+    )
 
 
 def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> bytes:
     """Facture A4, même mise en page que l'écran (ADR 0112 amendé) : en-tête à logo et
     pastilles, filet ; « De » et titre ; « Facturé à » ; tableau à en-tête répété sur
     chaque page et lignes alternées ; totaux ; bas de page avec les moyens de paiement et
-    le cadre de signature. Claire (lot A, ADR 0130) : aucun aplat foncé, l'accent n'écrit
-    que du texte, l'en-tête du tableau et le total sont en accent clair entre deux filets,
-    en gras, repérables imprimés en gris. Couleurs : les `pdf.INVOICE_*` et `recu-*`."""
+    le cadre de signature. Le gabarit est commun au devis et au bon de livraison
+    (`app.core.pdf_a4`, ADR 0136)."""
     company = receipt.company
     cur = company.currency
     sold = receipt.confirmed_at or receipt.sold_at
     cancelled = receipt.status == "cancelled"
-    width = pdf.A4_CONTENT_WIDTH
-    grey_hex = pdf.PALETTE["coges-recu-gris"]
-    base = pdf.style("base", size=10)
-    grey = pdf.style("grey", size=9, color=pdf.GREY)
-    bold = pdf.style("bold", size=10, bold=True)
-    right = pdf.style("right", size=10, align="right")
-    right_bold = pdf.style("right-bold", size=10, bold=True, align="right")
-    label = pdf.style("label", size=8, bold=True, color=pdf.INVOICE_ACCENT)
-    band = pdf.style("band", size=8, bold=True)
-    band_right = pdf.style("band-right", size=8, bold=True, align="right")
-    flat = [
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]
 
-    # En-tête : logo (ou initiales) et nom à gauche, coordonnées à pastilles à droite.
-    image = pdf.logo(logo_png, max_width=34 * mm, max_height=16 * mm)
-    mark: Flowable = image or pdf.Initials(_initials(company.name))
-    name = pdf.para(
-        pdf.text(company.name), pdf.style("shop", size=14, bold=True, color=pdf.INVOICE_ACCENT)
-    )
-    brand = Table(
-        [[mark, name]],
-        colWidths=[(image.drawWidth if image else 15 * mm) + 4 * mm, None],
-        style=TableStyle(flat),
-        hAlign="LEFT",
-    )
-    contacts: list[Flowable] = []
-    widths: list[float] = []
-    coordinates: list[tuple[Literal["phone", "pin"], str | None, float]] = [
-        ("phone", company.phone, 30 * mm),
-        ("pin", company.address, 52 * mm),
-    ]
-    for icon, value, room in coordinates:
-        if value:
-            contacts += [
-                pdf.Pastille(icon),
-                pdf.para(pdf.text(value), pdf.style("contact", size=8.5)),
-            ]
-            widths += [7.5 * mm, room]
-    right_room = sum(widths)
-    header = Table(
-        [[brand, Table([contacts], colWidths=widths, style=TableStyle(flat)) if contacts else ""]],
-        colWidths=[width - right_room, right_room],
-        style=TableStyle(
-            [
-                *flat,
-                ("LINEBELOW", (0, 0), (-1, 0), 1.5, pdf.INVOICE_RULE),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4 * mm),
-            ]
-        ),
-    )
-
-    # « De » à gauche, grand titre « FACTURE », numéro, date et vendeur à droite.
-    sender: list[Flowable] = [
-        pdf.para("DE", label),
-        pdf.para(pdf.text(company.name), pdf.style("from", size=12, bold=True)),
-    ]
-    if company.address:
-        sender.append(pdf.para(pdf.text(company.address), base))
-    if company.phone:
-        sender.append(pdf.para(pdf.text(f"Tél. {company.phone}"), base))
-    if ids := _ids(receipt):
-        sender.append(pdf.para(pdf.text(ids), grey))
-    facts = Table(
-        [
-            [
-                pdf.para("Facture n°", right_bold),
-                pdf.para(f"F-{_short_no(receipt.sale_no)}", right),
-            ],
-            [pdf.para("Date", right_bold), pdf.para(pdf.text(_date_long(sold, tz)), right)],
-        ],
-        colWidths=[28 * mm, 34 * mm],
-        hAlign="RIGHT",
-        style=TableStyle([*flat, ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]),
-    )
-    title: list[Flowable] = [
-        pdf.para(
-            "FACTURE",
-            pdf.style("title", size=30, bold=True, color=pdf.INVOICE_ACCENT, align="right"),
-        ),
-        Spacer(1, 2.5 * mm),
-        facts,
-    ]
-    if seller := _seller(receipt):
-        title.append(
-            pdf.para(
-                pdf.text(f"Servi par : {seller}"),
-                pdf.style("seller", size=9, color=pdf.GREY, align="right"),
-            )
-        )
-    parties = Table(
-        [[sender, title]],
-        colWidths=[width - 70 * mm, 70 * mm],
-        style=TableStyle([*flat, ("VALIGN", (0, 0), (-1, -1), "TOP")]),
-    )
-
-    # « Facturé à » : le client, ou « Client de passage ».
-    billed: list[Flowable] = [
-        pdf.para("FACTURÉ À", label),
-        pdf.para(
-            pdf.text(receipt.customer.name if receipt.customer else "Client de passage"),
-            pdf.style("client", size=11, bold=True),
-        ),
-    ]
+    customer_lines: tuple[str, ...] = ()
     if receipt.customer and receipt.customer.phone:
-        billed.append(pdf.para(pdf.text(f"Tél. {receipt.customer.phone}"), base))
-    billed_to = Table(
-        [[billed]],
-        colWidths=[90 * mm],
-        hAlign="LEFT",
-        style=TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, -1), pdf.INVOICE_ACCENT_LIGHT),
-                ("ROUNDEDCORNERS", [6, 6, 6, 6]),
-                ("LEFTPADDING", (0, 0), (-1, -1), 10),
-                ("TOPPADDING", (0, 0), (-1, -1), 7),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-            ]
-        ),
-    )
-
-    story: list[Flowable] = []
-    if cancelled:
-        story.append(
-            pdf.para(
-                cancelled_label(receipt), pdf.style("cancelled", size=16, bold=True, align="center")
-            )
-        )
-    story += [header, Spacer(1, 6 * mm), parties, Spacer(1, 4 * mm), billed_to, Spacer(1, 5 * mm)]
-
-    # Tableau : en-tête clair entre deux filets, répété ; N°, désignation (description et
-    # remise en petit).
-    rows: list[list[Flowable | str]] = [
-        [
-            pdf.para("N°", band),
-            pdf.para("DÉSIGNATION", band),
-            pdf.para("PRIX UNITAIRE", band_right),
-            pdf.para("QTÉ", band_right),
-            pdf.para("TOTAL", band_right),
-        ]
-    ]
-    for index, line in enumerate(receipt.lines):
-        designation = f"<b>{pdf.text(line.name)}</b>"
-        for small in (
-            line.description,
-            f"Remise : -{amount(line.discount, cur)}" if line.discount > 0 else None,
-        ):
-            if small:
-                designation += f'<br/><font size="8" color="{grey_hex}">{pdf.text(small)}</font>'
-        rows.append(
-            [
-                pdf.para(_line_no(index), grey),
-                pdf.para(designation, base),
-                pdf.para(pdf.text(amount(line.unit_price, cur)), right),
-                pdf.para(pdf.text(qty_with_unit(line.qty, line.unit)), right),
-                pdf.para(pdf.text(amount(line.line_total, cur)), right),
-            ]
-        )
-    story.append(
-        Table(
-            rows,
-            colWidths=[12 * mm, width - 12 * mm - 3 * 28 * mm, 28 * mm, 28 * mm, 28 * mm],
-            repeatRows=1,
-            style=TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), pdf.INVOICE_ACCENT_LIGHT),
-                    ("LINEABOVE", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
-                    ("LINEBELOW", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [pdf.PAPER, pdf.HEAD_FILL]),
-                    ("LINEBELOW", (0, 1), (-1, -1), 0.5, pdf.RULE),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                    ("TOPPADDING", (0, 0), (-1, 0), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
-                ]
-            ),
-        )
-    )
-
-    # Totaux à droite : détail, « Total » clair entre deux filets, puis payé et reste
-    # (jamais si annulée).
-    totals: list[list[Flowable]] = []
-
-    def total_row(text: str, value: str, *, strong: bool = False) -> None:
-        totals.append(
-            [
-                pdf.para(pdf.text(text), bold if strong else base),
-                pdf.para(pdf.text(value), right_bold if strong else right),
-            ]
-        )
-
+        customer_lines = (f"Tél. {receipt.customer.phone}",)
+    before: list[pdf_a4.A4Row] = []
     if receipt.discount_total > 0 or receipt.tax_total > 0:
-        total_row("Sous-total", amount(receipt.subtotal, cur))
+        before.append(pdf_a4.A4Row("Sous-total", amount(receipt.subtotal, cur)))
         if receipt.discount_total > 0:
-            total_row("Remises", f"-{amount(receipt.discount_total, cur)}")
+            before.append(pdf_a4.A4Row("Remises", f"-{amount(receipt.discount_total, cur)}"))
         if receipt.tax_total > 0:
-            total_row("TVA", amount(receipt.tax_total, cur))
-    total_index = len(totals)
-    totals.append(
-        [
-            pdf.para("Total", pdf.style("total", size=12, bold=True)),
-            pdf.para(
-                pdf.text(amount(receipt.total, cur)),
-                pdf.style("total-right", size=12, bold=True, align="right"),
-            ),
-        ]
-    )
+            before.append(pdf_a4.A4Row("TVA", amount(receipt.tax_total, cur)))
+    after: list[pdf_a4.A4Row] = []
+    # Une vente annulée ne réclame rien : ni payé, ni reste, ni somme arrêtée.
     if not cancelled:
-        total_row("Déjà payé", amount(receipt.paid_total, cur))
+        after.append(pdf_a4.A4Row("Déjà payé", amount(receipt.paid_total, cur)))
         if receipt.balance > 0:
-            total_row("Reste à payer", amount(receipt.balance, cur), strong=True)
-    story += [
-        Spacer(1, 4 * mm),
-        Table(
-            totals,
-            colWidths=[50 * mm, 35 * mm],
-            hAlign="RIGHT",
-            style=TableStyle(
-                [
-                    ("BACKGROUND", (0, total_index), (-1, total_index), pdf.INVOICE_ACCENT_LIGHT),
-                    ("LINEABOVE", (0, total_index), (-1, total_index), 1, pdf.INVOICE_RULE),
-                    ("LINEBELOW", (0, total_index), (-1, total_index), 1, pdf.INVOICE_RULE),
-                    ("TOPPADDING", (0, total_index), (-1, total_index), 7),
-                    ("BOTTOMPADDING", (0, total_index), (-1, total_index), 7),
-                ]
-            ),
-        ),
-    ]
-
+            after.append(pdf_a4.A4Row("Reste à payer", amount(receipt.balance, cur), strong=True))
+    sections: tuple[pdf_a4.A4Section, ...] = ()
     if receipt.returns:
-        returned: list[Flowable] = [pdf.para("RETOURS SUR CETTE VENTE", label)]
-        for item in receipt.returns:
-            text = f"Retour n° {_short_no(item.return_no)} du {_date_long(item.returned_at, tz)}"
-            returned.append(
-                Table(
-                    [
-                        [
-                            pdf.para(pdf.text(text), base),
-                            pdf.para(pdf.text(f"-{amount(item.total_refund, cur)}"), right),
-                        ]
-                    ],
-                    colWidths=[width - 35 * mm, 35 * mm],
-                )
+        sections = (
+            pdf_a4.A4Section(
+                "RETOURS SUR CETTE VENTE",
+                tuple(
+                    (
+                        f"Retour n° {_short_no(item.return_no)} du "
+                        f"{_date_long(item.returned_at, tz)}",
+                        f"-{amount(item.total_refund, cur)}",
+                    )
+                    for item in receipt.returns
+                ),
+            ),
+        )
+    statements: list[pdf_a4.A4Statement] = []
+    if not cancelled:
+        statements.append(
+            pdf_a4.A4Statement(
+                "Arrêtée la présente facture à la somme de : "
+                f"<b>{pdf.text(amount_in_words(receipt.total))}</b>."
             )
-        story += [Spacer(1, 5 * mm), KeepTogether(returned)]
-
+        )
     vat = (
         f"Dont TVA : {amount(receipt.tax_total, cur)}."
         if receipt.tax_total > 0
         else "TVA non applicable."
     )
-    # Une vente annulée ne réclame rien : ni reste à payer, ni somme arrêtée.
-    story.append(Spacer(1, 5 * mm))
-    if not cancelled:
-        story.append(
-            pdf.para(
-                "Arrêtée la présente facture à la somme de : "
-                f"<b>{pdf.text(amount_in_words(receipt.total))}</b>.",
-                base,
-            )
-        )
-    story += [pdf.para(pdf.text(vat), grey), Spacer(1, 6 * mm)]
-
-    # Bas de page : merci, moyens de paiement, pied de reçu ; cadre de signature à droite.
-    thanks: list[Flowable] = [
-        pdf.para("Merci pour votre confiance", pdf.style("thanks", size=12, bold=True)),
-    ]
+    statements.append(pdf_a4.A4Statement(pdf.text(vat), tone="grey"))
     methods = _paid_by_method(receipt)
+    closing: tuple[tuple[str, tuple[str, ...]], ...] = ()
     if methods:
-        thanks += [Spacer(1, 2.5 * mm), pdf.para("MOYENS DE PAIEMENT", label)]
-        thanks += [
-            pdf.para(pdf.text(f"{method} : {amount(paid, cur)}"), base) for method, paid in methods
-        ]
-    if company.receipt_footer:
-        thanks += [Spacer(1, 2.5 * mm), pdf.para(pdf.text(company.receipt_footer), grey)]
-    thanks += [
-        Spacer(1, 2 * mm),
-        pdf.para("Facture éditée avec CoGes", pdf.style("small", size=7.5, color=pdf.GREY)),
-    ]
-    signature = Table(
-        [
-            [
-                pdf.para(
-                    "Signature et cachet", pdf.style("sign", size=9, color=pdf.GREY, align="center")
-                )
-            ]
-        ],
-        colWidths=[58 * mm],
-        rowHeights=[24 * mm],
-        style=TableStyle(
-            [
-                ("BOX", (0, 0), (-1, -1), 1.5, pdf.RULE),
-                ("ROUNDEDCORNERS", [6, 6, 6, 6]),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-            ]
-        ),
-    )
-    story.append(
-        KeepTogether(
-            [
-                Table(
-                    [[thanks, signature]],
-                    colWidths=[width - 64 * mm, 64 * mm],
-                    style=TableStyle(
-                        [
-                            *flat,
-                            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-                            ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-                        ]
-                    ),
-                )
-            ]
+        closing = (
+            (
+                "MOYENS DE PAIEMENT",
+                tuple(f"{method} : {amount(paid, cur)}" for method, paid in methods),
+            ),
         )
-    )
-    return pdf.build_a4(
-        story, title=f"Facture n° {_short_no(receipt.sale_no)}", author=company.name
+    return pdf_a4.render_a4(
+        pdf_a4.A4Document(
+            shop=a4_shop(company),
+            logo_png=logo_png,
+            title="FACTURE",
+            facts=(
+                ("Facture n°", f"F-{_short_no(receipt.sale_no)}"),
+                ("Date", _date_long(sold, tz)),
+            ),
+            pdf_title=f"Facture n° {_short_no(receipt.sale_no)}",
+            seller=_seller(receipt) or None,
+            banner=cancelled_label(receipt) if cancelled else None,
+            boxes=(
+                pdf_a4.A4Box(
+                    "FACTURÉ À",
+                    receipt.customer.name if receipt.customer else "Client de passage",
+                    customer_lines,
+                ),
+            ),
+            lines=tuple(
+                pdf_a4.A4Line(
+                    name=line.name,
+                    description=line.description,
+                    unit=line.unit,
+                    qty=line.qty,
+                    unit_price=line.unit_price,
+                    discount=line.discount,
+                    line_total=line.line_total,
+                )
+                for line in receipt.lines
+            ),
+            before_total=tuple(before),
+            total=pdf_a4.A4Row("Total", amount(receipt.total, cur)),
+            after_total=tuple(after),
+            sections=sections,
+            statements=tuple(statements),
+            closing_sections=closing,
+            edited_with="Facture éditée avec CoGes",
+        )
     )
 
 

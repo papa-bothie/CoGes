@@ -54,6 +54,13 @@ SALESPERSON_PERMISSIONS: Final[frozenset[str]] = frozenset(
         "sales:confirm",
         "sale_returns:read",
         "sale_returns:create",
+        "quotes:read",
+        "quotes:create",
+        "quotes:update",
+        "quotes:convert",
+        "deliveries:read",
+        "deliveries:create",
+        "deliveries:update",
         "inventory:read",
         "payments:read",
         "dashboard:read",
@@ -73,6 +80,8 @@ ACCOUNTANT_PERMISSIONS: Final[frozenset[str]] = frozenset(
         "sales:read",
         "sales:export",
         "sale_returns:read",
+        "quotes:read",
+        "deliveries:read",
         "inventory:read",
         "payments:read",
         "payments:create",
@@ -139,6 +148,8 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
                 "customers:read",
                 "sales:read",
                 "sale_returns:read",
+                "quotes:read",
+                "deliveries:read",
             }
         ),
     ),
@@ -155,6 +166,14 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
                 "sale_returns:create",
             }
         ),
+    ),
+    "quotes": (
+        "Faire des devis et les transformer en vente",
+        frozenset({"quotes:create", "quotes:update", "quotes:convert"}),
+    ),
+    "deliveries": (
+        "Faire les bons de livraison",
+        frozenset({"deliveries:create", "deliveries:update"}),
     ),
     "cancel_sale": (
         "Annuler une vente, rembourser un retour, abandonner une dette",

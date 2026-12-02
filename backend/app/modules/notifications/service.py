@@ -77,6 +77,8 @@ RECIPIENT_PERMISSION: dict[NotificationType, str] = {
     NotificationType.TRIAL_ENDING: "users:update",
     # Le gérant répond de qui lit les données de la boutique (ADR 0092).
     NotificationType.SUPPORT_ACCESS: "users:update",
+    # Qui peut relancer le client et modifier le devis (ADR 0136).
+    NotificationType.QUOTE_EXPIRING: "quotes:update",
 }
 
 

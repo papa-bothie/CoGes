@@ -58,6 +58,8 @@ THINGS: dict[str, str] = {
     "roles": "un rôle",
     "companies": "les réglages de la boutique",
     "support_sessions": "un accès support",
+    "quotes": "un devis",
+    "delivery_notes": "un bon de livraison",
     "company_logos": "le logo de la boutique",
 }
 
@@ -349,6 +351,36 @@ def _return(log: AuditLogRead, who: str) -> str:
     return f"{who} a enregistré le retour n° {number}"
 
 
+#: Ce que devient un devis à la main (ADR 0136).
+_QUOTE_STATES = {
+    "sent": "envoyé",
+    "negotiating": "en négociation",
+    "accepted": "accepté",
+    "refused": "refusé",
+}
+
+
+def _quote(log: AuditLogRead, who: str) -> str:
+    after = _side(log, "after")
+    number = short_no(after.get("quote_no"))
+    state = _QUOTE_STATES.get(str(after.get("status")), "modifié")
+    return f"{who} a marqué le devis n° {number} {state}"
+
+
+_DELIVERY_STATES = {
+    "in_transit": "en cours de livraison",
+    "delivered": "livré",
+    "cancelled": "annulé",
+}
+
+
+def _delivery(log: AuditLogRead, who: str) -> str:
+    after = _side(log, "after")
+    number = short_no(after.get("delivery_no"))
+    state = _DELIVERY_STATES.get(str(after.get("status")), "modifié")
+    return f"{who} a marqué le bon de livraison n° {number} {state}"
+
+
 def _support(log: AuditLogRead) -> str:
     """Accès support (ADR 0092) : l'équipe CoGes, jamais une personne ; le motif cité."""
     if log.action == "update":
@@ -385,6 +417,8 @@ def sentence(names: _Names, log: AuditLogRead) -> str:
         "companies": lambda: f"{who} a modifié les réglages de la boutique",
         "company_logos": lambda: f"{who} {_LOGO_VERBS.get(log.action, 'a changé')} le logo",
         "support_sessions": lambda: _support(log),
+        "quotes": lambda: _quote(log, who),
+        "delivery_notes": lambda: _delivery(log, who),
     }
     if log.action == "export":
         # Les PDF du comptable passent par le même journal (ADR 0114).

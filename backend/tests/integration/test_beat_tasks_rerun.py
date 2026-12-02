@@ -31,6 +31,7 @@ from app.workers.tasks import (
     notifications,
     platform,
     products,
+    quotes,
     reconcile,
     system,
 )
@@ -73,6 +74,7 @@ def test_every_scheduled_task_is_covered_here() -> None:
         "platform.support_sessions_close",
         "signup.maintenance",
         "products.sweep_photos_all",
+        "quotes.daily_all",
     }
     assert {entry["task"] for entry in BEAT_SCHEDULE.values()} == covered
 
@@ -235,3 +237,9 @@ def test_the_photo_sweep_reruns_harmlessly(company_alpha: DemoCompany) -> None:
     """
     assert _twice(products.sweep_photos_all) == (0, 0)
     assert _twice(lambda: products.sweep_photos(str(company_alpha.company_id))) == (0, 0)
+
+
+def test_quotes_daily_reruns_without_a_second_reminder(company_alpha: DemoCompany) -> None:
+    """Devis (ADR 0136) : expirer et relancer deux fois ne refait rien la seconde fois."""
+    _, second = _twice(lambda: quotes.quotes_daily(str(company_alpha.company_id)))
+    assert second == 0

@@ -166,6 +166,16 @@ class SaleAlreadyCorrectedError(BusinessRuleError):
     default_message = "Cette vente a déjà été corrigée."
 
 
+class QuoteNotConvertibleError(BusinessRuleError):
+    """Le devis du brouillon n'est plus transformable (`CG060`, ADR 0136)."""
+
+    code = "quote_not_convertible"
+    default_message = (
+        "Ce devis ne peut plus devenir une vente : il a été refusé, a expiré "
+        "ou a déjà été transformé."
+    )
+
+
 class OverpaymentError(BusinessRuleError):
     code = "overpayment"
     default_message = "Le règlement dépasse le total de la vente."
@@ -212,6 +222,8 @@ _CHECK_VIOLATION = "23514"
 
 #: SQLSTATE applicatif levé par `return_item_check()` (migration 0008, ADR 0026).
 _RETURN_QTY_CAP = "CG040"
+#: Levé par `sale_confirm_converts_quote()` (révision 0046, ADR 0136).
+_QUOTE_NOT_CONVERTIBLE = "CG060"
 
 
 def _translate(exc: DBAPIError, *, details: dict[str, Any]) -> BusinessRuleError | None:
@@ -223,6 +235,8 @@ def _translate(exc: DBAPIError, *, details: dict[str, Any]) -> BusinessRuleError
     state = sqlstate(exc)
     if state == _RETURN_QTY_CAP:
         return ReturnQtyExceedsSoldError(details=details)
+    if state == _QUOTE_NOT_CONVERTIBLE:
+        return QuoteNotConvertibleError(details=details)
     if state == _RESTRICT_VIOLATION:
         return SaleNotDraftError(details=details)
     if state == _CHECK_VIOLATION and constraint_name(exc) == "sale_items_discount_bounds":
@@ -350,6 +364,7 @@ def list_sales(
     state: str | None = None,
     include_drafts: bool = True,
     mine: bool = False,
+    from_quote: bool | None = None,
 ) -> tuple[Sequence[Sale], int, dict[UUID, Decimal]]:
     """Page de ventes, avec le total retourné de celles qui portent un retour.
 
@@ -371,6 +386,7 @@ def list_sales(
         "state": state,
         "include_drafts": include_drafts,
         "created_by": ctx.user_id if mine else None,
+        "from_quote": from_quote,
     }
     term = search.strip() if search else ""
     if term:
@@ -1103,6 +1119,104 @@ def _line_tax_rate(session: Session, ctx: TenantContext, product_id: UUID) -> De
     return products_service.get_tax_rate(session, ctx, product_id)
 
 
+def line_tax_rate(session: Session, ctx: TenantContext, product_id: UUID) -> Decimal:
+    """Taux qu'une ligne de vente prendrait aujourd'hui : la même règle pour un devis.
+
+    Façade du module Quotes (ADR 0136) : le paramètre d'entreprise l'emporte sur le taux
+    de l'article, exactement comme sur un brouillon de vente (ADR 0022).
+    """
+    return _line_tax_rate(session, ctx, product_id)
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteDraftLine:
+    """Ligne d'un devis reprise telle quelle dans le brouillon qui le transforme."""
+
+    product_id: UUID
+    qty: Decimal
+    unit_price: Decimal
+    discount: Decimal
+
+
+def live_sale_for_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Sale | None:
+    """La vente non annulée née d'un devis (brouillon ou confirmée), s'il y en a une."""
+    return SaleRepository(session, ctx).live_for_quote(quote_id)
+
+
+def sales_of_quotes(
+    session: Session, ctx: TenantContext, quote_ids: Sequence[UUID]
+) -> dict[UUID, SaleLink]:
+    """La vente de chaque devis : la vivante d'abord, sinon la dernière annulée."""
+    if not quote_ids:
+        return {}
+    links: dict[UUID, SaleLink] = {}
+    for sale in SaleRepository(session, ctx).for_quotes(quote_ids):
+        assert sale.quote_id is not None
+        current = links.get(sale.quote_id)
+        if current is None or (current.status == "cancelled" and sale.status != "cancelled"):
+            links[sale.quote_id] = SaleLink(id=sale.id, sale_no=sale.sale_no, status=sale.status)
+    return links
+
+
+def open_draft_for_quote(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    quote_id: UUID,
+    customer_id: UUID | None,
+    lines: Sequence[QuoteDraftLine],
+) -> Sale:
+    """Ouvre le brouillon qui transforme un devis, prérempli (ADR 0136).
+
+    Le module Quotes a déjà verrouillé son devis : deux transformations simultanées se
+    suivent, et la seconde reprend ce brouillon (`live_sale_for_quote`) au lieu d'en
+    ouvrir un autre ; `sales_quote_live_uq` le garantit en base.
+
+    Les lignes reprennent quantités, prix et remises **sans** le contrôle de stock du
+    panier (ADR 0109) : le commerçant voit à l'écran la ligne qui dépasse et choisit de
+    baisser la quantité ou de recevoir de la marchandise. La confirmation reste
+    l'autorité, et ne vend jamais au-delà du stock. Un prix différent de la fiche est
+    gardé comme un prix changé à la caisse (ADR 0107).
+    """
+    if customer_id is not None:
+        customers_service.assert_exists(session, ctx, customer_id)
+    sale = SaleRepository(session, ctx).add(
+        Sale(
+            company_id=ctx.company_id,
+            customer_id=customer_id,
+            sale_no=next_document_number(session, ctx, DOCUMENT_TYPE),
+            status="draft",
+            subtotal=Decimal("0"),
+            discount_total=Decimal("0"),
+            tax_total=Decimal("0"),
+            paid_total=Decimal("0"),
+            created_by=ctx.user_id,
+            quote_id=quote_id,
+        )
+    )
+    _flush(session, sale, details={"quote_id": str(quote_id)})
+    repository = SaleItemRepository(session, ctx)
+    for line in lines:
+        price = products_service.assert_sellable(session, ctx, line.product_id)
+        repository.add(
+            SaleItem(
+                company_id=ctx.company_id,
+                sale_id=sale.id,
+                product_id=line.product_id,
+                price_id=price.price_id,
+                qty=line.qty,
+                unit_price=line.unit_price,
+                list_price=price.unit_price,
+                price_reason=None,
+                unit_cost=Decimal("0"),
+                discount=line.discount,
+                tax_rate=_line_tax_rate(session, ctx, line.product_id),
+            )
+        )
+    _flush(session, sale, details={"quote_id": str(quote_id)})
+    return sale
+
+
 def _release_stock(
     session: Session, ctx: TenantContext, item: SaleItem, summary: ProductSummary | None
 ) -> Decimal:
@@ -1129,6 +1243,7 @@ def _audited(sale: Sale) -> dict[str, Any]:
         "total": str(sale.total),
         "paid_total": str(sale.paid_total),
         "cancel_reason": sale.cancel_reason,
+        "quote_id": None if sale.quote_id is None else str(sale.quote_id),
     }
 
 
@@ -1184,6 +1299,7 @@ def build_read(
         ),
         corrects_sale=_link(corrects),
         corrected_by_sale=_link(corrected_by),
+        quote_id=sale.quote_id,
     )
 
 
