@@ -1087,7 +1087,8 @@ export interface paths {
      *     `search` trouve un **numéro exact** (« V-001044 » ou « 1044 ») ou le nom d'un client ;
      *     `state` : payées, pas encore payées, avec retour, annulées (ADR 0070).
      *     `include_drafts=false` écarte les brouillons ; `mine=true` ne garde que les ventes
-     *     saisies par l'utilisateur du jeton.
+     *     saisies par l'utilisateur du jeton ; `from_quote` garde les ventes nées d'un devis
+     *     (`true`) ou les autres (`false`, ADR 0136).
      */
     get: operations["list_sales_api_v1_sales_get"];
     put?: never;
@@ -1421,6 +1422,217 @@ export interface paths {
      *     envoyé deux fois rend la même réponse, et ne sort l'argent qu'une seule fois.
      */
     post: operations["refund_return_api_v1_sale_returns__return_id__refunds_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Quotes
+     * @description Devis du plus récent au plus ancien ; `status` répétable ; `search` : client
+     *     (nom, téléphone) ou numéro (« DEV-000012 » ou « 12 »).
+     */
+    get: operations["list_quotes_api_v1_quotes_get"];
+    put?: never;
+    /**
+     * Create Quote
+     * @description Nouveau devis brouillon, numéroté (`DEV-000001`). Aucun effet sur le stock ni l'argent.
+     */
+    post: operations["create_quote_api_v1_quotes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes/{quote_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Quote */
+    get: operations["read_quote_api_v1_quotes__quote_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update Quote
+     * @description Client, validité, note ; `lines` remplace toutes les lignes. Refusé (409) sur un
+     *     devis transformé, refusé ou expiré.
+     */
+    patch: operations["update_quote_api_v1_quotes__quote_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/quotes/{quote_id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Change Quote Status
+     * @description Envoyé, en négociation, accepté ou refusé. Le même statut ne change rien.
+     */
+    post: operations["change_quote_status_api_v1_quotes__quote_id__status_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes/{quote_id}/duplicate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Duplicate Quote
+     * @description Nouveau brouillon : nouveau numéro, mêmes client et lignes, prix du catalogue.
+     */
+    post: operations["duplicate_quote_api_v1_quotes__quote_id__duplicate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes/{quote_id}/convert": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Convert Quote
+     * @description Ouvre le brouillon de vente prérempli (ou le rouvre). La vente se confirme ensuite
+     *     par `POST /sales/{id}/confirm`, qui passe le devis en « transformé ».
+     */
+    post: operations["convert_quote_api_v1_quotes__quote_id__convert_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/quotes/{quote_id}/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Quote Pdf
+     * @description Le devis en PDF A4, à télécharger ou partager (D9).
+     */
+    get: operations["read_quote_pdf_api_v1_quotes__quote_id__pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/delivery-notes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Delivery Notes
+     * @description « À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon
+     *     d'une vente : le vivant d'abord, puis ses bons annulés.
+     */
+    get: operations["list_delivery_notes_api_v1_delivery_notes_get"];
+    put?: never;
+    /**
+     * Create Delivery Note
+     * @description Bon d'une vente validée, un seul par vente. Ne touche ni au stock ni à la caisse.
+     */
+    post: operations["create_delivery_note_api_v1_delivery_notes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/delivery-notes/{note_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Delivery Note */
+    get: operations["read_delivery_note_api_v1_delivery_notes__note_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update Delivery Note */
+    patch: operations["update_delivery_note_api_v1_delivery_notes__note_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/delivery-notes/{note_id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Change Delivery Status
+     * @description En cours, livré (date et récepteur), annulé (tant que pas livré).
+     */
+    post: operations["change_delivery_status_api_v1_delivery_notes__note_id__status_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/delivery-notes/{note_id}/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Delivery Note Pdf
+     * @description Le bon en PDF A4 : prix masqués sauf si le bon les montre (L4).
+     */
+    get: operations["read_delivery_note_pdf_api_v1_delivery_notes__note_id__pdf_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3623,7 +3835,6 @@ export interface components {
        */
       created_at: string;
     };
-    Address: string;
     /**
      * AllocationInput
      * @description Part d'un versement affectée à une dette.
@@ -4247,14 +4458,13 @@ export interface components {
      * @description `code` omis : le serveur en attribue un (`CLI-0001`), modifiable ensuite.
      */
     CustomerCreate: {
-      name: components["schemas"]["CustomerName"];
+      name: components["schemas"]["app__modules__customers__schemas__CustomerName"];
       code?: components["schemas"]["CustomerCode"] | null;
       phone?: components["schemas"]["Phone"] | null;
       /** Email */
       email?: string | null;
       credit_limit?: components["schemas"]["CreditLimit-Input"] | null;
     };
-    CustomerName: string;
     /** CustomerPage */
     CustomerPage: {
       /** Items */
@@ -4266,6 +4476,7 @@ export interface components {
       /** Total */
       total: number;
     };
+    CustomerPhone: string;
     /** CustomerRead */
     CustomerRead: {
       /**
@@ -4363,7 +4574,7 @@ export interface components {
     };
     /** CustomerUpdate */
     CustomerUpdate: {
-      name?: components["schemas"]["CustomerName"] | null;
+      name?: components["schemas"]["app__modules__customers__schemas__CustomerName"] | null;
       code?: components["schemas"]["CustomerCode"] | null;
       phone?: components["schemas"]["Phone"] | null;
       /** Email */
@@ -4602,21 +4813,6 @@ export interface components {
       qty: components["schemas"]["Quantity-Input"];
       unit_cost: components["schemas"]["UnitCost-Input"];
     };
-    /** DeliveryLineRead */
-    DeliveryLineRead: {
-      /**
-       * Product Id
-       * Format: uuid
-       */
-      product_id: string;
-      /**
-       * Movement Id
-       * Format: uuid
-       */
-      movement_id: string;
-      qty: components["schemas"]["Quantity-Output"];
-      unit_cost: components["schemas"]["UnitCost-Output"];
-    };
     /** DeliveryLineRow */
     DeliveryLineRow: {
       /**
@@ -4629,6 +4825,137 @@ export interface components {
       qty: components["schemas"]["Quantity-Output"];
       /** Unit */
       unit: string;
+    };
+    /**
+     * DeliveryNoteCreate
+     * @description Bon d'une vente confirmée. Récepteur omis : le client de la vente.
+     */
+    DeliveryNoteCreate: {
+      address?: components["schemas"]["app__modules__deliveries__schemas__Address"] | null;
+      district?: components["schemas"]["District"] | null;
+      landmark?: components["schemas"]["app__modules__deliveries__schemas__Address"] | null;
+      recipient_name?: components["schemas"]["PersonName"] | null;
+      recipient_phone?: components["schemas"]["PersonPhone"] | null;
+      courier?: components["schemas"]["PersonName"] | null;
+      note?: components["schemas"]["Note"] | null;
+      /**
+       * Sale Id
+       * Format: uuid
+       */
+      sale_id: string;
+      /**
+       * Show Prices
+       * @default false
+       */
+      show_prices: boolean;
+    };
+    /** DeliveryNoteDetail */
+    DeliveryNoteDetail: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Delivery No */
+      delivery_no: string;
+      status: components["schemas"]["DeliveryStatus"];
+      sale: components["schemas"]["DeliverySaleLink"];
+      /** Customer Name */
+      customer_name: string | null;
+      /** Customer Phone */
+      customer_phone: string | null;
+      /** Address */
+      address: string | null;
+      /** District */
+      district: string | null;
+      /** Landmark */
+      landmark: string | null;
+      /** Recipient Name */
+      recipient_name: string | null;
+      /** Recipient Phone */
+      recipient_phone: string | null;
+      /** Courier */
+      courier: string | null;
+      /** Delivered At */
+      delivered_at: string | null;
+      /** Note */
+      note: string | null;
+      /** Show Prices */
+      show_prices: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Editable */
+      editable: boolean;
+      /** Lines */
+      lines: components["schemas"]["app__modules__deliveries__schemas__DeliveryLineRead"][];
+      total: components["schemas"]["Amount-Output"];
+    };
+    /** DeliveryNotePage */
+    DeliveryNotePage: {
+      /** Items */
+      items: components["schemas"]["DeliveryNoteRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** DeliveryNoteRead */
+    DeliveryNoteRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Delivery No */
+      delivery_no: string;
+      status: components["schemas"]["DeliveryStatus"];
+      sale: components["schemas"]["DeliverySaleLink"];
+      /** Customer Name */
+      customer_name: string | null;
+      /** Customer Phone */
+      customer_phone: string | null;
+      /** Address */
+      address: string | null;
+      /** District */
+      district: string | null;
+      /** Landmark */
+      landmark: string | null;
+      /** Recipient Name */
+      recipient_name: string | null;
+      /** Recipient Phone */
+      recipient_phone: string | null;
+      /** Courier */
+      courier: string | null;
+      /** Delivered At */
+      delivered_at: string | null;
+      /** Note */
+      note: string | null;
+      /** Show Prices */
+      show_prices: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Editable */
+      editable: boolean;
+    };
+    /** DeliveryNoteUpdate */
+    DeliveryNoteUpdate: {
+      address?: components["schemas"]["app__modules__deliveries__schemas__Address"] | null;
+      district?: components["schemas"]["District"] | null;
+      landmark?: components["schemas"]["app__modules__deliveries__schemas__Address"] | null;
+      recipient_name?: components["schemas"]["PersonName"] | null;
+      recipient_phone?: components["schemas"]["PersonPhone"] | null;
+      courier?: components["schemas"]["PersonName"] | null;
+      note?: components["schemas"]["Note"] | null;
+      /** Show Prices */
+      show_prices?: boolean | null;
     };
     /** @enum {string} */
     DeliveryPaymentMode: "now" | "part" | "later";
@@ -4655,9 +4982,36 @@ export interface components {
       /** Due Date */
       due_date: string | null;
       /** Lines */
-      lines: components["schemas"]["DeliveryLineRead"][];
+      lines: components["schemas"]["app__modules__inventory__schemas__DeliveryLineRead"][];
     };
+    /** DeliverySaleLink */
+    DeliverySaleLink: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Sale No */
+      sale_no: string;
+      /** Quote Id */
+      quote_id: string | null;
+    };
+    /** @enum {string} */
+    DeliveryStatus: "to_deliver" | "in_transit" | "delivered" | "cancelled";
+    /**
+     * DeliveryStatusChange
+     * @description En cours, livré (date et récepteur exigés, L3) ou annulé (tant que pas livré).
+     */
+    DeliveryStatusChange: {
+      status: components["schemas"]["DeliveryTarget"];
+      /** Delivered At */
+      delivered_at?: string | null;
+      recipient_name?: components["schemas"]["PersonName"] | null;
+    };
+    /** @enum {string} */
+    DeliveryTarget: "in_transit" | "delivered" | "cancelled";
     Description: string | null;
+    District: string;
     ExpenseAmount: components["schemas"]["Amount-Input"];
     /** ExpenseCategoryCreate */
     ExpenseCategoryCreate: {
@@ -5776,6 +6130,7 @@ export interface components {
       /** Low */
       low: boolean;
     };
+    Note: string;
     /**
      * NotificationPage
      * @description Page de fil d'alertes, les plus récentes d'abord.
@@ -5844,7 +6199,8 @@ export interface components {
       | "insight_critical"
       | "login_failures"
       | "trial_ending"
-      | "support_access";
+      | "support_access"
+      | "quote_expiring";
     /**
      * NotificationUpdate
      * @description Marquer comme lue, ou revenir en non lu.
@@ -6130,6 +6486,7 @@ export interface components {
       /** Action */
       action: string;
     };
+    PersonName: string;
     /** PersonPaymentPage */
     PersonPaymentPage: {
       /** Items */
@@ -6170,6 +6527,7 @@ export interface components {
       /** Debt Created At */
       debt_created_at: string | null;
     };
+    PersonPhone: string;
     /**
      * PersonRow
      * @description Un client ou un fournisseur dans la liste de l'écran 13.
@@ -6697,6 +7055,242 @@ export interface components {
       name: string;
       /** Length */
       length: number | null;
+    };
+    /**
+     * QuoteConversion
+     * @description Le brouillon prérempli qui transforme le devis : l'écran de vente s'y ouvre.
+     */
+    QuoteConversion: {
+      /**
+       * Sale Id
+       * Format: uuid
+       */
+      sale_id: string;
+      /** Sale No */
+      sale_no: string;
+    };
+    /** QuoteCreate */
+    QuoteCreate: {
+      /** Customer Id */
+      customer_id?: string | null;
+      customer_name?: components["schemas"]["app__modules__quotes__schemas__CustomerName"] | null;
+      customer_phone?: components["schemas"]["CustomerPhone"] | null;
+      /** @default 30 */
+      validity_days: components["schemas"]["ValidityDays"];
+      note?: components["schemas"]["QuoteNote"] | null;
+      /**
+       * Lines
+       * @default []
+       */
+      lines: components["schemas"]["QuoteLineInput"][];
+    };
+    /** QuoteDetail */
+    QuoteDetail: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Quote No */
+      quote_no: string;
+      status: components["schemas"]["QuoteStatus"];
+      /** Customer Id */
+      customer_id: string | null;
+      /** Customer Name */
+      customer_name: string | null;
+      /** Customer Phone */
+      customer_phone: string | null;
+      /** Is Quick Customer */
+      is_quick_customer: boolean;
+      /**
+       * Issued On
+       * Format: date
+       */
+      issued_on: string;
+      /**
+       * Valid Until
+       * Format: date
+       */
+      valid_until: string;
+      /** Validity Days */
+      validity_days: number;
+      /** Expires In Days */
+      expires_in_days: number | null;
+      /** Note */
+      note: string | null;
+      subtotal: components["schemas"]["Amount-Output"];
+      discount_total: components["schemas"]["Amount-Output"];
+      tax_total: components["schemas"]["Amount-Output"];
+      total: components["schemas"]["Amount-Output"];
+      /** Line Count */
+      line_count: number;
+      sale: components["schemas"]["QuoteSaleLink"] | null;
+      /** Sent At */
+      sent_at: string | null;
+      /** Converted At */
+      converted_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Editable */
+      editable: boolean;
+      /** Convertible */
+      convertible: boolean;
+      /** Lines */
+      lines: components["schemas"]["QuoteLineRead"][];
+    };
+    QuoteDiscount: components["schemas"]["Amount-Input"];
+    /**
+     * QuoteLineInput
+     * @description Une ligne saisie : prix omis = prix du catalogue du moment.
+     */
+    QuoteLineInput: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      qty: components["schemas"]["QuoteQty"];
+      unit_price?: components["schemas"]["QuotePrice"] | null;
+      /** @default 0 */
+      discount: components["schemas"]["QuoteDiscount"];
+    };
+    /** QuoteLineRead */
+    QuoteLineRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Position */
+      position: number;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Label */
+      label: string;
+      unit: components["schemas"]["ProductUnit"];
+      qty: components["schemas"]["Quantity-Output"];
+      unit_price: components["schemas"]["Amount-Output"];
+      discount: components["schemas"]["Amount-Output"];
+      tax_rate: components["schemas"]["Rate-Output"];
+      net_amount: components["schemas"]["Amount-Output"];
+      tax_amount: components["schemas"]["Amount-Output"];
+      line_total: components["schemas"]["Amount-Output"];
+    };
+    QuoteNote: string;
+    /** QuotePage */
+    QuotePage: {
+      /** Items */
+      items: components["schemas"]["QuoteRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    QuotePrice: components["schemas"]["Amount-Input"];
+    QuoteQty: components["schemas"]["Quantity-Input"];
+    /**
+     * QuoteRead
+     * @description Devis en liste : l'en-tête et ses totaux, sans ses lignes.
+     */
+    QuoteRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Quote No */
+      quote_no: string;
+      status: components["schemas"]["QuoteStatus"];
+      /** Customer Id */
+      customer_id: string | null;
+      /** Customer Name */
+      customer_name: string | null;
+      /** Customer Phone */
+      customer_phone: string | null;
+      /** Is Quick Customer */
+      is_quick_customer: boolean;
+      /**
+       * Issued On
+       * Format: date
+       */
+      issued_on: string;
+      /**
+       * Valid Until
+       * Format: date
+       */
+      valid_until: string;
+      /** Validity Days */
+      validity_days: number;
+      /** Expires In Days */
+      expires_in_days: number | null;
+      /** Note */
+      note: string | null;
+      subtotal: components["schemas"]["Amount-Output"];
+      discount_total: components["schemas"]["Amount-Output"];
+      tax_total: components["schemas"]["Amount-Output"];
+      total: components["schemas"]["Amount-Output"];
+      /** Line Count */
+      line_count: number;
+      sale: components["schemas"]["QuoteSaleLink"] | null;
+      /** Sent At */
+      sent_at: string | null;
+      /** Converted At */
+      converted_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Editable */
+      editable: boolean;
+      /** Convertible */
+      convertible: boolean;
+    };
+    /** QuoteSaleLink */
+    QuoteSaleLink: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Sale No */
+      sale_no: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "draft" | "confirmed" | "cancelled";
+    };
+    /** @enum {string} */
+    QuoteStatus:
+      "draft" | "sent" | "negotiating" | "accepted" | "refused" | "expired" | "converted";
+    /** QuoteStatusChange */
+    QuoteStatusChange: {
+      status: components["schemas"]["QuoteStatusTarget"];
+    };
+    /** @enum {string} */
+    QuoteStatusTarget: "sent" | "negotiating" | "accepted" | "refused";
+    /**
+     * QuoteUpdate
+     * @description Modification : champs omis inchangés ; `lines` remplace toutes les lignes.
+     */
+    QuoteUpdate: {
+      /** Customer Id */
+      customer_id?: string | null;
+      customer_name?: components["schemas"]["app__modules__quotes__schemas__CustomerName"] | null;
+      customer_phone?: components["schemas"]["CustomerPhone"] | null;
+      validity_days?: components["schemas"]["ValidityDays"] | null;
+      note?: components["schemas"]["QuoteNote"] | null;
+      /** Lines */
+      lines?: components["schemas"]["QuoteLineInput"][] | null;
     };
     "Rate-Input": number | string;
     "Rate-Output": string;
@@ -7290,6 +7884,12 @@ export interface components {
       returnable: boolean;
       /** Correction Seconds Left */
       correction_seconds_left?: number | null;
+      /** Quote Id */
+      quote_id?: string | null;
+      /** Pending Customer Name */
+      pending_customer_name?: string | null;
+      /** Pending Customer Phone */
+      pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
       /** Seller Name */
@@ -7434,6 +8034,12 @@ export interface components {
       returnable: boolean;
       /** Correction Seconds Left */
       correction_seconds_left?: number | null;
+      /** Quote Id */
+      quote_id?: string | null;
+      /** Pending Customer Name */
+      pending_customer_name?: string | null;
+      /** Pending Customer Phone */
+      pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
     };
@@ -8275,7 +8881,7 @@ export interface components {
       name?: components["schemas"]["SupplierName"] | null;
       code?: components["schemas"]["SupplierCode"] | null;
       phone?: components["schemas"]["Phone"] | null;
-      address?: components["schemas"]["Address"] | null;
+      address?: components["schemas"]["app__modules__suppliers__schemas__Address"] | null;
       payment_terms_days?: components["schemas"]["PaymentTermsDays"] | null;
     };
     /**
@@ -8725,6 +9331,7 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    ValidityDays: number;
     /**
      * WatchDebt
      * @description Le client qui doit le plus, et depuis quand (« Doit 25 000 F depuis 12 jours »).
@@ -8785,6 +9392,44 @@ export interface components {
       /** Jobs */
       jobs: components["schemas"]["JobHealth"][];
     };
+    app__modules__customers__schemas__CustomerName: string;
+    app__modules__deliveries__schemas__Address: string;
+    /**
+     * DeliveryLineRead
+     * @description Une ligne de la vente, lue telle quelle : jamais recopiée dans le bon.
+     */
+    app__modules__deliveries__schemas__DeliveryLineRead: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string | null;
+      unit: components["schemas"]["ProductUnit"];
+      qty: components["schemas"]["Quantity-Output"];
+      unit_price: components["schemas"]["Amount-Output"];
+      line_total: components["schemas"]["Amount-Output"];
+    };
+    /** DeliveryLineRead */
+    app__modules__inventory__schemas__DeliveryLineRead: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /**
+       * Movement Id
+       * Format: uuid
+       */
+      movement_id: string;
+      qty: components["schemas"]["Quantity-Output"];
+      unit_cost: components["schemas"]["UnitCost-Output"];
+    };
+    app__modules__quotes__schemas__CustomerName: string;
+    app__modules__suppliers__schemas__Address: string;
   };
   responses: never;
   parameters: never;
@@ -10911,6 +11556,7 @@ export interface operations {
         state?: components["schemas"]["SalePaymentState"] | null;
         include_drafts?: boolean;
         mine?: boolean;
+        from_quote?: boolean | null;
       };
       header?: never;
       path?: never;
@@ -11524,6 +12170,467 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SaleReturnDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_quotes_api_v1_quotes_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        status?: components["schemas"]["QuoteStatus"][] | null;
+        search?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuotePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_quote_api_v1_quotes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_quote_api_v1_quotes__quote_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_quote_api_v1_quotes__quote_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_quote_status_api_v1_quotes__quote_id__status_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuoteStatusChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  duplicate_quote_api_v1_quotes__quote_id__duplicate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  convert_quote_api_v1_quotes__quote_id__convert_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuoteConversion"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_quote_pdf_api_v1_quotes__quote_id__pdf_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        quote_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le devis, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_delivery_notes_api_v1_delivery_notes_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        status?: components["schemas"]["DeliveryStatus"][] | null;
+        search?: string | null;
+        sale_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryNotePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_delivery_note_api_v1_delivery_notes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeliveryNoteCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryNoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_delivery_note_api_v1_delivery_notes__note_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        note_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryNoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_delivery_note_api_v1_delivery_notes__note_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        note_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeliveryNoteUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryNoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_delivery_status_api_v1_delivery_notes__note_id__status_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        note_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeliveryStatusChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryNoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_delivery_note_pdf_api_v1_delivery_notes__note_id__pdf_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        note_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le bon, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
         };
       };
       /** @description Validation Error */

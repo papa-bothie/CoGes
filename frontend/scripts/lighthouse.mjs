@@ -71,6 +71,12 @@ const SCREENS = [
   ["24d", "Réglages : historique", "/settings/history"],
   ["24e", "Réglages : fichiers Excel", "/settings/files"],
   ["26", "Sur téléphone (accueil, 390 px)", "/dashboard"],
+  // Devis et bons de livraison (prompt 45, ADR 0136) : hors maquette, mesurés pareil.
+  ["D1", "Devis", "/sales/quotes"],
+  ["D2", "Nouveau devis", "/sales/quotes/new"],
+  ["D3", "Fiche d'un devis", "/sales/quotes/{quote}"],
+  ["L1", "Livraisons", "/sales/deliveries"],
+  ["L2", "Bon de livraison", "/sales/deliveries/{delivery}"],
 ];
 
 async function up(url) {
@@ -113,7 +119,37 @@ async function ids() {
     });
     return (await response.json()).items[0].id;
   };
+  const write = async (path, body) => {
+    const response = await fetch(`${API}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return response.json();
+  };
+  const sale = await first("/sales?search=V-001044&page_size=1");
+  const product = await first("/products?search=Riz&page_size=1");
+  // Un devis et le bon de la vente n° 1044, créés une fois : le seed n'en a pas.
+  const quotes = await (
+    await fetch(`${API}/quotes?page_size=1`, { headers: { Authorization: `Bearer ${token}` } })
+  ).json();
+  const quote =
+    quotes.items[0]?.id ??
+    (
+      await write("/quotes", {
+        customer_name: "Chantier Ndiaye",
+        lines: [{ product_id: product, qty: "4" }],
+      })
+    ).id;
+  const notes = await (
+    await fetch(`${API}/delivery-notes?sale_id=${sale}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  ).json();
+  const delivery = notes.items[0]?.id ?? (await write("/delivery-notes", { sale_id: sale })).id;
   return {
+    quote,
+    delivery,
     sale: await first("/sales?search=V-001044&page_size=1"),
     product: await first("/products?search=Riz&page_size=1"),
     customer: await first("/customers?search=Moussa&page_size=1"),

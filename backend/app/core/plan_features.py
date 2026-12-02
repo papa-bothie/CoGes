@@ -32,6 +32,7 @@ FeatureCode = Literal[
     "invoice_branding",
     "stock_locations",
     "priority_support",
+    "quotes",
 ]
 
 #: Pro et Business (et Premium).
@@ -46,13 +47,15 @@ COMMON_FEATURES: Final[tuple[FeatureCode, ...]] = (
     "stock_alerts",
 )
 #: Business seulement (et Premium). `physical_inventory`, `invoice_branding` (lot E) et
-#: `stock_locations` (lot F) existent dès maintenant mais ne protègent encore rien.
+#: `stock_locations` (lot F) existent dès maintenant mais ne protègent encore rien ;
+#: `quotes` protège les devis (prompt 45, ADR 0136).
 BUSINESS_FEATURES: Final[tuple[FeatureCode, ...]] = (
     "imports",
     "physical_inventory",
     "invoice_branding",
     "stock_locations",
     "priority_support",
+    "quotes",
 )
 CATALOGUE: Final[tuple[FeatureCode, ...]] = COMMON_FEATURES + BUSINESS_FEATURES
 

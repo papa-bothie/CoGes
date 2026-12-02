@@ -177,6 +177,26 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     # Photo d'un article (ADR 0121) : sans compte Cloudinary en test, le 404 vient avant.
     "/api/v1/products/{product_id}/photo": CrossTenantCase(parameters={"product_id": "product"}),
     "/api/v1/sales/{sale_id}/correct": CrossTenantCase(parameters={"sale_id": "sale"}, body={}),
+    # Devis (ADR 0136) : un devis envoyé de Beta, jamais atteint par Alpha.
+    "/api/v1/quotes/{quote_id}": CrossTenantCase(
+        parameters={"quote_id": "quote"}, body={"note": "Test de fuite"}
+    ),
+    "/api/v1/quotes/{quote_id}/status": CrossTenantCase(
+        parameters={"quote_id": "quote"}, body={"status": "accepted"}
+    ),
+    "/api/v1/quotes/{quote_id}/duplicate": CrossTenantCase(parameters={"quote_id": "quote"}),
+    "/api/v1/quotes/{quote_id}/convert": CrossTenantCase(parameters={"quote_id": "quote"}),
+    "/api/v1/quotes/{quote_id}/pdf": CrossTenantCase(parameters={"quote_id": "quote"}),
+    # Bons de livraison (ADR 0136) : celui de la vente retournée de Beta.
+    "/api/v1/delivery-notes/{note_id}": CrossTenantCase(
+        parameters={"note_id": "delivery_note"}, body={"note": "Test de fuite"}
+    ),
+    "/api/v1/delivery-notes/{note_id}/status": CrossTenantCase(
+        parameters={"note_id": "delivery_note"}, body={"status": "in_transit"}
+    ),
+    "/api/v1/delivery-notes/{note_id}/pdf": CrossTenantCase(
+        parameters={"note_id": "delivery_note"}
+    ),
     "/api/v1/sales/{sale_id}/returns": CrossTenantCase(
         parameters={"sale_id": "sale"},
         body={"lines": [{"sale_item_id": "sale_item", "qty": "1"}]},
@@ -327,7 +347,14 @@ def _beta_returned_sale(client: TestClient, beta_token: str, product_id: str) ->
     )
     assert sale_return.status_code == 201, sale_return.text
 
+    note = client.post(
+        "/api/v1/delivery-notes",
+        headers=_write_headers(beta_token),
+        json={"sale_id": sale_id},
+    )
+    assert note.status_code == 201, note.text
     return {
+        "delivery_note": str(note.json()["id"]),
         "sale_return": str(sale_return.json()["id"]),
         "payment": str(confirmed.json()["payments"][0]["id"]),
     }
@@ -433,7 +460,24 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         "debts",
         {"party_type": "supplier", "supplier_id": supplier_id, "principal": "50000.00"},
     )
+    quote = client.post(
+        "/api/v1/quotes",
+        headers=_write_headers(beta_token),
+        json={
+            "customer_name": f"Prospect {marker}",
+            "lines": [{"product_id": product_id, "qty": "1"}],
+        },
+    )
+    assert quote.status_code == 201, quote.text
+    quote_id = str(quote.json()["id"])
+    sent = client.post(
+        f"/api/v1/quotes/{quote_id}/status",
+        headers=_write_headers(beta_token),
+        json={"status": "sent"},
+    )
+    assert sent.status_code == 200, sent.text
     return {
+        "quote": quote_id,
         "sale": sale_id,
         "sale_item": sale_item_id,
         "category": _beta_owned(client, beta_token, "categories", {"name": f"Cat-{marker}"}),

@@ -2,6 +2,7 @@
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -23,11 +24,12 @@ import { usePermission } from "@/hooks/use-permission";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
+import { withFrom } from "@/lib/back-target";
 import { queryKeys } from "@/lib/api/queries/keys";
 import { useStockFor } from "@/lib/api/queries/stock";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, toInputDecimal } from "@/lib/decimal";
-import { formatAmount, formatFigure } from "@/lib/format";
+import { formatAmount, formatFigure, formatQty } from "@/lib/format";
 import { dayEndIso, dayStartIso } from "@/lib/format/zoned";
 import { labels } from "@/lib/labels";
 import { productHints } from "@/lib/product-hint";
@@ -132,6 +134,8 @@ export function SaleEditor({
             query: {
               status: "draft",
               mine: true,
+              // Le brouillon d'un devis se rouvre depuis le devis, jamais par « Nouvelle vente ».
+              from_quote: false,
               date_from: dayStartIso(todayIn(timeZone), timeZone) ?? undefined,
               page_size: 1,
             },
@@ -355,9 +359,11 @@ export function SaleEditor({
   const total = wholeUnits(data?.total);
   const partCheck = partPaymentCheck(paidInput, total, currency);
   const change = changeDue(typedAmount(given), total);
-  const customerName = saleId ? data?.customer_name : pendingCustomer?.name;
+  // Client rapide d'un devis (ADR 0136) : nommé ici, sa fiche naît à l'encaissement.
+  const quickCustomer = saleId ? (data?.pending_customer_name ?? null) : null;
+  const customerName = saleId ? (data?.customer_name ?? quickCustomer) : pendingCustomer?.name;
   const customerId = saleId ? data?.customer_id : pendingCustomer?.id;
-  const needCustomer = mode !== "full" && !customerId;
+  const needCustomer = mode !== "full" && !customerId && !quickCustomer;
 
   const paidAmount = (): string | null => {
     if (!data) return null;
@@ -395,7 +401,11 @@ export function SaleEditor({
     onSuccess: (confirmed: SaleDetail) => {
       draft.clear();
       idempotency.renew();
-      setDone({ sale: confirmed, line: successLine(confirmed), phone: customerPhone });
+      setDone({
+        sale: confirmed,
+        line: successLine(confirmed),
+        phone: customerPhone ?? data?.pending_customer_phone ?? null,
+      });
       queryClient.setQueryData(queryKeys.sales.detail(confirmed.id), confirmed);
       for (const key of [queryKeys.sales.all, queryKeys.stock.all, queryKeys.dashboard]) {
         void queryClient.invalidateQueries({ queryKey: key });
@@ -548,7 +558,9 @@ export function SaleEditor({
                     {customerName ?? labels.kit.walkIn}
                   </span>
                   <span className="block text-muted-foreground">
-                    {customerName ? (customerPhone ?? "") : t.walkInHint}
+                    {customerName
+                      ? (customerPhone ?? data?.pending_customer_phone ?? "")
+                      : t.walkInHint}
                   </span>
                 </span>
                 <span className="font-bold text-clients-encre">{t.change}</span>
@@ -556,6 +568,7 @@ export function SaleEditor({
             )}
           </div>
 
+          {data?.quote_id && <QuoteOrigin quoteId={data.quote_id} />}
           <div>
             <p className="mb-1 text-libelle">{t.cart}</p>
             {loadingDraft ? (
@@ -568,24 +581,46 @@ export function SaleEditor({
               items.map((item) => {
                 const line = stock.data?.get(item.product_id);
                 const short = shortProducts.has(item.product_id);
+                const overStock =
+                  data?.quote_id && short && line
+                    ? labels.quotes.overStock(formatQty(line.qty_on_hand), formatQty(item.qty))
+                    : undefined;
                 return (
-                  <TicketLine
-                    key={item.id}
-                    item={item}
-                    hint={lineHints.get(item.id)}
-                    currency={currency}
-                    disabled={confirm.isPending}
-                    left={line?.is_stock_tracked ? line.qty_on_hand : null}
-                    unit={line?.unit}
-                    error={
-                      lineErrors[item.id] ??
-                      (short && line ? capText(line.qty_on_hand, line.unit) : undefined)
-                    }
-                    onChange={(lineChange) =>
-                      updateItem.mutate({ itemId: item.id, change: lineChange })
-                    }
-                    onRemove={() => removeItem.mutate(item.id)}
-                  />
+                  <div key={item.id}>
+                    <TicketLine
+                      item={item}
+                      hint={lineHints.get(item.id)}
+                      currency={currency}
+                      disabled={confirm.isPending}
+                      left={line?.is_stock_tracked ? line.qty_on_hand : null}
+                      unit={line?.unit}
+                      error={
+                        lineErrors[item.id] ??
+                        (short && line ? capText(line.qty_on_hand, line.unit) : undefined)
+                      }
+                      onChange={(lineChange) =>
+                        updateItem.mutate({ itemId: item.id, change: lineChange })
+                      }
+                      onRemove={() => removeItem.mutate(item.id)}
+                    />
+                    {overStock && line && (
+                      <StockChoices
+                        message={overStock}
+                        lowerLabel={labels.quotes.lowerTo(formatQty(line.qty_on_hand))}
+                        canLower={compareDecimal(line.qty_on_hand, "0") === 1}
+                        onLower={() =>
+                          updateItem.mutate({
+                            itemId: item.id,
+                            change: { qty: toInputDecimal(line.qty_on_hand) },
+                          })
+                        }
+                        receiveHref={withFrom(
+                          `/inventory/receive?product=${item.product_id}`,
+                          `/sales/${saleId}/edit`,
+                        )}
+                      />
+                    )}
+                  </div>
                 );
               })
             )}
@@ -750,6 +785,69 @@ export function SaleEditor({
           <FieldError message={confirmError} />
         </aside>
         {showRecent && <RecentSales currency={currency} timeZone={timeZone} />}
+      </div>
+    </div>
+  );
+}
+
+/** « Vente du devis n° 12 » : d'où vient ce brouillon, et le chemin pour y revenir. */
+function QuoteOrigin({ quoteId }: { quoteId: string }) {
+  const quote = useQuery({
+    queryKey: queryKeys.quotes.detail(quoteId),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/quotes/{quote_id}", { params: { path: { quote_id: quoteId } } })),
+  });
+  if (!quote.data) return null;
+  return (
+    <Link
+      href={`/sales/quotes/${quoteId}`}
+      className="rounded-[18px] bg-ventes-teinte px-[18px] py-3 font-bold text-ventes-encre underline-offset-4 hover:underline"
+    >
+      {labels.quotes.fromQuote(displayNumber(quote.data.quote_no))}
+    </Link>
+  );
+}
+
+/**
+ * Ligne d'un devis au-delà du stock (ADR 0136) : « Stock insuffisant : 10 disponibles sur
+ * 15 », puis baisser la quantité ou aller recevoir de la marchandise et revenir. La vente
+ * ne se confirme jamais au-delà du stock.
+ */
+function StockChoices({
+  message,
+  lowerLabel,
+  canLower,
+  onLower,
+  receiveHref,
+}: {
+  message: string;
+  lowerLabel: string;
+  canLower: boolean;
+  onLower: () => void;
+  receiveHref: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mb-2 flex flex-col gap-2 rounded-champ bg-stock-teinte px-3 py-2.5"
+    >
+      <p className="font-bold text-stock-encre">{message}</p>
+      <div className="flex flex-wrap gap-2">
+        {canLower && (
+          <button
+            type="button"
+            onClick={onLower}
+            className="inline-flex min-h-12 items-center rounded-champ border-2 border-input bg-card px-4 font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {lowerLabel}
+          </button>
+        )}
+        <Link
+          href={receiveHref}
+          className="inline-flex min-h-12 items-center rounded-champ border-2 border-input bg-card px-4 font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {labels.quotes.receiveStock}
+        </Link>
       </div>
     </div>
   );

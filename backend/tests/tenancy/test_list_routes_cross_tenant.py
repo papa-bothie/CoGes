@@ -40,6 +40,7 @@ from tests.conftest import (
     _create_demo_company,
     auth_headers,
     create_user_with_role,
+    lift_user_cap,
     login_token,
     role_id,
     write_headers,
@@ -147,6 +148,9 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/products/category-counts": (TENANT, {}),
     # Photos disponibles ou non (ADR 0121) : un réglage du serveur, le même partout.
     "/api/v1/products/photos/config": (TENANT, {}),
+    # Devis (ADR 0136) : A et B sont au palier qui les donne, chacune a le sien.
+    "/api/v1/quotes": (TENANT, {}),
+    "/api/v1/delivery-notes": (TENANT, {}),
     "/api/v1/roles": (TENANT, {}),
     "/api/v1/roles/abilities": (TENANT, {}),
     "/api/v1/sales": (TENANT, {"include_drafts": "true"}),
@@ -272,6 +276,23 @@ def _fill(
     )["id"]
     shop.names.append(f"Personne {tag}")
     ids["sale_no"] = confirmed["sale_no"]
+    ids["quote"] = _post(
+        client,
+        t,
+        "/api/v1/quotes",
+        {
+            "customer_name": f"Prospect {tag}",
+            "lines": [{"product_id": ids["product"], "qty": "2"}],
+        },
+    )["id"]
+    shop.names.append(f"Prospect {tag}")
+    ids["delivery_note"] = _post(
+        client,
+        t,
+        "/api/v1/delivery-notes",
+        {"sale_id": sale["id"], "landmark": f"Repère {tag}"},
+    )["id"]
+    shop.names.append(f"Repère {tag}")
     ctx = TenantContext(user_id=shop.company.manager_id, company_id=shop.company.company_id)
     with tenant_transaction(ctx, session_factory=session_factory) as session:
         notification = NotificationRepository(ctx=ctx, session=session).add_for_user(
@@ -287,12 +308,18 @@ def _fill(
 
 @pytest.fixture(scope="module")
 def shops(
-    app_bound_to_test_database: None, session_factory: sessionmaker[Any]
+    app_bound_to_test_database: None,
+    session_factory: sessionmaker[Any],
+    owner_engine: Engine,
 ) -> Iterator[tuple[Shop, Shop]]:
     marker = uuid4().hex[:6]
     with TestClient(app, base_url=TEST_BASE_URL) as client:
         a = _create_demo_company(f"lecture-a-{marker}")
         b = _create_demo_company(f"lecture-b-{marker}")
+        # Tout le catalogue de droits (ADR 0132) : les lectures réservées à Business,
+        # comme les devis, sont croisées elles aussi.
+        lift_user_cap(owner_engine, a.company_id)
+        lift_user_cap(owner_engine, b.company_id)
         shop_a = Shop(a, login_token(client, a))
         shop_b = Shop(b, login_token(client, b))
         _fill(client, shop_a, f"Amark{marker}", session_factory, "1000")

@@ -39,6 +39,7 @@ from app.workers.tasks import (
     notifications,
     platform,
     products,
+    quotes,
     reconcile,
 )
 from tests.conftest import (
@@ -66,6 +67,8 @@ FAN_OUT: dict[str, Callable[[str], Any]] = {
     beat.SWEEP_EXPORTS: exports.sweep,
     # Photos orphelines (ADR 0121) : le dossier d'une seule entreprise, sous son contexte.
     beat.SWEEP_PHOTOS: products.sweep_photos,
+    # Devis (ADR 0136) : expiration et relance d'une seule entreprise, sous son contexte.
+    beat.QUOTES_DAILY: quotes.quotes_daily,
     # Relances (ADR 0091, 0133) : la tâche de nuit décide sous le rôle de la plateforme,
     # puis prévient chaque entreprise dans son propre contexte.
     beat.SUBSCRIPTIONS_DAILY: lambda company: platform.renewal_notice(

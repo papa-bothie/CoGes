@@ -39,5 +39,10 @@ Mesuré par `make lighthouse` (Lighthouse 13.5.0, Chromium de Playwright, entrep
 | 24d Réglages : historique | `/settings/history` | 100 | — |
 | 24e Réglages : fichiers Excel | `/settings/files` | 100 | — |
 | 26 Sur téléphone (accueil, 390 px) | `/dashboard` | 100 | — |
+| D1 Devis | `/sales/quotes` | 100 | — |
+| D2 Nouveau devis | `/sales/quotes/new` | 100 | — |
+| D3 Fiche d'un devis | `/sales/quotes/{quote}` | 100 | — |
+| L1 Livraisons | `/sales/deliveries` | 100 | — |
+| L2 Bon de livraison | `/sales/deliveries/{delivery}` | 100 | — |
 
 Tous les écrans atteignent 95 ou plus.

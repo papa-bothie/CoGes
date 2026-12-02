@@ -26,6 +26,7 @@ export const GRANTABLE_FEATURES: [string, string][] = [
   ["physical_inventory", "Inventaire physique (lot E)"],
   ["invoice_branding", "Facture personnalisée (lot E)"],
   ["stock_locations", "Dépôt et réserve (lot F)"],
+  ["quotes", "Devis (ADR 0136)"],
 ];
 const FEATURE_NAMES = Object.fromEntries(GRANTABLE_FEATURES);
 

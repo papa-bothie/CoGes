@@ -30,6 +30,8 @@ class NotificationType(StrEnum):
     TRIAL_ENDING = "trial_ending"
     #: Accès support ouvert par l’équipe CoGes (ADR 0092, révision 0029).
     SUPPORT_ACCESS = "support_access"
+    #: Devis envoyé qui expire dans 3 jours, une fois par devis (ADR 0136, révision 0046).
+    QUOTE_EXPIRING = "quote_expiring"
 
 
 class NotificationSeverity(StrEnum):

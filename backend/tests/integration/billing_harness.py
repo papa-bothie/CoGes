@@ -85,7 +85,7 @@ def unlimited_plan(owner_engine: Engine) -> Iterator[str]:
             text(
                 "INSERT INTO plans (code, name, price_fcfa, max_users, is_orderable, features) "
                 "VALUES (:code, 'Sur devis', NULL, NULL, false, CAST(:features AS jsonb)) "
-                "ON CONFLICT (code) DO NOTHING"
+                "ON CONFLICT (code) DO UPDATE SET features = EXCLUDED.features"
             ),
             {"code": UNLIMITED, "features": json.dumps(plan_features.CATALOGUE)},
         )

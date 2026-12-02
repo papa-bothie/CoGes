@@ -224,7 +224,7 @@ def lift_user_cap(owner_engine: Engine, company_id: UUID) -> None:
             text(
                 "INSERT INTO plans (code, name, price_fcfa, max_users, is_orderable, features) "
                 "VALUES ('sur_devis', 'Sur devis', NULL, NULL, false, CAST(:features AS jsonb)) "
-                "ON CONFLICT (code) DO NOTHING"
+                "ON CONFLICT (code) DO UPDATE SET features = EXCLUDED.features"
             ),
             {"features": json.dumps(plan_features.CATALOGUE)},
         )

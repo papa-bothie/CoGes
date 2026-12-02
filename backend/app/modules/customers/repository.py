@@ -50,6 +50,21 @@ class CustomerRepository(TenantRepository[Customer]):
         rows = self.session.execute(stmt.with_only_columns(Customer.id, Customer.name)).all()
         return {row[0]: row[1] for row in rows}
 
+    def live_by_phone_digits(self, digits: str) -> Customer | None:
+        """Le plus ancien client vivant dont le téléphone finit par ces chiffres (ADR 0136).
+
+        Signes et espaces ignorés des deux côtés : « 77 655 90 21 » et « +221776559021 »
+        désignent la même personne.
+        """
+        stored = func.regexp_replace(Customer.phone, r"\D", "", "g")
+        stmt = (
+            self._live()
+            .where(func.right(stored, len(digits)) == digits)
+            .order_by(Customer.created_at, Customer.id)
+            .limit(1)
+        )
+        return self.session.execute(stmt).scalar_one_or_none()
+
     def get_by_code(self, code: str) -> Customer | None:
         """Homonyme de code vivant (`customers_code_uq` est partielle)."""
         return self.session.execute(self._live().where(Customer.code == code)).scalar_one_or_none()

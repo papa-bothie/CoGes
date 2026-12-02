@@ -46,6 +46,13 @@ class Sale(IdentifiedTenantBase):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: La vente annulée que ce brouillon remplace (« Corriger cette vente », ADR 0119).
     corrects_sale_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    #: Le devis que ce brouillon transforme (ADR 0136). À la confirmation, le trigger
+    #: `sale_confirm_converts_quote` passe le devis en « transformé », ou refuse (`CG060`).
+    quote_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    #: Client rapide du devis, en attente sur le brouillon : sa fiche est créée (ou
+    #: retrouvée par le téléphone) à la confirmation seulement (ADR 0136).
+    pending_customer_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_customer_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

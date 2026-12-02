@@ -6,6 +6,7 @@ import d'un autre module métier (Diagramme 3).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -25,6 +26,10 @@ from app.modules.customers.schemas import CustomerCreate, CustomerUpdate
 
 #: Préfixe des codes attribués automatiquement (ADR 0013).
 CODE_PREFIX = "CLI"
+
+#: Chiffres comparés pour reconnaître un client par son téléphone : le numéro national
+#: sénégalais, sans l'indicatif (ADR 0136).
+PHONE_MATCH_DIGITS = 9
 
 #: `unique_violation` : deux clients de la même entreprise pour un seul code.
 _UNIQUE_VIOLATION = "23505"
@@ -100,6 +105,25 @@ def names_by_ids(
 def assert_exists(session: Session, ctx: TenantContext, customer_id: UUID) -> None:
     """Façade pour les modules qui référencent un client (Sales, Debts)."""
     get_customer(session, ctx, customer_id)
+
+
+def find_or_create(
+    session: Session, ctx: TenantContext, *, name: str, phone: str | None
+) -> Customer:
+    """Fiche d'un client rapide, à la transformation d'un devis en vente (ADR 0136).
+
+    Un client vivant au même téléphone (9 derniers chiffres, signes ignorés) est repris ;
+    sinon la fiche est créée, avec un code attribué d'office. Sans téléphone, une fiche
+    neuve : un nom seul ne suffit pas à reconnaître quelqu'un.
+    """
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) >= PHONE_MATCH_DIGITS:
+        existing = CustomerRepository(session, ctx).live_by_phone_digits(
+            digits[-PHONE_MATCH_DIGITS:]
+        )
+        if existing is not None:
+            return existing
+    return create_customer(session, ctx, CustomerCreate(name=name, phone=phone))
 
 
 def get_credit_limit(session: Session, ctx: TenantContext, customer_id: UUID) -> Decimal | None:

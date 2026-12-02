@@ -42,6 +42,7 @@ from app.modules.companies.router import router as companies_router
 from app.modules.companies.router import subscription_router
 from app.modules.customers.router import router as customers_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.deliveries.router import router as deliveries_router
 from app.modules.expenses.router import categories_router as expense_categories_router
 from app.modules.expenses.router import router as expenses_router
 from app.modules.finance.router import debts_router
@@ -52,6 +53,7 @@ from app.modules.inventory.router import router as inventory_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.platform.router import router as platform_router
 from app.modules.products.router import router as products_router
+from app.modules.quotes.router import router as quotes_router
 from app.modules.rbac.router import router as rbac_router
 from app.modules.sales.router import returns_router
 from app.modules.sales.router import router as sales_router
@@ -163,6 +165,10 @@ api_router.include_router(inventory_router)
 # Bande D : Sales lit tout ce qui précède par leurs façades ; rien ne le lit.
 api_router.include_router(sales_router)
 api_router.include_router(returns_router)
+# Devis (prompt 45, ADR 0136) : Business et Premium.
+api_router.include_router(quotes_router)
+# Bons de livraison (prompt 45, ADR 0136) : toutes les offres.
+api_router.include_router(deliveries_router)
 # Bande D : Finance porte les écritures d'argent et la vie des dettes ; Expenses
 # ne dépend que d'elle.
 api_router.include_router(payments_router)

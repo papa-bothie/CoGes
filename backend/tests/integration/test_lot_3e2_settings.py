@@ -62,7 +62,7 @@ def _set(client: TestClient, token: str, role_id: str, abilities: list[str]) -> 
 # ------------------------------------------------------------------- la grille
 
 
-def test_the_grid_lists_fourteen_lines_and_three_system_roles(api_client: TestClient) -> None:
+def test_the_grid_lists_sixteen_lines_and_three_system_roles(api_client: TestClient) -> None:
     """La grille regroupée de l'ADR 0099 : chaque droit du catalogue y figure."""
     _, token = _fresh(api_client)
     grid = _grid(api_client, token)
@@ -70,6 +70,8 @@ def test_the_grid_lists_fourteen_lines_and_three_system_roles(api_client: TestCl
         "Recevoir ses alertes et voir l’accueil",
         "Voir les articles, le stock, les ventes et les fiches",
         "Vendre et enregistrer des retours",
+        "Faire des devis et les transformer en vente",
+        "Faire les bons de livraison",
         "Annuler une vente, rembourser un retour, abandonner une dette",
         "Gérer les articles et les prix (aussi par fichier)",
         "Corriger le stock et recevoir des livraisons",
@@ -92,9 +94,9 @@ def test_the_grid_lists_fourteen_lines_and_three_system_roles(api_client: TestCl
         ("vendeur", "Vendeur", False),
         ("comptable", "Comptable", False),
     ]
-    assert len(_role(grid, "gerant")["abilities"]) == 14
+    assert len(_role(grid, "gerant")["abilities"]) == 16
     # Les rôles par défaut sont exactement une somme de lignes : rien n'est « en partie ».
-    assert _role(grid, "vendeur")["abilities"] == ["base", "see", "sell"]
+    assert _role(grid, "vendeur")["abilities"] == ["base", "see", "sell", "quotes", "deliveries"]
     assert set(_role(grid, "comptable")["abilities"]) == {
         "base",
         "see",
@@ -114,9 +116,10 @@ def test_ticking_a_line_adds_its_permissions_and_unticking_removes_them(
     seller = _role(_grid(api_client, token), "vendeur")
     before = _permissions(api_client, token, seller["role_id"])
 
-    ticked = _set(api_client, token, seller["role_id"], ["base", "see", "sell", "stock"])
+    lines = ["base", "see", "sell", "quotes", "deliveries", "stock"]
+    ticked = _set(api_client, token, seller["role_id"], lines)
     assert ticked.status_code == 200, ticked.text
-    assert ticked.json()["abilities"] == ["base", "see", "sell", "stock"]
+    assert ticked.json()["abilities"] == lines
     after = _permissions(api_client, token, seller["role_id"])
     assert {"inventory:create", "inventory:update", "debts:create"} <= after
     assert before <= after

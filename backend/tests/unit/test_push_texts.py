@@ -39,6 +39,7 @@ def _every_type() -> list[push.PushMessage]:
             for kind in ("trial", "paid")
         ),
         push.support_access(),
+        push.quote_expiring("12", ID),
         push.burst(4),
     ]
 

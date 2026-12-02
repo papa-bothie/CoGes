@@ -130,6 +130,7 @@ celery_app = Celery(
         "app.workers.tasks.platform",
         "app.workers.tasks.signup",
         "app.workers.tasks.products",
+        "app.workers.tasks.quotes",
     ],
 )
 celery_app.conf.update(
