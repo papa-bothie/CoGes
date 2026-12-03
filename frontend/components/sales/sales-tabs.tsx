@@ -4,9 +4,8 @@ import { Lock } from "lucide-react";
 import Link from "next/link";
 
 import { useMe } from "@/hooks/use-me";
-import { usePermission } from "@/hooks/use-permission";
 import { labels } from "@/lib/labels";
-import { hasFeature } from "@/lib/offres";
+import { SELL_NAV, visibleChildren } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 const t = labels.quotes.tabs;
@@ -14,26 +13,19 @@ const t = labels.quotes.tabs;
 export type SalesTab = "sales" | "quotes" | "deliveries";
 
 /**
- * « Ventes · Devis · Livraisons » en tête de la rubrique Vendre (ADR 0136) : les cinq onglets de la
- * maquette v2 ne changent pas. Chaque lien suit le droit exact de son écran ; sur Pro,
+ * « Ventes · Devis · Livraisons » en tête de la rubrique Vendre, caisse comprise (ADR 0136) :
+ * les sous-entrées de « Vendre » dans `lib/navigation.ts` ; les cinq onglets de la maquette v2
+ * ne changent pas. Sur la caisse (`current` absent), aucun onglet n'est marqué. Chaque lien suit le droit exact de son écran ; sur Pro,
  * « Devis » garde un cadenas et mène à l'invitation à passer à Business.
  */
-export function SalesTabs({ current }: { current: SalesTab }) {
+export function SalesTabs({ current }: { current?: SalesTab }) {
   const { data: me } = useMe();
-  const canSales = usePermission("sales:read");
-  const canQuotes = usePermission("quotes:read");
-  const canDeliveries = usePermission("deliveries:read");
-  const tabs: { key: SalesTab; href: string; label: string; locked?: boolean }[] = [];
-  if (canSales) tabs.push({ key: "sales", href: "/sales", label: t.sales });
-  if (canQuotes)
-    tabs.push({
-      key: "quotes",
-      href: "/sales/quotes",
-      label: t.quotes,
-      locked: me !== undefined && !hasFeature(me.plan?.features, "quotes"),
-    });
-  if (canDeliveries)
-    tabs.push({ key: "deliveries", href: "/sales/deliveries", label: t.deliveries });
+  // Les entrées viennent du menu (`lib/navigation.ts`) : une seule source pour les droits.
+  const tabs = visibleChildren(
+    SELL_NAV,
+    me?.permissions,
+    me === undefined ? undefined : (me.plan?.features ?? []),
+  );
   if (tabs.length < 2) return null;
 
   return (

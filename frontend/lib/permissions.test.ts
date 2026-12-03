@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { ADVICE_NAV, isActive, MAIN_NAV, resolveNav, SETTINGS_NAV, visibleNav } from "./navigation";
+import {
+  ADVICE_NAV,
+  isActive,
+  MAIN_NAV,
+  resolveNav,
+  SELL_NAV,
+  SETTINGS_NAV,
+  visibleChildren,
+  visibleNav,
+} from "./navigation";
 import { can } from "./permissions";
 
 // Extraits de la matrice RBAC (ADR 0007).
@@ -88,6 +97,23 @@ describe("navigation de la maquette v2 (ADR 0099)", () => {
     // Réglages : la première page permise.
     expect(resolveNav(SETTINGS_NAV[0]!, ["audit:read"])?.href).toBe("/settings/history");
     expect(resolveNav(SETTINGS_NAV[0]!, SALESPERSON)).toBeNull();
+  });
+
+  it("Vendre range Ventes, Devis et Livraisons, chacun à son droit (ADR 0136)", () => {
+    const all = [...MANAGER, "quotes:read", "deliveries:read"];
+    const pro = visibleChildren(SELL_NAV, all, ["sales", "documents"]);
+    expect(pro.map((child) => [child.href, child.locked])).toEqual([
+      ["/sales", false],
+      ["/sales/quotes", true],
+      ["/sales/deliveries", false],
+    ]);
+    const business = visibleChildren(SELL_NAV, all, ["sales", "documents", "quotes"]);
+    expect(business.find((child) => child.key === "quotes")?.locked).toBe(false);
+    // Offre encore inconnue : pas de cadenas posé trop tôt.
+    expect(visibleChildren(SELL_NAV, all, undefined).every((child) => !child.locked)).toBe(true);
+    expect(visibleChildren(SELL_NAV, SALESPERSON, []).map((child) => child.key)).toEqual(["sales"]);
+    // Qui ne lit que les livraisons voit encore « Vendre », ouvert sur elles.
+    expect(hrefOf("Vendre", ["deliveries:read"])).toBe("/sales/deliveries");
   });
 
   it("une rubrique s'allume sur ses pages provisoires", () => {
