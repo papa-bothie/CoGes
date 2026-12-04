@@ -5361,6 +5361,24 @@ export interface components {
      * @enum {string}
      */
     ForecastType: "demand_qty" | "stockout_date";
+    /**
+     * GlobalDiscountInput
+     * @description Remise globale du devis : un montant **ou** un taux (0,1 = 10 %), pas les deux.
+     *
+     *     Elle porte sur le hors-taxe des lignes après leurs remises (ADR 0136, retouches).
+     */
+    GlobalDiscountInput: {
+      amount?: components["schemas"]["Amount-Input"] | null;
+      rate?: components["schemas"]["Rate-Input"] | null;
+    };
+    /**
+     * GlobalDiscountRead
+     * @description La remise globale telle que saisie : `amount` ou `rate`, l'autre à `null`.
+     */
+    GlobalDiscountRead: {
+      amount: components["schemas"]["Amount-Output"] | null;
+      rate: components["schemas"]["Rate-Output"] | null;
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -7083,6 +7101,7 @@ export interface components {
        * @default []
        */
       lines: components["schemas"]["QuoteLineInput"][];
+      global_discount?: components["schemas"]["GlobalDiscountInput"] | null;
     };
     /** QuoteDetail */
     QuoteDetail: {
@@ -7120,6 +7139,8 @@ export interface components {
       note: string | null;
       subtotal: components["schemas"]["Amount-Output"];
       discount_total: components["schemas"]["Amount-Output"];
+      global_discount: components["schemas"]["GlobalDiscountRead"] | null;
+      global_discount_total: components["schemas"]["Amount-Output"];
       tax_total: components["schemas"]["Amount-Output"];
       total: components["schemas"]["Amount-Output"];
       /** Line Count */
@@ -7235,6 +7256,8 @@ export interface components {
       note: string | null;
       subtotal: components["schemas"]["Amount-Output"];
       discount_total: components["schemas"]["Amount-Output"];
+      global_discount: components["schemas"]["GlobalDiscountRead"] | null;
+      global_discount_total: components["schemas"]["Amount-Output"];
       tax_total: components["schemas"]["Amount-Output"];
       total: components["schemas"]["Amount-Output"];
       /** Line Count */
@@ -7281,6 +7304,8 @@ export interface components {
     /**
      * QuoteUpdate
      * @description Modification : champs omis inchangés ; `lines` remplace toutes les lignes.
+     *
+     *     `global_discount` à `null` retire la remise globale ; omis, elle reste.
      */
     QuoteUpdate: {
       /** Customer Id */
@@ -7291,6 +7316,7 @@ export interface components {
       note?: components["schemas"]["QuoteNote"] | null;
       /** Lines */
       lines?: components["schemas"]["QuoteLineInput"][] | null;
+      global_discount?: components["schemas"]["GlobalDiscountInput"] | null;
     };
     "Rate-Input": number | string;
     "Rate-Output": string;

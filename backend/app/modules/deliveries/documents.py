@@ -1,7 +1,7 @@
 """Bon de livraison en PDF A4 (prompt 45, L4, ADR 0136). Fonctions pures.
 
 Même gabarit que la facture (`app.core.pdf_a4`) : en-tête de la boutique, numéro, vente et
-facture liées, client, adresse, quartier, repère, récepteur et téléphone, articles et
+facture liées, client, adresse, quartier, point de repère, récepteur et téléphone, articles et
 quantités ; prix **masqués** par défaut ; deux cadres « Livré par » et « Reçu par ».
 """
 
@@ -70,7 +70,7 @@ def render_delivery_note(
         for line in (
             note.address,
             note.district and f"Quartier : {note.district}",
-            note.landmark and f"Repère : {note.landmark}",
+            note.landmark and f"Point de repère : {note.landmark}",
             note.recipient_phone and f"Tél. {note.recipient_phone}",
         )
         if line

@@ -54,6 +54,33 @@ class QuoteLineInput(BaseModel):
     discount: QuoteDiscount = Decimal("0")
 
 
+class GlobalDiscountInput(BaseModel):
+    """Remise globale du devis : un montant **ou** un taux (0,1 = 10 %), pas les deux.
+
+    Elle porte sur le hors-taxe des lignes après leurs remises (ADR 0136, retouches).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Annotated[Amount, Field(ge=Decimal("0"))] | None = None
+    rate: Annotated[Rate, Field(ge=Decimal("0"), le=Decimal("1"))] | None = None
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> Self:
+        if (self.amount is None) == (self.rate is None):
+            raise ValueError("Donnez la remise globale en montant ou en pourcentage, pas les deux.")
+        return self
+
+
+class GlobalDiscountRead(BaseModel):
+    """La remise globale telle que saisie : `amount` ou `rate`, l'autre à `null`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Amount | None
+    rate: Rate | None
+
+
 class _Customer(BaseModel):
     """Un client existant **ou** un client rapide (nom, téléphone facultatif)."""
 
@@ -68,6 +95,7 @@ class QuoteCreate(_Customer):
     validity_days: ValidityDays = DEFAULT_VALIDITY_DAYS
     note: QuoteNote | None = None
     lines: Annotated[list[QuoteLineInput], Field(max_length=MAX_LINES)] = []
+    global_discount: GlobalDiscountInput | None = None
 
     @model_validator(mode="after")
     def _one_customer(self) -> Self:
@@ -76,13 +104,17 @@ class QuoteCreate(_Customer):
 
 
 class QuoteUpdate(_Customer):
-    """Modification : champs omis inchangés ; `lines` remplace toutes les lignes."""
+    """Modification : champs omis inchangés ; `lines` remplace toutes les lignes.
+
+    `global_discount` à `null` retire la remise globale ; omis, elle reste.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     validity_days: ValidityDays | None = None
     note: QuoteNote | None = None
     lines: Annotated[list[QuoteLineInput], Field(max_length=MAX_LINES)] | None = None
+    global_discount: GlobalDiscountInput | None = None
 
     @model_validator(mode="after")
     def _one_customer(self) -> Self:
@@ -152,7 +184,13 @@ class QuoteRead(BaseModel):
     expires_in_days: int | None
     note: str | None
     subtotal: Amount
+    #: Remises de ligne seulement.
     discount_total: Amount
+    #: Remise globale saisie, `null` sans remise globale.
+    global_discount: GlobalDiscountRead | None
+    #: Son montant, réparti sur les lignes (0 sans remise globale).
+    global_discount_total: Amount
+    #: TVA et total **après** répartition de la remise globale : ceux de la future vente.
     tax_total: Amount
     total: Amount
     line_count: int

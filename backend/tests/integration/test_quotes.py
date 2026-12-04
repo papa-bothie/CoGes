@@ -699,6 +699,178 @@ def test_the_quote_pdf_says_valid_until_and_not_an_invoice(
     assert "-300" in text_content.replace(" ", " ").replace(" ", "")
 
 
+def test_the_quote_pdf_leaves_the_ticket_footer_out(api_client: TestClient, token: str) -> None:
+    footer = f"Merci de votre fidélité {uuid4().hex[:6]}"
+    patched = api_client.patch(
+        "/api/v1/companies/me", headers=auth_headers(token), json={"receipt_footer": footer}
+    )
+    assert patched.status_code == 200, patched.text
+    quote = _quote(
+        api_client, token, [{"product_id": _make_product(api_client, token), "qty": "1"}]
+    )
+    response = api_client.get(f"/api/v1/quotes/{quote['id']}/pdf", headers=auth_headers(token))
+    assert footer not in _pdf_text(response.content)
+
+
+# ------------------------------------------------------------------ remise globale
+
+
+def _flat(content: str) -> str:
+    return content.replace(" ", "").replace("\u202f", "").replace("\u00a0", "")
+
+
+def test_a_global_discount_is_spread_and_the_sale_total_equals_the_quote_total(
+    api_client: TestClient, token: str, shop: DemoCompany, owner_engine: Engine
+) -> None:
+    taxed = _make_product(api_client, token, unit_price="1333", default_tax_rate="0.18")
+    plain = _make_product(api_client, token, unit_price="999", default_tax_rate="0.10")
+    third = _make_product(api_client, token, unit_price="251")
+    quote = _quote(
+        api_client,
+        token,
+        [
+            {"product_id": taxed, "qty": "3"},
+            {"product_id": plain, "qty": "2", "discount": "17"},
+            {"product_id": third, "qty": "7"},
+        ],
+        global_discount={"rate": "0.0725"},
+    )
+    assert quote["global_discount"] == {"amount": None, "rate": "0.0725"}
+    base = Decimal(quote["subtotal"]) - Decimal(quote["discount_total"])
+    expected = (base * Decimal("0.0725")).quantize(Decimal("1"))
+    assert Decimal(quote["global_discount_total"]) == expected
+    assert _status(api_client, token, quote["id"], "sent").status_code == 200
+
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    sale = api_client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()
+    # Pas de remise globale sur la vente : des remises de ligne, au franc, même total.
+    assert Decimal(sale["total"]) == Decimal(quote["total"])
+    assert Decimal(sale["tax_total"]) == Decimal(quote["tax_total"])
+    line_discounts = sum(Decimal(item["discount"]) for item in sale["items"])
+    assert line_discounts == Decimal(quote["discount_total"]) + expected
+    for item in sale["items"]:
+        assert Decimal(item["discount"]) <= Decimal(item["qty"]) * Decimal(item["unit_price"])
+    confirmed = _confirm(api_client, token, sale_id)
+    assert confirmed.status_code == 200, confirmed.text
+    assert Decimal(confirmed.json()["total"]) == Decimal(quote["total"])
+    assert_consistent(owner_engine, shop.company_id)
+
+
+def test_a_global_amount_on_a_single_line(api_client: TestClient, token: str) -> None:
+    product = _make_product(api_client, token, unit_price="2500")
+    quote = _quote(
+        api_client,
+        token,
+        [{"product_id": product, "qty": "3", "discount": "500"}],
+        global_discount={"amount": "1000"},
+    )
+    assert Decimal(quote["total"]) == Decimal("6000")
+    _status(api_client, token, quote["id"], "sent")
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    sale = api_client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()
+    assert [Decimal(item["discount"]) for item in sale["items"]] == [Decimal("1500")]
+    assert Decimal(sale["total"]) == Decimal("6000")
+
+    pdf = _flat(
+        _pdf_text(
+            api_client.get(f"/api/v1/quotes/{quote['id']}/pdf", headers=auth_headers(token)).content
+        )
+    )
+    assert "Remiseglobale" in pdf and "-1000" in pdf
+
+
+def test_rounding_francs_go_on_the_last_line(api_client: TestClient, token: str) -> None:
+    products = [_make_product(api_client, token, unit_price="1000") for _ in range(3)]
+    quote = _quote(
+        api_client,
+        token,
+        [{"product_id": product, "qty": "1"} for product in products],
+        global_discount={"amount": "100"},
+    )
+    _status(api_client, token, quote["id"], "sent")
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    sale = api_client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()
+    by_product = {item["product_id"]: Decimal(item["discount"]) for item in sale["items"]}
+    assert [by_product[product] for product in products] == [
+        Decimal("33"),
+        Decimal("33"),
+        Decimal("34"),
+    ]
+    assert Decimal(sale["total"]) == Decimal(quote["total"]) == Decimal("2900")
+
+
+def test_a_global_discount_above_the_total_is_refused(api_client: TestClient, token: str) -> None:
+    product = _make_product(api_client, token, unit_price="1000")
+    refused = api_client.post(
+        "/api/v1/quotes",
+        headers=auth_headers(token),
+        json={
+            "customer_name": "Awa Ndiaye",
+            "lines": [{"product_id": product, "qty": "1", "discount": "200"}],
+            "global_discount": {"amount": "801"},
+        },
+    )
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "global_discount_exceeds_total"
+
+    quote = _quote(
+        api_client,
+        token,
+        [{"product_id": product, "qty": "2"}],
+        global_discount={"amount": "1500"},
+    )
+    # Une ligne retirée ensuite ne peut pas laisser la remise au-dessus du total.
+    shrunk = api_client.patch(
+        f"/api/v1/quotes/{quote['id']}",
+        headers=auth_headers(token),
+        json={"lines": [{"product_id": product, "qty": "1"}]},
+    )
+    assert shrunk.status_code == 409
+    assert shrunk.json()["error"]["code"] == "global_discount_exceeds_total"
+    # Montant et taux à la fois, ou taux au-delà de 100 % : la demande est fausse.
+    for wrong in ({"amount": "10", "rate": "0.1"}, {"rate": "1.5"}, {}):
+        bad = api_client.patch(
+            f"/api/v1/quotes/{quote['id']}",
+            headers=auth_headers(token),
+            json={"global_discount": wrong},
+        )
+        assert bad.status_code == 422, wrong
+    # `null` retire la remise globale.
+    removed = api_client.patch(
+        f"/api/v1/quotes/{quote['id']}", headers=auth_headers(token), json={"global_discount": None}
+    )
+    assert removed.status_code == 200
+    assert removed.json()["global_discount"] is None
+    assert Decimal(removed.json()["total"]) == Decimal("2000")
+
+
+def test_the_database_refuses_an_amount_and_a_rate_together(
+    shop: DemoCompany, session_factory: sessionmaker[Any], api_client: TestClient, token: str
+) -> None:
+    product = _make_product(api_client, token)
+    quote = _quote(api_client, token, [{"product_id": product, "qty": "1"}])
+    with pytest.raises(Exception, match="quotes_global_discount_one"):
+        _in_tenant(
+            session_factory,
+            shop.company_id,
+            "UPDATE quotes SET global_discount_amount = 10, global_discount_rate = 0.1"
+            " WHERE id = :id",
+            id=quote["id"],
+        )
+
+
+def test_duplicate_drops_the_global_discount(api_client: TestClient, token: str) -> None:
+    product = _make_product(api_client, token)
+    quote = _quote(
+        api_client, token, [{"product_id": product, "qty": "2"}], global_discount={"rate": "0.1"}
+    )
+    copy = api_client.post(
+        f"/api/v1/quotes/{quote['id']}/duplicate", headers=auth_headers(token)
+    ).json()
+    assert copy["global_discount"] is None
+    assert copy["global_discount_total"] == "0.00"
+
+
 # ------------------------------------------------------------------ droits
 
 

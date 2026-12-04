@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
-from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, or_, select
@@ -13,17 +11,6 @@ from sqlalchemy import ColumnElement, Select, func, or_, select
 from app.core.repository import TenantRepository
 from app.core.search import name_matches, phone_matches
 from app.modules.quotes.models import Quote, QuoteLine
-
-
-class QuoteTotals(NamedTuple):
-    subtotal: Decimal
-    discount_total: Decimal
-    tax_total: Decimal
-    total: Decimal
-    line_count: int
-
-
-_ZERO = Decimal("0")
 
 
 class QuoteRepository(TenantRepository[Quote]):
@@ -122,28 +109,16 @@ class QuoteLineRepository(TenantRepository[QuoteLine]):
         )
         return list(self.session.execute(stmt).scalars())
 
-    def totals_by_quote(self, quote_ids: Sequence[UUID]) -> dict[UUID, QuoteTotals]:
-        """Totaux des lignes vivantes, en une requête pour toute une page."""
+    def live_for_quotes(self, quote_ids: Sequence[UUID]) -> dict[UUID, list[QuoteLine]]:
+        """Lignes vivantes de toute une page de devis, en une requête, dans leur ordre."""
+        found: dict[UUID, list[QuoteLine]] = {quote_id: [] for quote_id in quote_ids}
         if not quote_ids:
-            return {}
-        gross = QuoteLine.qty * QuoteLine.unit_price
+            return found
         stmt = (
-            select(
-                QuoteLine.quote_id,
-                func.coalesce(func.sum(func.round(gross, 2)), _ZERO),
-                func.coalesce(func.sum(QuoteLine.discount), _ZERO),
-                func.coalesce(func.sum(QuoteLine.tax_amount), _ZERO),
-                func.coalesce(func.sum(QuoteLine.line_total), _ZERO),
-                func.count(),
-            )
-            .where(
-                QuoteLine.company_id == self.ctx.company_id,
-                QuoteLine.quote_id.in_(list(quote_ids)),
-                QuoteLine.removed_at.is_(None),
-            )
-            .group_by(QuoteLine.quote_id)
+            self._select()
+            .where(QuoteLine.quote_id.in_(list(quote_ids)), QuoteLine.removed_at.is_(None))
+            .order_by(QuoteLine.quote_id, QuoteLine.position)
         )
-        return {
-            row[0]: QuoteTotals(row[1], row[2], row[3], row[4], int(row[5]))
-            for row in self.session.execute(stmt)
-        }
+        for line in self.session.execute(stmt).scalars():
+            found[line.quote_id].append(line)
+        return found

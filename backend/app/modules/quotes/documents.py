@@ -1,8 +1,9 @@
 """Devis en PDF A4 (prompt 45, D9, ADR 0136). Fonctions pures.
 
 Même gabarit que la facture (`app.core.pdf_a4`) : numéro, dates d'émission et de validité,
-lignes et remises, TVA (ou « TVA non applicable » quand tous les taux valent 0), total,
-et la mention « Ce document n'est pas une facture ».
+lignes et remises, « Remise globale » (répartie sur les lignes avant la TVA), TVA (ou
+« TVA non applicable » quand tous les taux valent 0), total, et la mention
+« Ce document n'est pas une facture ».
 """
 
 from __future__ import annotations
@@ -54,6 +55,15 @@ def vat_statement(tax_total_is_zero: bool, rates_all_zero: bool, tax_text: str) 
     return f"Dont TVA : {tax_text}."
 
 
+def global_discount_label(quote: QuoteDetail) -> str:
+    """« Remise globale », ou « Remise globale (10 %) » quand elle est en pourcentage."""
+    rate = quote.global_discount.rate if quote.global_discount is not None else None
+    if rate is None:
+        return "Remise globale"
+    percent = format((rate * 100).normalize(), "f").replace(".", ",")
+    return f"Remise globale ({percent}\u00a0%)"
+
+
 def render_quote(
     quote: QuoteDetail,
     *,
@@ -64,10 +74,18 @@ def render_quote(
     cur = shop.currency
     rates_all_zero = all(line.tax_rate == 0 for line in quote.lines)
     before: list[pdf_a4.A4Row] = []
-    if quote.discount_total > 0 or quote.tax_total > 0:
+    has_global = quote.global_discount_total > 0
+    if quote.discount_total > 0 or quote.tax_total > 0 or has_global:
         before.append(pdf_a4.A4Row("Sous-total", amount(quote.subtotal, cur)))
         if quote.discount_total > 0:
             before.append(pdf_a4.A4Row("Remises", f"-{amount(quote.discount_total, cur)}"))
+        if has_global:
+            before.append(
+                pdf_a4.A4Row(
+                    global_discount_label(quote),
+                    f"-{amount(quote.global_discount_total, cur)}",
+                )
+            )
         if quote.tax_total > 0:
             before.append(pdf_a4.A4Row("TVA", amount(quote.tax_total, cur)))
     customer_lines = (f"Tél. {quote.customer_phone}",) if quote.customer_phone else ()

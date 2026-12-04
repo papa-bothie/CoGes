@@ -30,13 +30,15 @@ from app.core.tenancy import TenantContext
 from app.modules.companies import service as companies_service
 from app.modules.customers import service as customers_service
 from app.modules.products import service as products_service
-from app.modules.quotes import documents
+from app.modules.quotes import discount, documents
 from app.modules.quotes.models import Quote, QuoteLine
-from app.modules.quotes.repository import QuoteLineRepository, QuoteRepository, QuoteTotals
+from app.modules.quotes.repository import QuoteLineRepository, QuoteRepository
 from app.modules.quotes.schemas import (
     CONVERTIBLE_STATUSES,
     EDITABLE_STATUSES,
     EXPIRING_STATUSES,
+    GlobalDiscountInput,
+    GlobalDiscountRead,
     QuoteConversion,
     QuoteCreate,
     QuoteDetail,
@@ -91,6 +93,11 @@ class QuoteStatusChangeError(BusinessRuleError):
 class QuoteDiscountExceedsLineError(BusinessRuleError):
     code = "discount_exceeds_line"
     default_message = "La remise d'une ligne dépasse son montant."
+
+
+class QuoteGlobalDiscountTooLargeError(BusinessRuleError):
+    code = "global_discount_exceeds_total"
+    default_message = "La remise globale dépasse le total du devis."
 
 
 _CHECK_VIOLATION = "23514"
@@ -190,13 +197,19 @@ def list_quotes(
 def build_page(session: Session, ctx: TenantContext, quotes: Sequence[Quote]) -> list[QuoteRead]:
     on = today(session, ctx)
     ids = [quote.id for quote in quotes]
-    totals = QuoteLineRepository(session, ctx).totals_by_quote(ids)
+    lines = QuoteLineRepository(session, ctx).live_for_quotes(ids)
     sales = sales_service.sales_of_quotes(session, ctx, ids)
     names = customers_service.names_by_ids(
         session, ctx, [q.customer_id for q in quotes if q.customer_id is not None]
     )
     return [
-        _read(quote, on=on, totals=totals.get(quote.id), sale=sales.get(quote.id), names=names)
+        _read(
+            quote,
+            on=on,
+            totals=totals_of(quote, lines[quote.id]),
+            sale=sales.get(quote.id),
+            names=names,
+        )
         for quote in quotes
     ]
 
@@ -226,19 +239,39 @@ def build_detail(session: Session, ctx: TenantContext, quote: Quote) -> QuoteDet
     )
 
 
-_EMPTY = QuoteTotals(Decimal("0"), Decimal("0"), Decimal("0"), Decimal("0"), 0)
+def _priced(lines: Sequence[QuoteLine]) -> list[discount.PricedLine]:
+    return [
+        discount.PricedLine(
+            qty=line.qty, unit_price=line.unit_price, discount=line.discount, tax_rate=line.tax_rate
+        )
+        for line in lines
+    ]
+
+
+def totals_of(quote: Quote, lines: Sequence[QuoteLine]) -> discount.QuoteTotals:
+    """Totaux du devis, remise globale répartie : ceux de la vente qu'il deviendra.
+
+    Une remise devenue trop grande (lignes retirées depuis) est refusée à l'écriture ; si
+    une ancienne donnée la portait quand même, la lecture la borne au hors-taxe.
+    """
+    priced = _priced(lines)
+    try:
+        return discount.compute(
+            priced, amount=quote.global_discount_amount, rate=quote.global_discount_rate
+        )
+    except discount.GlobalDiscountTooLargeError as exc:
+        return discount.compute(priced, amount=exc.base, rate=None)
 
 
 def _read(
     quote: Quote,
     *,
     on: date,
-    totals: QuoteTotals | None,
+    totals: discount.QuoteTotals,
     sale: Any,
     names: dict[UUID, str],
 ) -> QuoteRead:
     status = effective_status(quote, on, drafting=sale is not None and sale.status == "draft")
-    totals = totals or _EMPTY
     expires = (quote.valid_until - on).days if status in EXPIRING_STATUSES else None
     return QuoteRead(
         id=quote.id,
@@ -257,6 +290,12 @@ def _read(
         note=quote.note,
         subtotal=totals.subtotal,
         discount_total=totals.discount_total,
+        global_discount=None
+        if quote.global_discount_amount is None and quote.global_discount_rate is None
+        else GlobalDiscountRead(
+            amount=quote.global_discount_amount, rate=quote.global_discount_rate
+        ),
+        global_discount_total=totals.global_discount,
         tax_total=totals.tax_total,
         total=totals.total,
         line_count=totals.line_count,
@@ -325,6 +364,28 @@ def _set_customer(
         quote.customer_id, quote.customer_name, quote.customer_phone = None, name, phone
 
 
+def _set_global_discount(quote: Quote, value: GlobalDiscountInput | None) -> None:
+    quote.global_discount_amount = None if value is None else value.amount
+    quote.global_discount_rate = None if value is None else value.rate
+
+
+def _check_global_discount(session: Session, ctx: TenantContext, quote: Quote) -> None:
+    """Une remise globale en montant ne dépasse jamais le hors-taxe des lignes."""
+    if quote.global_discount_amount is None:
+        return
+    lines = QuoteLineRepository(session, ctx).live_for(quote.id)
+    try:
+        discount.compute(_priced(lines), amount=quote.global_discount_amount, rate=None)
+    except discount.GlobalDiscountTooLargeError as exc:
+        raise QuoteGlobalDiscountTooLargeError(
+            details={
+                "quote_id": str(quote.id),
+                "global_discount": str(exc.discount),
+                "lines_total": str(exc.base),
+            }
+        ) from exc
+
+
 def create_quote(session: Session, ctx: TenantContext, payload: QuoteCreate) -> Quote:
     """Nouveau devis brouillon, numéroté tout de suite (comme une vente, ADR 0021)."""
     issued = today(session, ctx)
@@ -345,10 +406,12 @@ def create_quote(session: Session, ctx: TenantContext, payload: QuoteCreate) -> 
         name=payload.customer_name,
         phone=payload.customer_phone,
     )
+    _set_global_discount(quote, payload.global_discount)
     QuoteRepository(session, ctx).add(quote)
     _flush(session, details={})
     if payload.lines:
         _write_lines(session, ctx, quote, payload.lines)
+    _check_global_discount(session, ctx, quote)
     session.refresh(quote)
     return quote
 
@@ -383,9 +446,12 @@ def update_quote(
         quote.valid_until = quote.issued_on + timedelta(days=payload.validity_days)
     if "note" in fields:
         quote.note = payload.note or None
+    if "global_discount" in fields:
+        _set_global_discount(quote, payload.global_discount)
     _flush(session, details={"quote_id": str(quote.id)})
     if payload.lines is not None:
         _write_lines(session, ctx, quote, payload.lines)
+    _check_global_discount(session, ctx, quote)
     session.refresh(quote)
     return quote
 
@@ -434,7 +500,10 @@ def change_status(
 
 
 def duplicate_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quote:
-    """Nouveau brouillon, nouveau numéro, mêmes client et lignes, prix du catalogue (D8)."""
+    """Nouveau brouillon, nouveau numéro, mêmes client et lignes, prix du catalogue (D8).
+
+    Sans remise : ni de ligne, ni globale.
+    """
     source = get_quote(session, ctx, quote_id)
     lines = QuoteLineRepository(session, ctx).live_for(source.id)
     return create_quote(
@@ -477,6 +546,10 @@ def convert_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quote
     lines = QuoteLineRepository(session, ctx).live_for(quote.id)
     if not lines:
         raise QuoteEmptyError(details={"quote_id": str(quote.id)})
+    _check_global_discount(session, ctx, quote)
+    # La vente n'a pas de remise globale : sa part s'ajoute à la remise de chaque ligne,
+    # et le total de la vente est celui du devis (TVA recalculée par ligne, à l'identique).
+    shares = totals_of(quote, lines).shares
     pending = (
         None
         if quote.customer_id is not None or quote.customer_name is None
@@ -493,9 +566,9 @@ def convert_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quote
                 product_id=line.product_id,
                 qty=line.qty,
                 unit_price=line.unit_price,
-                discount=line.discount,
+                discount=line.discount + share,
             )
-            for line in lines
+            for line, share in zip(lines, shares, strict=True)
         ],
     )
     return QuoteConversion(sale_id=sale.id, sale_no=sale.sale_no)
@@ -561,7 +634,10 @@ def take_reminders(
 
 
 def shop_header(session: Session, ctx: TenantContext) -> pdf_a4.A4Shop:
-    """L'en-tête de la boutique du gabarit A4 (le même que la facture)."""
+    """L'en-tête de la boutique du gabarit A4 (le même que la facture).
+
+    Sans le message de bas de ticket : il reste au ticket et à la facture, pas au devis.
+    """
     company = companies_service.get_current_company(session, ctx)
     return pdf_a4.A4Shop(
         name=company.name,
@@ -570,7 +646,7 @@ def shop_header(session: Session, ctx: TenantContext) -> pdf_a4.A4Shop:
         phone=company.phone,
         ninea=company.ninea,
         rc=company.rc,
-        receipt_footer=company.receipt_footer,
+        receipt_footer=None,
     )
 
 
