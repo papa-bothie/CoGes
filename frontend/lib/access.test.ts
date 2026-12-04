@@ -43,6 +43,9 @@ describe("registre des écrans (ADR 0099)", () => {
       for (const target of item.targets) {
         expect(target.permission, `${item.label} → ${target.href}`).toEqual(routeRule(target.href));
       }
+      for (const child of item.children ?? []) {
+        expect(child.permission, `${item.label} › ${child.label}`).toEqual(routeRule(child.href));
+      }
     }
   });
 });

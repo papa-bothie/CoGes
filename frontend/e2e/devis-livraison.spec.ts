@@ -102,3 +102,40 @@ test("devis → envoi → vente → bon de livraison → livré", async ({ page,
   await page.goto(quoteUrl);
   await expect(page.getByRole("link", { name: /→ Bon de livraison n° \d+/ })).toBeVisible();
 });
+
+test("depuis le tableau de bord, Devis et Livraisons s'atteignent sans taper d'adresse", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  await loginThroughUi(page, E2E);
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+
+  // « Vendre » ouvre la caisse ; la rangée de la rubrique y mène aux devis et aux livraisons.
+  await page
+    .getByRole("navigation", { name: "Menu principal" })
+    .getByRole("link", { name: "Vendre", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/sales\/new$/);
+  const rubrique = page.getByRole("navigation", { name: "Rubrique Vendre" });
+  await rubrique.getByRole("link", { name: "Devis" }).click();
+  await expect(page).toHaveURL(/\/sales\/quotes$/);
+  await expect(rubrique.getByRole("link", { name: "Devis" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await rubrique.getByRole("link", { name: "Livraisons" }).click();
+  await expect(page).toHaveURL(/\/sales\/deliveries$/);
+  await expect(rubrique.getByRole("link", { name: "Livraisons" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // La rangée à 360 px, sans débordement, et sans défaut d'accessibilité (sur cet écran :
+  // la liste des ventes a ses propres contrôles).
+  await page.setViewportSize({ width: 360, height: 780 });
+  await noHorizontalScroll(page);
+  await axe(page);
+  // Et la liste des ventes y ramène, avec la même rangée.
+  await rubrique.getByRole("link", { name: "Ventes", exact: true }).click();
+  await expect(page).toHaveURL(/\/sales$/);
+  await expect(rubrique.getByRole("link", { name: "Devis" })).toBeVisible();
+});

@@ -11,9 +11,25 @@ import {
 
 import type { Rubrique } from "@/components/kit/rubrique";
 import { labels } from "@/lib/labels";
+import { hasFeature, type FeatureCode } from "@/lib/offres";
 import { can, type PermissionRule } from "@/lib/permissions";
 
 export type NavTarget = { href: string; permission: PermissionRule | null };
+
+/**
+ * Un écran de la rubrique, montré en rangée en tête de ses pages (« Ventes · Devis ·
+ * Livraisons », ADR 0136). `feature` : droit d'offre ; sans lui, l'entrée reste visible avec
+ * un cadenas et mène à l'invitation à passer à Business (jamais cachée, jamais un 403 brut).
+ */
+export type NavChild = {
+  key: string;
+  label: string;
+  href: string;
+  permission: PermissionRule;
+  feature?: FeatureCode;
+};
+
+export type ResolvedNavChild = Omit<NavChild, "permission" | "feature"> & { locked: boolean };
 
 export type NavItem = {
   label: string;
@@ -29,10 +45,12 @@ export type NavItem = {
    * (ADR 0099).
    */
   targets: readonly NavTarget[];
+  /** Les écrans de la rubrique montrés en rangée sous la barre (voir `NavChild`). */
+  children?: readonly NavChild[];
 };
 
 /** Une entrée prête à afficher : l'écran où elle mène pour cette personne. */
-export type ResolvedNavItem = Omit<NavItem, "targets"> & { href: string };
+export type ResolvedNavItem = Omit<NavItem, "targets" | "children"> & { href: string };
 
 /**
  * Les cinq entrées de la maquette v2 (écran 01), dans son ordre, plus « Conseils » à droite.
@@ -57,6 +75,24 @@ export const MAIN_NAV: readonly NavItem[] = [
     targets: [
       { href: "/sales/new", permission: "sales:create" },
       { href: "/sales", permission: "sales:read" },
+      { href: "/sales/quotes", permission: "quotes:read" },
+      { href: "/sales/deliveries", permission: "deliveries:read" },
+    ],
+    children: [
+      { key: "sales", label: labels.quotes.tabs.sales, href: "/sales", permission: "sales:read" },
+      {
+        key: "quotes",
+        label: labels.quotes.tabs.quotes,
+        href: "/sales/quotes",
+        permission: "quotes:read",
+        feature: "quotes",
+      },
+      {
+        key: "deliveries",
+        label: labels.quotes.tabs.deliveries,
+        href: "/sales/deliveries",
+        permission: "deliveries:read",
+      },
     ],
   },
   {
@@ -142,6 +178,35 @@ export function visibleNav(
   permissions: readonly string[] | undefined,
 ): ResolvedNavItem[] {
   return items.flatMap((item) => resolveNav(item, permissions) ?? []);
+}
+
+/** La rubrique Vendre : ses sous-entrées font la rangée « Ventes · Devis · Livraisons ». */
+export const SELL_NAV: NavItem = MAIN_NAV[1]!;
+
+/**
+ * Les sous-entrées permises à cette personne. Le cadenas ne se pose qu'une fois l'offre
+ * connue (`features` défini) : une entrée réservée reste visible sur Pro.
+ */
+export function visibleChildren(
+  item: NavItem,
+  permissions: readonly string[] | undefined,
+  features: readonly string[] | undefined,
+): ResolvedNavChild[] {
+  return (item.children ?? []).flatMap((child) =>
+    can(permissions, child.permission)
+      ? [
+          {
+            key: child.key,
+            label: child.label,
+            href: child.href,
+            locked:
+              child.feature !== undefined &&
+              features !== undefined &&
+              !hasFeature(features, child.feature),
+          },
+        ]
+      : [],
+  );
 }
 
 export function isActive(pathname: string, item: Pick<NavItem, "matches">): boolean {

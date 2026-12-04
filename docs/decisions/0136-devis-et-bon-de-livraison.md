@@ -67,6 +67,15 @@ L'architecture impose une contrainte. Le module des ventes est **sous** celui de
    Les cinq onglets de la maquette v2 restent inchangés.
 2. De nouveaux onglets dans le menu principal.
 
+*Complément du 2026-12-03 (question posée)* : les trois écrans deviennent des
+**sous-entrées de « Vendre »** dans `lib/navigation.ts` (`children`, `quotes:read` et
+`deliveries:read`, droit d'offre `quotes` pour les devis), seule source de la barre
+`SalesTabs`. La barre paraît aussi sur la caisse, où « Vendre » ouvre d'abord : devis et
+livraisons à un appui depuis le tableau de bord. Sur Pro, « Devis » reste visible avec le
+cadenas et mène à la carte « Disponible avec Business ». « Vendre » s'ouvre sur les devis ou
+les livraisons pour qui ne lit qu'eux. Écartés : un menu déroulant sur « Vendre » (deux appuis
+pour vendre) et deux onglets de plus (barre basse trop chargée à 360 px).
+
 ## Décision
 
 ### Devis (révision 0046)
