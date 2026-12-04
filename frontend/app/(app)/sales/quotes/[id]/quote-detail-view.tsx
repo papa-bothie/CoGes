@@ -181,7 +181,13 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
     until,
   );
   const draftSale = data.sale?.status === "draft" ? data.sale : null;
-  const busy = status.isPending || share.isPending || convert.isPending || duplicate.isPending;
+  const busy =
+    status.isPending ||
+    share.isPending ||
+    convert.isPending ||
+    duplicate.isPending ||
+    download.isPending ||
+    print.isPending;
 
   const onShare = () => {
     // Sans partage de fichier : le PDF est téléchargé et WhatsApp s'ouvre au clic, avant

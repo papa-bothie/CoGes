@@ -66,12 +66,27 @@ describe("remise globale d'un devis", () => {
     expect(globalDiscountPayload("percent", "7,25")).toEqual({ rate: "0.0725" });
     expect(globalDiscountPayload("amount", "")).toBeNull();
     expect(globalDiscountPayload("percent", "0")).toBeNull();
-    expect(globalDiscountPayload("amount", "abc")).toBeNull();
+    expect(globalDiscountPayload("amount", "   ")).toBeNull();
+  });
+
+  it("lit l'unité tapée avec le nombre", () => {
+    expect(globalDiscountPayload("percent", "10%")).toEqual({ rate: "0.10" });
+    expect(globalDiscountPayload("percent", "10 %")).toEqual({ rate: "0.10" });
+    expect(globalDiscountPayload("amount", "5 000 F")).toEqual({ amount: "5000" });
+    expect(globalDiscountPayload("amount", "5000 FCFA")).toEqual({ amount: "5000" });
+  });
+
+  it("refuse une saisie illisible au lieu d'effacer la remise", () => {
+    expect(globalDiscountPayload("amount", "abc")).toBe("invalid");
+    expect(globalDiscountPayload("amount", "5.000 F")).toBe("invalid");
+    expect(globalDiscountPayload("percent", "10 F")).toBe("invalid");
+    expect(globalDiscountPayload("percent", "12,345")).toBe("invalid");
+    expect(globalDiscountPayload("amount", "100,505")).toBe("invalid");
   });
 
   it("refuse un pourcentage au-delà de 100", () => {
     expect(globalDiscountPayload("percent", "100")).toEqual({ rate: "1.00" });
-    expect(globalDiscountPayload("percent", "100,5")).toBeUndefined();
+    expect(globalDiscountPayload("percent", "100,5")).toBe("too_high");
   });
 });
 

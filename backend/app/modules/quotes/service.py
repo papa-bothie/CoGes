@@ -197,7 +197,7 @@ def list_quotes(
 def build_page(session: Session, ctx: TenantContext, quotes: Sequence[Quote]) -> list[QuoteRead]:
     on = today(session, ctx)
     ids = [quote.id for quote in quotes]
-    lines = QuoteLineRepository(session, ctx).live_for_quotes(ids)
+    amounts = QuoteLineRepository(session, ctx).amounts_for_quotes(ids)
     sales = sales_service.sales_of_quotes(session, ctx, ids)
     names = customers_service.names_by_ids(
         session, ctx, [q.customer_id for q in quotes if q.customer_id is not None]
@@ -206,7 +206,7 @@ def build_page(session: Session, ctx: TenantContext, quotes: Sequence[Quote]) ->
         _read(
             quote,
             on=on,
-            totals=totals_of(quote, lines[quote.id]),
+            totals=_totals(quote, [discount.PricedLine(*row) for row in amounts[quote.id]]),
             sale=sales.get(quote.id),
             names=names,
         )
@@ -249,12 +249,16 @@ def _priced(lines: Sequence[QuoteLine]) -> list[discount.PricedLine]:
 
 
 def totals_of(quote: Quote, lines: Sequence[QuoteLine]) -> discount.QuoteTotals:
+    """Totaux du devis depuis ses lignes chargées (voir `_totals`)."""
+    return _totals(quote, _priced(lines))
+
+
+def _totals(quote: Quote, priced: Sequence[discount.PricedLine]) -> discount.QuoteTotals:
     """Totaux du devis, remise globale répartie : ceux de la vente qu'il deviendra.
 
     Une remise devenue trop grande (lignes retirées depuis) est refusée à l'écriture ; si
     une ancienne donnée la portait quand même, la lecture la borne au hors-taxe.
     """
-    priced = _priced(lines)
     try:
         return discount.compute(
             priced, amount=quote.global_discount_amount, rate=quote.global_discount_rate

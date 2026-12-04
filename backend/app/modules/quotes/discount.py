@@ -7,10 +7,13 @@ que sur le devis : la vente n'a que des remises de ligne. Pour que « Transforme
 donne exactement le total du devis, le devis calcule lui-même ses totaux **après**
 répartition, avec les arrondis des colonnes générées de `sale_items` :
 
-- part de chaque ligne au prorata de son hors-taxe, **arrondie au franc inférieur** ;
+- part de chaque ligne au prorata de son hors-taxe (exact, arrondi au centime inférieur :
+  une ligne à quantité décimale ne reçoit jamais plus que son montant), **arrondie au franc
+  inférieur** ;
 - le reste (les francs perdus à l'arrondi) va sur la **dernière** ligne, puis, si elle n'a
   plus la place, sur la précédente, et ainsi de suite : une ligne ne passe jamais sous zéro ;
-- TVA recalculée par ligne sur le nouveau hors-taxe (`round(net × taux, 2)`).
+- TVA recalculée par ligne sur le nouveau hors-taxe exact
+  (`round((qty × prix - remise) × taux, 2)`, comme `sale_items`).
 
 Un taux donne un montant arrondi au franc (demi au-dessus), jamais plus que le hors-taxe.
 Un montant plus grand que le hors-taxe est refusé (`GlobalDiscountTooLargeError`).
@@ -64,9 +67,20 @@ def _cents(value: Decimal) -> Decimal:
     return value.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+def _raw(line: PricedLine, extra: Decimal = _ZERO) -> Decimal:
+    """Hors-taxe exact d'une ligne, avant tout arrondi (quantités à décimales comprises)."""
+    return line.qty * line.unit_price - line.discount - extra
+
+
 def net_of(line: PricedLine, extra: Decimal = _ZERO) -> Decimal:
     """Hors-taxe d'une ligne, comme `round(qty * unit_price - discount, 2)` en base."""
-    return _cents(line.qty * line.unit_price - line.discount - extra)
+    return _cents(_raw(line, extra))
+
+
+def room_of(line: PricedLine) -> Decimal:
+    """Ce que la remise globale peut prendre sur une ligne : son hors-taxe exact, arrondi
+    au centime **inférieur**. Jamais plus : `discount <= qty * unit_price` tient en base."""
+    return _raw(line).quantize(_CENT, rounding=ROUND_FLOOR)
 
 
 def global_amount(base: Decimal, *, amount: Decimal | None, rate: Decimal | None) -> Decimal:
@@ -104,15 +118,16 @@ def compute(
     lines: Sequence[PricedLine], *, amount: Decimal | None, rate: Decimal | None
 ) -> QuoteTotals:
     """Totaux du devis après répartition de la remise globale."""
-    nets = [net_of(line) for line in lines]
-    base = sum(nets, _ZERO)
+    rooms = [room_of(line) for line in lines]
+    base = sum(rooms, _ZERO)
     global_discount = global_amount(base, amount=amount, rate=rate)
-    shares = allocate(nets, global_discount)
+    shares = allocate(rooms, global_discount)
     tax_total = _ZERO
     total = _ZERO
     for line, share in zip(lines, shares, strict=True):
+        # Les colonnes générées : le hors-taxe arrondi, la TVA sur le hors-taxe **exact**.
         net = net_of(line, share)
-        tax = _cents(net * line.tax_rate)
+        tax = _cents(_raw(line, share) * line.tax_rate)
         tax_total += tax
         total += net + tax
     return QuoteTotals(

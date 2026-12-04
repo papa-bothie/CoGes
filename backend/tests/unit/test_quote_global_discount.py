@@ -25,8 +25,10 @@ def _sale_total(lines: list[PricedLine], shares: tuple[Decimal, ...]) -> Decimal
     cent = D("0.01")
     total = D("0")
     for line, share in zip(lines, shares, strict=True):
-        net = (line.qty * line.unit_price - line.discount - share).quantize(cent, ROUND_HALF_UP)
-        total += net + (net * line.tax_rate).quantize(cent, ROUND_HALF_UP)
+        raw = line.qty * line.unit_price - line.discount - share
+        total += raw.quantize(cent, ROUND_HALF_UP) + (raw * line.tax_rate).quantize(
+            cent, ROUND_HALF_UP
+        )
     return total
 
 
@@ -113,3 +115,22 @@ def test_every_split_sums_exactly_and_stays_within_each_line(discount: str) -> N
     shares = allocate(nets, D(discount))
     assert sum(shares) == D(discount)
     assert all(D("0") <= share <= net for share, net in zip(shares, nets, strict=True))
+
+
+def test_vat_is_taken_on_the_exact_net_like_the_database() -> None:
+    # 1,235 × 10,01 = 12,36235 : TVA 18 % = 2,2252… ⇒ 2,23 (sur 12,36 arrondi : 2,22).
+    totals = compute([_line("1.235", "10.01", rate="0.18")], amount=None, rate=None)
+    assert totals.tax_total == D("2.23")
+    assert totals.total == D("14.59")
+
+
+def test_a_fractional_line_never_gets_more_than_its_exact_amount() -> None:
+    # 0,5 × 24,73 = 12,365 : la ligne prend 12,36 au plus, jamais 12,37 (> qty × prix en base).
+    line = _line("0.5", "24.73")
+    totals = compute([line], amount=D("12.36"), rate=None)
+    assert totals.shares == (D("12.36"),)
+    assert totals.shares[0] <= line.qty * line.unit_price
+    # Un taux de 100 % s'arrondit au franc, sous le montant de la ligne.
+    assert compute([line], amount=None, rate=D("1")).shares == (D("12"),)
+    with pytest.raises(GlobalDiscountTooLargeError):
+        compute([line], amount=D("12.37"), rate=None)

@@ -74,19 +74,26 @@ export function rateToPercent(rate: string): string {
   return rest ? `${whole},${rest}` : whole;
 }
 
+/** Ce que le champ de la remise globale donne : rien, une remise, ou une saisie refusée. */
+export type GlobalDiscountInput =
+  { amount: string } | { rate: string } | null | "invalid" | "too_high";
+
 /**
  * La remise globale envoyée au serveur : `null` si le champ est vide ou nul, sinon un
- * montant ou un taux. Un pourcentage au-delà de 100 rend `undefined` (saisie refusée).
+ * montant ou un taux. « 10 % » et « 5 000 F » se lisent ; tout autre texte, ou plus de
+ * deux décimales, est refusé (`invalid`) plutôt qu'effacé en silence ; plus de 100 % :
+ * `too_high`.
  */
-export function globalDiscountPayload(
-  kind: GlobalKind,
-  value: string,
-): { amount: string } | { rate: string } | null | undefined {
-  const cleaned = cleanNumber(value);
-  if (!cleaned || /^0+(\.0+)?$/.test(cleaned)) return null;
+export function globalDiscountPayload(kind: GlobalKind, value: string): GlobalDiscountInput {
+  const unit = kind === "percent" ? /%$/ : /(f|fcfa)$/i;
+  const typed = cleanNumber(value) ? value : value.replace(/\s/g, "").replace(unit, "");
+  if (!typed.trim()) return null;
+  const cleaned = cleanNumber(typed);
+  if (!cleaned || /\.\d{3,}$/.test(cleaned)) return "invalid";
+  if (/^0+(\.0+)?$/.test(cleaned)) return null;
   if (kind === "amount") return { amount: cleaned };
   const rate = percentToRate(cleaned);
-  return Number(rate) > 1 ? undefined : { rate };
+  return Number(rate) > 1 ? "too_high" : { rate };
 }
 
 function fromDetail(detail: QuoteDetail): EditLine[] {
@@ -155,7 +162,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
 
   const save = useMutation({
     meta: { toastError: false },
-    mutationFn: async () => {
+    mutationFn: async (globalDiscount: { amount: string } | { rate: string } | null) => {
       const customerFields =
         mode === "existing" && customer
           ? { customer_id: customer.id }
@@ -165,7 +172,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
         validity_days: Number(validity) || 30,
         note: note.trim() || null,
         lines: linesPayload(lines),
-        global_discount: globalDiscountPayload(globalKind, globalValue) ?? null,
+        global_discount: globalDiscount,
       };
       if (quoteId) {
         return unwrap(
@@ -188,9 +195,10 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
     setError(null);
     if (lines.length === 0) return setError(t.empty);
     if (mode === "existing" ? !customer : !name.trim()) return setError(t.noCustomer);
-    if (globalDiscountPayload(globalKind, globalValue) === undefined)
-      return setError(t.globalDiscountTooHigh);
-    save.mutate();
+    const global = globalDiscountPayload(globalKind, globalValue);
+    if (global === "invalid") return setError(t.globalDiscountInvalid);
+    if (global === "too_high") return setError(t.globalDiscountTooHigh);
+    save.mutate(global);
   };
 
   if (quoteId && !loaded)

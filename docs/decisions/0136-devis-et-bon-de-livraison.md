@@ -257,6 +257,14 @@ AskUserQuestion le 04/12/2026, chaque fois l'option recommandée.
      l'écriture comme à la transformation. Une modification des lignes qui le ferait
      dépasser est refusée aussi.
    - « Dupliquer » remet la remise globale à zéro, comme les remises de ligne.
+   - La place d'une ligne est son hors-taxe exact arrondi au centime inférieur, et la TVA se
+     calcule sur le hors-taxe exact, comme les colonnes générées : une quantité à décimales
+     ne donne ni un centime d'écart avec la vente, ni une remise au-delà de la ligne.
+   - Sur la vente, baisser la quantité d'une ligne dont la remise dépasserait alors son
+     montant réduit cette remise au prorata de la quantité (`update_item`) : « Baisser à 5 »
+     reste possible sur une ligne qui porte sa part de remise globale.
+   - Le champ de l'écran lit « 10 % » et « 5 000 F ». Il refuse un autre texte, ou plus de
+     deux décimales, au lieu d'effacer la remise.
    - Le PDF montre « Remise globale », suivi de « (10 %) » quand elle est en pourcentage.
 4. **« Point de repère »** remplace « Repère » sur l'écran et le PDF du bon, avec l'exemple
    grisé « Ex. : en face de la mosquée, à côté de la pharmacie ».

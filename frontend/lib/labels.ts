@@ -781,6 +781,8 @@ export const labels = {
       globalDiscountPercent: "%",
       globalDiscountValue: "Montant ou pourcentage de la remise globale",
       globalDiscountTooHigh: "Le pourcentage ne peut pas dépasser 100.",
+      globalDiscountInvalid:
+        "Remise globale : tapez un nombre, avec deux chiffres au plus après la virgule.",
       remove: (name: string) => `Retirer ${name}`,
       validity: "Validité (jours)",
       validityHint: "Entre 1 et 365 jours. 30 par défaut.",

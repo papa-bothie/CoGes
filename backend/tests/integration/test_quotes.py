@@ -779,6 +779,34 @@ def test_a_global_amount_on_a_single_line(api_client: TestClient, token: str) ->
     assert "Remiseglobale" in pdf and "-1000" in pdf
 
 
+def test_lowering_a_quantity_on_the_sale_scales_the_spread_discount(
+    api_client: TestClient, token: str
+) -> None:
+    """Le stock manque : baisser la quantité garde une remise sous le montant de la ligne."""
+    product = _make_product(api_client, token, unit_price="100", stock="5")
+    quote = _quote(
+        api_client,
+        token,
+        [{"product_id": product, "qty": "10"}],
+        global_discount={"amount": "600"},
+    )
+    _status(api_client, token, quote["id"], "sent")
+    sale_id = _convert(api_client, token, quote["id"]).json()["sale_id"]
+    sale = api_client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()
+    (item,) = sale["items"]
+    assert Decimal(item["discount"]) == Decimal("600")
+    lowered = api_client.patch(
+        f"/api/v1/sales/{sale_id}/items/{item['id']}",
+        headers=auth_headers(token),
+        json={"qty": "5"},
+    )
+    assert lowered.status_code == 200, lowered.text
+    assert Decimal(lowered.json()["discount"]) == Decimal("300")
+    confirmed = _confirm(api_client, token, sale_id)
+    assert confirmed.status_code == 200, confirmed.text
+    assert Decimal(confirmed.json()["total"]) == Decimal("200")
+
+
 def test_rounding_francs_go_on_the_last_line(api_client: TestClient, token: str) -> None:
     products = [_make_product(api_client, token, unit_price="1000") for _ in range(3)]
     quote = _quote(

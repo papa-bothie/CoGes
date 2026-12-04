@@ -24,7 +24,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
@@ -607,9 +607,19 @@ def update_item(
         # Baisser reste toujours permis : seul un surplus est confronté au stock.
         _assert_in_stock(session, ctx, sale, item.product_id, payload.qty, replacing=item.id)
     changes = payload.model_dump(exclude_unset=True, exclude={"price_reason"})
+    old_qty, old_discount = item.qty, item.discount
     for field, value in changes.items():
         if value is not None:
             setattr(item, field, value)
+    lowered = item.qty < old_qty
+    if lowered and changes.get("discount") is None and item.discount > item.qty * item.unit_price:
+        # Quantité baissée sur une ligne remisée (souvent celle d'un devis, dont la remise
+        # globale a été répartie, ADR 0136) : la remise suit la quantité, au prorata, et ne
+        # dépasse jamais le montant de la ligne (`sale_items_discount_bounds`).
+        cent = Decimal("0.01")
+        scaled = (old_discount * item.qty / old_qty).quantize(cent, rounding=ROUND_FLOOR)
+        gross = (item.qty * item.unit_price).quantize(cent, rounding=ROUND_FLOOR)
+        item.discount = min(scaled, gross)
     if payload.unit_price is not None:
         if item.list_price is None:
             item.list_price = products_service.assert_sellable(
