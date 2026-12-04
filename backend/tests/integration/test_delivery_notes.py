@@ -324,6 +324,33 @@ def test_the_pdf_hides_prices_by_default(api_client: TestClient, token: str) -> 
     assert "7777" in _pdf_text(again.content).replace(" ", "").replace(" ", "").replace(" ", "")
 
 
+def test_the_pdf_says_point_de_repere_and_leaves_the_ticket_footer_out(
+    api_client: TestClient, token: str
+) -> None:
+    """Le message de bas de ticket reste au ticket et à la facture (retouches du lot 45)."""
+    footer = f"Merci et à bientôt {uuid4().hex[:6]}"
+    patched = api_client.patch(
+        "/api/v1/companies/me", headers=auth_headers(token), json={"receipt_footer": footer}
+    )
+    assert patched.status_code == 200, patched.text
+    sale_id = _sale(api_client, token)
+    note = _create(api_client, token, sale_id, landmark="En face de la mosquée").json()
+    content = _pdf_text(
+        api_client.get(
+            f"/api/v1/delivery-notes/{note['id']}/pdf", headers=auth_headers(token)
+        ).content
+    )
+    assert "Point de repère : En face de la mosquée" in content
+    assert footer not in content
+    invoice = api_client.get(
+        f"/api/v1/sales/{sale_id}/receipt/pdf",
+        params={"format": "a4"},
+        headers=auth_headers(token),
+    )
+    assert invoice.status_code == 200, invoice.text
+    assert footer in _pdf_text(invoice.content)
+
+
 # ------------------------------------------------------------------ offres et droits
 
 

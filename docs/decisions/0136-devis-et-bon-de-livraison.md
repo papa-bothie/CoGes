@@ -6,7 +6,7 @@
   (brouillon d'un devis au-delà du stock) et l'ADR 0132 (droit d'offre `quotes`).
 - **Décideur** : le propriétaire. Le périmètre vient de sa décision du 02/12/2026 :
   - devis réservé à Business et Premium, bon de livraison pour toutes les offres ;
-  - pas de remise globale ;
+  - pas de remise globale (levé pour le devis le 04/12/2026, voir « Retouches ») ;
   - relance au commerçant seulement ;
   - jamais de vente au-delà du stock ;
   - un seul bon par vente ;
@@ -225,3 +225,46 @@ faible. Le prompt laissait ce choix (« si utile »).
   filtre `from_quote`.
 - Il n'y a pas d'envoi du devis par CoGes. Le partage passe par le téléphone ou WhatsApp,
   depuis l'écran.
+
+## Retouches du 2026-12-04
+
+Demandées par le propriétaire après la fusion (PR n° 112 et 113). Quatre points tranchés par
+AskUserQuestion le 04/12/2026, chaque fois l'option recommandée.
+
+1. **« Imprimer »** à côté de « Télécharger », sur le devis et le bon de livraison
+   (`printPdf`, `lib/pdf-share.ts`). Sur un téléphone (pointeur tactile qui sait partager un
+   fichier), c'est le partage du système. Ailleurs, le PDF est chargé dans un cadre caché
+   en `blob:`, puis `print()` est appelé. Si le navigateur refuse, ou si le lecteur ne se
+   charge pas en 15 s, le PDF est téléchargé. La CSP de l'application gagne
+   `frame-src 'self' blob:`, sa seule directive nouvelle. La vitrine garde `frame-src 'self'`.
+2. **Message de bas de ticket** (`companies.receipt_footer`) : il n'est plus imprimé sur le
+   devis ni sur le bon (`A4Shop.receipt_footer=None`). Il reste sur le ticket et la facture.
+3. **Remise globale sur le devis seulement** (révision 0048) :
+   - Elle est stockée dans `quotes.global_discount_amount` (montant) **ou**
+     `quotes.global_discount_rate` (taux, 0,1 = 10 %), jamais les deux
+     (`quotes_global_discount_one`, taux entre 0 et 1).
+   - Elle porte sur le **hors-taxe des lignes après leurs remises**. Le taux est relu à
+     chaque calcul et arrondi au franc ; il ne dépasse jamais le hors-taxe.
+   - `quotes/discount.py` (pur) la répartit au prorata, chaque part arrondie au franc
+     inférieur. Les francs restants vont sur la dernière ligne, puis remontent ligne par
+     ligne si elle n'a plus la place : une ligne ne passe jamais sous zéro.
+   - La TVA est recalculée par ligne, avec les arrondis de `sale_items`.
+   - Le devis affiche les totaux **après** répartition (`global_discount`,
+     `global_discount_total`, `tax_total`, `total`).
+   - « Transformer en vente » ajoute la part de chaque ligne à sa remise : la vente n'a pas
+     de remise globale, et son total est celui du devis.
+   - Un montant au-delà du hors-taxe est refusé (409 `global_discount_exceeds_total`), à
+     l'écriture comme à la transformation. Une modification des lignes qui le ferait
+     dépasser est refusée aussi.
+   - « Dupliquer » remet la remise globale à zéro, comme les remises de ligne.
+   - La place d'une ligne est son hors-taxe exact arrondi au centime inférieur, et la TVA se
+     calcule sur le hors-taxe exact, comme les colonnes générées : une quantité à décimales
+     ne donne ni un centime d'écart avec la vente, ni une remise au-delà de la ligne.
+   - Sur la vente, baisser la quantité d'une ligne dont la remise dépasserait alors son
+     montant réduit cette remise au prorata de la quantité (`update_item`) : « Baisser à 5 »
+     reste possible sur une ligne qui porte sa part de remise globale.
+   - Le champ de l'écran lit « 10 % » et « 5 000 F ». Il refuse un autre texte, ou plus de
+     deux décimales, au lieu d'effacer la remise.
+   - Le PDF montre « Remise globale », suivi de « (10 %) » quand elle est en pourcentage.
+4. **« Point de repère »** remplace « Repère » sur l'écran et le PDF du bon, avec l'exemple
+   grisé « Ex. : en face de la mosquée, à côté de la pharmacie ».

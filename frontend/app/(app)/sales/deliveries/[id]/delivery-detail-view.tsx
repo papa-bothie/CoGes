@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CircleX,
   Download,
+  Printer,
   Loader2,
   PackageCheck,
   Share2,
@@ -31,7 +32,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { saveBlob } from "@/lib/files";
 import { formatAmount, formatDate, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { canSharePdf, pdfFromResponse, sharePdf } from "@/lib/pdf-share";
+import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
 import { todayIn } from "@/lib/period";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -42,12 +43,12 @@ type Update = Schemas["DeliveryNoteUpdate"];
 
 const t = labels.deliveries;
 const FIELDS = [
-  ["address", t.form.address, 300],
-  ["district", t.form.district, 120],
-  ["landmark", t.form.landmark, 300],
-  ["recipient_name", t.form.recipientName, 120],
-  ["recipient_phone", t.form.recipientPhone, 32],
-  ["courier", t.form.courier, 120],
+  ["address", t.form.address, 300, undefined],
+  ["district", t.form.district, 120, undefined],
+  ["landmark", t.form.landmark, 300, t.form.landmarkExample],
+  ["recipient_name", t.form.recipientName, 120, undefined],
+  ["recipient_phone", t.form.recipientPhone, 32, undefined],
+  ["courier", t.form.courier, 120, undefined],
 ] as const;
 
 const TILE = cn(
@@ -120,6 +121,14 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  const print = useMutation({
+    meta: { toastError: false },
+    mutationFn: async () =>
+      printPdf(await loadPdf(), {
+        title: t.detail.shareTitle(displayNumber(note.data!.delivery_no)),
+      }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
 
   if (note.isError) return <ErrorState error={note.error} onRetry={() => void note.refetch()} />;
   if (!note.data) return <Skeleton className="mx-auto h-96 w-full max-w-page rounded-carte" />;
@@ -127,7 +136,7 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
   const no = displayNumber(data.delivery_no);
   const saleNo = displayNumber(data.sale.sale_no);
   const text = t.detail.shareText(me?.company.name ?? "", no);
-  const busy = status.isPending || share.isPending || download.isPending;
+  const busy = status.isPending || share.isPending || download.isPending || print.isPending;
 
   const onShare = () => {
     if (!canSharePdf())
@@ -219,6 +228,14 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
           <Download className="size-7" aria-hidden />
           {t.detail.download}
         </button>
+        <button type="button" disabled={busy} onClick={() => print.mutate()} className={TILE}>
+          {print.isPending ? (
+            <Loader2 className="size-7 animate-spin" aria-hidden />
+          ) : (
+            <Printer className="size-7" aria-hidden />
+          )}
+          {t.detail.print}
+        </button>
         {canReturn && (
           <Link href={`/sales/${data.sale.id}/returns/new`} className={TILE}>
             <Undo2 className="size-7" aria-hidden />
@@ -306,7 +323,10 @@ function DeliverForm({
             value={name}
             maxLength={120}
             onChange={(event) => setName(event.target.value)}
-            className={cn(fieldClasses("ventes"), "min-h-14 px-4 font-normal")}
+            className={cn(
+              fieldClasses("ventes"),
+              "min-h-14 px-4 font-normal placeholder:text-muted-foreground",
+            )}
           />
         </label>
         <label className="flex flex-col gap-1.5 font-bold">
@@ -316,7 +336,10 @@ function DeliverForm({
             value={day}
             max={today}
             onChange={(event) => setDay(event.target.value)}
-            className={cn(fieldClasses("ventes"), "min-h-14 px-4 font-normal")}
+            className={cn(
+              fieldClasses("ventes"),
+              "min-h-14 px-4 font-normal placeholder:text-muted-foreground",
+            )}
           />
         </label>
       </div>
@@ -380,18 +403,22 @@ function NoteForm({
     <section className="flex min-w-0 flex-[3_1_420px] flex-col gap-3 rounded-carte border border-border bg-card p-carte">
       <p className="text-lg font-bold">{note.customer_name ?? labels.sales.anonymous}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {FIELDS.map(([key, label, max]) => (
+        {FIELDS.map(([key, label, max, example]) => (
           <label key={key} className="flex flex-col gap-1.5 font-bold">
             {label}
             <input
               value={values[key] ?? ""}
               maxLength={max}
+              placeholder={example}
               disabled={disabled}
               type={key === "recipient_phone" ? "tel" : "text"}
               onChange={(event) =>
                 setValues((current) => ({ ...current, [key]: event.target.value }))
               }
-              className={cn(fieldClasses("ventes"), "min-h-14 px-4 font-normal")}
+              className={cn(
+                fieldClasses("ventes"),
+                "min-h-14 px-4 font-normal placeholder:text-muted-foreground",
+              )}
             />
           </label>
         ))}

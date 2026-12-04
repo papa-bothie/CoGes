@@ -9,6 +9,7 @@ import {
   Handshake,
   Loader2,
   Pencil,
+  Printer,
   Share2,
   ShoppingCart,
   X,
@@ -33,10 +34,12 @@ import { compareDecimal } from "@/lib/decimal";
 import { saveBlob } from "@/lib/files";
 import { formatAmount, formatDate, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { canSharePdf, pdfFromResponse, sharePdf } from "@/lib/pdf-share";
+import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { whatsappLink } from "@/lib/whatsapp";
+
+import { rateToPercent } from "../quote-editor";
 
 type QuoteDetail = Schemas["QuoteDetail"];
 type Target = Schemas["QuoteStatusChange"]["status"];
@@ -133,6 +136,12 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  const print = useMutation({
+    meta: { toastError: false },
+    mutationFn: async () =>
+      printPdf(await loadPdf(), { title: t.shareTitle(displayNumber(quote.data!.quote_no)) }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
   const convert = useMutation({
     meta: { toastError: false },
     mutationFn: () =>
@@ -172,7 +181,13 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
     until,
   );
   const draftSale = data.sale?.status === "draft" ? data.sale : null;
-  const busy = status.isPending || share.isPending || convert.isPending || duplicate.isPending;
+  const busy =
+    status.isPending ||
+    share.isPending ||
+    convert.isPending ||
+    duplicate.isPending ||
+    download.isPending ||
+    print.isPending;
 
   const onShare = () => {
     // Sans partage de fichier : le PDF est téléchargé et WhatsApp s'ouvre au clic, avant
@@ -243,6 +258,19 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
           <Download className="size-7" aria-hidden />
           {t.download}
         </button>
+        <button
+          type="button"
+          disabled={busy || print.isPending}
+          onClick={() => print.mutate()}
+          className={TILE}
+        >
+          {print.isPending ? (
+            <Loader2 className="size-7 animate-spin" aria-hidden />
+          ) : (
+            <Printer className="size-7" aria-hidden />
+          )}
+          {t.print}
+        </button>
         {data.editable && canUpdate && (
           <Link href={`/sales/quotes/${data.id}/edit`} className={TILE}>
             <Pencil className="size-7" aria-hidden />
@@ -303,6 +331,14 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
         <section className="flex min-w-0 flex-[2_1_320px] flex-col gap-3 rounded-carte border border-border bg-card p-carte">
           {compareDecimal(data.discount_total, "0") === 1 && (
             <Row label={t.discounts} value={`-${formatAmount(data.discount_total, currency)}`} />
+          )}
+          {compareDecimal(data.global_discount_total, "0") === 1 && (
+            <Row
+              label={t.globalDiscount(
+                data.global_discount?.rate ? rateToPercent(data.global_discount.rate) : null,
+              )}
+              value={`-${formatAmount(data.global_discount_total, currency)}`}
+            />
           )}
           {compareDecimal(data.tax_total, "0") === 1 && (
             <Row label={t.tax} value={formatAmount(data.tax_total, currency)} />

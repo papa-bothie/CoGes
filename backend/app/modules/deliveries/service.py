@@ -320,7 +320,8 @@ def note_pdf(session: Session, ctx: TenantContext, note_id: UUID) -> sales_servi
         phone=company.phone,
         ninea=company.ninea,
         rc=company.rc,
-        receipt_footer=company.receipt_footer,
+        # Le message de bas de ticket reste au ticket et à la facture (retouches du lot 45).
+        receipt_footer=None,
     )
     content = documents.render_delivery_note(
         detail,

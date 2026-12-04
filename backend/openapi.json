@@ -15323,6 +15323,69 @@
         "title": "ForecastType",
         "description": "Les deux prévisions que la V1 produit, parmi les quatre de l'ENUM."
       },
+      "GlobalDiscountInput": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Input",
+                "ge": "0"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate-Input",
+                "ge": "0",
+                "le": "1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GlobalDiscountInput",
+        "description": "Remise globale du devis : un montant **ou** un taux (0,1 = 10 %), pas les deux.\n\nElle porte sur le hors-taxe des lignes après leurs remises (ADR 0136, retouches)."
+      },
+      "GlobalDiscountRead": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "rate"
+        ],
+        "title": "GlobalDiscountRead",
+        "description": "La remise globale telle que saisie : `amount` ou `rate`, l'autre à `null`."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -20037,6 +20100,16 @@
             "maxItems": 200,
             "title": "Lines",
             "default": []
+          },
+          "global_discount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalDiscountInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -20137,6 +20210,19 @@
           "discount_total": {
             "$ref": "#/components/schemas/Amount-Output"
           },
+          "global_discount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalDiscountRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "global_discount_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
           "tax_total": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -20219,6 +20305,8 @@
           "note",
           "subtotal",
           "discount_total",
+          "global_discount",
+          "global_discount_total",
           "tax_total",
           "total",
           "line_count",
@@ -20471,6 +20559,19 @@
           "discount_total": {
             "$ref": "#/components/schemas/Amount-Output"
           },
+          "global_discount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalDiscountRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "global_discount_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
           "tax_total": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -20546,6 +20647,8 @@
           "note",
           "subtotal",
           "discount_total",
+          "global_discount",
+          "global_discount_total",
           "tax_total",
           "total",
           "line_count",
@@ -20691,12 +20794,22 @@
               }
             ],
             "title": "Lines"
+          },
+          "global_discount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GlobalDiscountInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "QuoteUpdate",
-        "description": "Modification : champs omis inchangés ; `lines` remplace toutes les lignes."
+        "description": "Modification : champs omis inchangés ; `lines` remplace toutes les lignes.\n\n`global_discount` à `null` retire la remise globale ; omis, elle reste."
       },
       "Rate-Input": {
         "anyOf": [

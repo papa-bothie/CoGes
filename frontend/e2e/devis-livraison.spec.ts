@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { E2E, loginThroughUi, managerApi, stockedProduct } from "./fixtures";
+import { E2E, loginThroughUi, managerApi, managerToken, stockedProduct } from "./fixtures";
 
 /**
  * Devis et bon de livraison (prompt 45, ADR 0136), de bout en bout sur un téléphone :
@@ -138,4 +138,139 @@ test("depuis le tableau de bord, Devis et Livraisons s'atteignent sans taper d'a
   await rubrique.getByRole("link", { name: "Ventes", exact: true }).click();
   await expect(page).toHaveURL(/\/sales$/);
   await expect(rubrique.getByRole("link", { name: "Devis" })).toBeVisible();
+});
+
+test.describe("sur un ordinateur", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false });
+
+  test("remise globale répartie au même total, « Imprimer » le devis et le bon", async ({
+    page,
+    request,
+  }) => {
+    // Le lecteur PDF du cadre caché : on compte l'impression qu'il reçoit, sans boîte réelle.
+    await page.addInitScript(() => {
+      const scope = window as unknown as { __cogesPrints: number };
+      scope.__cogesPrints = 0;
+      const original = Object.getOwnPropertyDescriptor(
+        HTMLIFrameElement.prototype,
+        "contentWindow",
+      )!;
+      Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+        configurable: true,
+        get(this: HTMLIFrameElement) {
+          const view = original.get!.call(this) as Window | null;
+          if (view && this.id === "coges-print-frame") {
+            view.print = () => {
+              scope.__cogesPrints += 1;
+            };
+          }
+          return view;
+        },
+      });
+    });
+    // Chromium sans interface n'a pas de lecteur PDF : un PDF dans un cadre y devient un
+    // téléchargement et le cadre ne se charge jamais. Le cadre reçoit donc un texte, et le vrai
+    // PDF de chaque pièce est relu à part par l'API (`pdfOf`).
+    const served: string[] = [];
+    await page.route(/\/api\/v1\/(quotes|delivery-notes)\/[^/]+\/pdf$/, async (route) => {
+      served.push(new URL(route.request().url()).pathname);
+      await route.fulfill({ status: 200, body: "PDF", contentType: "text/plain" });
+    });
+    const refused: string[] = [];
+    page.on("console", (message) => {
+      if (/Content Security Policy|Refused to frame/i.test(message.text()))
+        refused.push(message.text());
+    });
+    const prints = () =>
+      page.evaluate(() => (window as unknown as { __cogesPrints: number }).__cogesPrints);
+    const printFrame = page.locator("iframe#coges-print-frame");
+
+    const client = await managerApi(request);
+    const token = await managerToken(request, E2E);
+    const pdfOf = async (path: string) => {
+      const response = await request.get(path, { headers: { Authorization: `Bearer ${token}` } });
+      expect(response.headers()["content-type"]).toBe("application/pdf");
+      return (await response.body()).subarray(0, 5).toString("latin1");
+    };
+    const first = await stockedProduct(client, { stock: "10", price: "1000" });
+    const second = await stockedProduct(client, { stock: "10", price: "1000" });
+    const third = await stockedProduct(client, { stock: "10", price: "1000" });
+
+    await page.goto("/login");
+    await loginThroughUi(page, E2E);
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+
+    // 1. Trois articles à 1 000 F, remise globale de 100 F : 33 + 33 + 34 sur la vente.
+    await page.goto("/sales/quotes/new");
+    await page.getByRole("textbox", { name: "Nom du client" }).fill("Atelier Diop");
+    for (const product of [first, second, third]) {
+      await page.getByRole("searchbox", { name: "Ajouter un article" }).fill(product.name);
+      await page.getByRole("button", { name: new RegExp(product.name) }).click();
+    }
+    await expect(page.getByRole("radio", { name: "F", exact: true })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page
+      .getByRole("textbox", { name: "Montant ou pourcentage de la remise globale" })
+      .fill("100");
+    await page.getByRole("button", { name: "Enregistrer le devis" }).click();
+    await expect(page.getByRole("heading", { name: /Devis n° \d+/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByText("Remise globale", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^2\s900\sF$/)).toBeVisible();
+    await axe(page);
+
+    // 2. « Imprimer », à côté de « Télécharger » : le PDF dans un cadre, puis l'impression.
+    const download = page.getByRole("button", { name: "Télécharger le PDF" });
+    const print = page.getByRole("button", { name: "Imprimer" });
+    await expect(download.locator("xpath=following-sibling::*[1]")).toHaveText("Imprimer");
+    await print.click();
+    await expect.poll(prints).toBe(1);
+    expect(served).toHaveLength(1);
+    expect(await pdfOf(served[0]!)).toBe("%PDF-");
+    await expect(printFrame).toHaveAttribute("src", /^blob:/);
+    expect(refused).toEqual([]);
+
+    // 3. En pourcentage : 10 % de 3 000 = 300.
+    await page.getByRole("link", { name: "Modifier" }).click();
+    await page.getByRole("radio", { name: "%" }).click();
+    await page
+      .getByRole("textbox", { name: "Montant ou pourcentage de la remise globale" })
+      .fill("10");
+    await page.getByRole("button", { name: "Enregistrer le devis" }).click();
+    await expect(page.getByText("Remise globale (10 %)")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^2\s700\sF$/)).toBeVisible();
+
+    // 4. Transformer en vente : pas de remise globale, le même total.
+    await page.getByRole("button", { name: "Accepté par le client" }).click();
+    await page.getByRole("button", { name: "Transformer en vente" }).click();
+    await expect(page).toHaveURL(/\/sales\/[0-9a-f-]+\/edit$/, { timeout: 30_000 });
+    const saleUrl = page.url().replace(/\/edit$/, "");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /^Encaisser 2\s700\sF$/ }).click();
+    await expect(page.getByRole("heading", { name: "Vente enregistrée" })).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // 5. Le bon : « Point de repère » et son exemple, puis « Imprimer ».
+    await page.goto(saleUrl);
+    await page.getByRole("button", { name: "Bon de livraison" }).click();
+    await expect(page.getByRole("heading", { name: /Bon de livraison n° \d+/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page.getByRole("textbox", { name: "Point de repère (facultatif)" }),
+    ).toHaveAttribute("placeholder", "Ex. : en face de la mosquée, à côté de la pharmacie");
+    await page.getByRole("button", { name: "Imprimer" }).click();
+    // Le compteur repart de zéro à chaque page chargée.
+    await expect.poll(prints).toBe(1);
+    expect(served).toHaveLength(2);
+    expect(served[1]).toMatch(/^\/api\/v1\/delivery-notes\//);
+    expect(await pdfOf(served[1]!)).toBe("%PDF-");
+    await expect(printFrame).toHaveCount(1);
+    expect(refused).toEqual([]);
+    await axe(page);
+  });
 });

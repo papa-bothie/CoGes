@@ -26,6 +26,9 @@ class Quote(IdentifiedTenantBase):
     issued_on: Mapped[date] = mapped_column(Date)
     valid_until: Mapped[date] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Remise globale (révision 0048) : un montant **ou** un taux, jamais les deux.
+    global_discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    global_discount_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
     status: Mapped[str] = mapped_column(Text)
     #: Posés par `sale_confirm_converts_quote` à la confirmation de la vente, jamais ici.
     sale_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)

@@ -54,6 +54,48 @@ export function linesPayload(lines: readonly EditLine[]) {
   }));
 }
 
+export type GlobalKind = "amount" | "percent";
+
+/** « 12,5 » (en %) → « 0.125 » : la virgule déplacée dans la chaîne, jamais de float. */
+export function percentToRate(percent: string): string {
+  const cleaned = cleanNumber(percent);
+  if (!cleaned) return "";
+  const [integer = "0", fraction = ""] = cleaned.split(".");
+  const padded = integer.padStart(3, "0");
+  return `${padded.slice(0, -2)}.${padded.slice(-2)}${fraction}`;
+}
+
+/** « 0.1250 » → « 12,5 » : le taux du serveur relu en pourcentage pour la saisie. */
+export function rateToPercent(rate: string): string {
+  const [integer = "0", fraction = ""] = rate.split(".");
+  const digits = fraction.padEnd(2, "0");
+  const whole = String(Number(`${integer}${digits.slice(0, 2)}`));
+  const rest = digits.slice(2).replace(/0+$/, "");
+  return rest ? `${whole},${rest}` : whole;
+}
+
+/** Ce que le champ de la remise globale donne : rien, une remise, ou une saisie refusée. */
+export type GlobalDiscountInput =
+  { amount: string } | { rate: string } | null | "invalid" | "too_high";
+
+/**
+ * La remise globale envoyée au serveur : `null` si le champ est vide ou nul, sinon un
+ * montant ou un taux. « 10 % » et « 5 000 F » se lisent ; tout autre texte, ou plus de
+ * deux décimales, est refusé (`invalid`) plutôt qu'effacé en silence ; plus de 100 % :
+ * `too_high`.
+ */
+export function globalDiscountPayload(kind: GlobalKind, value: string): GlobalDiscountInput {
+  const unit = kind === "percent" ? /%$/ : /(f|fcfa)$/i;
+  const typed = cleanNumber(value) ? value : value.replace(/\s/g, "").replace(unit, "");
+  if (!typed.trim()) return null;
+  const cleaned = cleanNumber(typed);
+  if (!cleaned || /\.\d{3,}$/.test(cleaned)) return "invalid";
+  if (/^0+(\.0+)?$/.test(cleaned)) return null;
+  if (kind === "amount") return { amount: cleaned };
+  const rate = percentToRate(cleaned);
+  return Number(rate) > 1 ? "too_high" : { rate };
+}
+
 function fromDetail(detail: QuoteDetail): EditLine[] {
   return detail.lines.map((line) => ({
     key: line.id,
@@ -89,6 +131,8 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
   const [lines, setLines] = useState<EditLine[]>([]);
   const [validity, setValidity] = useState("30");
   const [note, setNote] = useState("");
+  const [globalKind, setGlobalKind] = useState<GlobalKind>("amount");
+  const [globalValue, setGlobalValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(quoteId === undefined);
 
@@ -106,12 +150,19 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
     setLines(fromDetail(detail));
     setValidity(String(detail.validity_days));
     setNote(detail.note ?? "");
+    if (detail.global_discount?.rate) {
+      setGlobalKind("percent");
+      setGlobalValue(rateToPercent(detail.global_discount.rate));
+    } else if (detail.global_discount?.amount) {
+      setGlobalKind("amount");
+      setGlobalValue(detail.global_discount.amount.replace(/\.0+$/, ""));
+    }
     setLoaded(true);
   }
 
   const save = useMutation({
     meta: { toastError: false },
-    mutationFn: async () => {
+    mutationFn: async (globalDiscount: { amount: string } | { rate: string } | null) => {
       const customerFields =
         mode === "existing" && customer
           ? { customer_id: customer.id }
@@ -121,6 +172,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
         validity_days: Number(validity) || 30,
         note: note.trim() || null,
         lines: linesPayload(lines),
+        global_discount: globalDiscount,
       };
       if (quoteId) {
         return unwrap(
@@ -143,7 +195,10 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
     setError(null);
     if (lines.length === 0) return setError(t.empty);
     if (mode === "existing" ? !customer : !name.trim()) return setError(t.noCustomer);
-    save.mutate();
+    const global = globalDiscountPayload(globalKind, globalValue);
+    if (global === "invalid") return setError(t.globalDiscountInvalid);
+    if (global === "too_high") return setError(t.globalDiscountTooHigh);
+    save.mutate(global);
   };
 
   if (quoteId && !loaded)
@@ -287,6 +342,49 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
             ])
           }
         />
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-carte border border-border bg-card p-carte">
+        <h2 id="global-discount-title" className="text-lg font-extrabold">
+          {t.globalDiscount}
+        </h2>
+        <p id="global-discount-hint" className="text-muted-foreground">
+          {t.globalDiscountHint}
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div role="radiogroup" aria-label={t.globalDiscountKind} className="flex gap-2">
+            {(["amount", "percent"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={globalKind === value}
+                onClick={() => setGlobalKind(value)}
+                className={cn(
+                  "min-h-14 min-w-16 rounded-champ border-2 px-4 text-lg font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  globalKind === value
+                    ? "border-ventes bg-ventes-teinte text-ventes-encre"
+                    : "border-input bg-card",
+                )}
+              >
+                {value === "amount" ? t.globalDiscountAmount(currency) : t.globalDiscountPercent}
+              </button>
+            ))}
+          </div>
+          <input
+            value={globalValue}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            aria-label={t.globalDiscountValue}
+            aria-describedby="global-discount-hint"
+            onChange={(event) => setGlobalValue(event.target.value)}
+            className={cn(
+              fieldClasses("ventes"),
+              "min-h-14 max-w-48 flex-1 px-4 font-normal numeric placeholder:text-muted-foreground",
+            )}
+          />
+        </div>
       </section>
 
       <section className="grid gap-3 rounded-carte border border-border bg-card p-carte sm:grid-cols-2">
