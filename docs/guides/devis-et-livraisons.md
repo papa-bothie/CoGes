@@ -15,9 +15,11 @@ l'écran. Sur Pro, « Devis » porte un cadenas et propose de passer à Business
    reprend la fiche existante.
 3. **Les articles** : cherchez-les dans votre catalogue. Pour chaque ligne, vous pouvez
    changer la quantité, le prix et la remise. Le prix laissé vide est celui du catalogue.
-   Il n'y a pas de remise sur le total.
-4. **La validité** : 30 jours par défaut, de 1 à 365 jours.
-5. **Enregistrer le devis.** Il reçoit son numéro (`DEV-000001`) et reste en **Brouillon**.
+4. **La remise globale** (facultative) : en francs ou en %, sur tout le devis, après les
+   remises de ligne. Elle ne peut pas dépasser le total. Le PDF la montre sur la ligne
+   « Remise globale ».
+5. **La validité** : 30 jours par défaut, de 1 à 365 jours.
+6. **Enregistrer le devis.** Il reçoit son numéro (`DEV-000001`) et reste en **Brouillon**.
 
 Un devis ne touche ni au stock, ni à la caisse, ni aux dettes, ni aux chiffres de ventes.
 
@@ -27,7 +29,10 @@ Un devis ne touche ni au stock, ni à la caisse, ni aux dettes, ni aux chiffres 
   proposé). Sur un ordinateur, le PDF se télécharge et WhatsApp s'ouvre avec un court
   message. Un devis en brouillon passe alors en **Envoyé**.
 - **Télécharger le PDF** : le devis au format A4. Il indique « Valable jusqu'au … » et
-  « Ce document n'est pas une facture ».
+  « Ce document n'est pas une facture ». Le message de bas de ticket de la boutique n'y
+  figure pas : il reste sur le ticket et la facture.
+- **Imprimer** : sur un ordinateur, la fenêtre d'impression s'ouvre directement. Sur un
+  téléphone, le partage du téléphone s'ouvre ; choisissez-y l'imprimante.
 - **Les statuts** : En négociation, Accepté par le client, Refusé par le client. Un devis
   se modifie tant qu'il n'est ni refusé, ni expiré, ni transformé.
 - **L'expiration** : à la date dépassée, le devis passe **Expiré**, sauf s'il est accepté
@@ -41,7 +46,8 @@ Un devis ne touche ni au stock, ni à la caisse, ni aux dettes, ni aux chiffres 
 
 1. Sur un devis envoyé, en négociation ou accepté : **Transformer en vente**.
 2. L'écran de vente s'ouvre **prérempli** : client, articles, prix et remises. Vous pouvez
-   tout changer.
+   tout changer. Une vente n'a pas de remise globale : celle du devis est répartie sur les
+   articles, en remises de ligne, au franc près. Le total de la vente est celui du devis.
 3. Si un article manque, la ligne l'indique : « Stock insuffisant : 10 disponibles sur 15 ».
    Vous avez deux choix :
    - **Baisser à 10** ;
@@ -58,14 +64,14 @@ Sur la fiche du devis, le **Suivi** montre tout le chemin : Devis → Vente → 
 1. Ouvrez une **vente validée** et touchez **Bon de livraison**. Il n'y a qu'un seul bon
    en cours par vente : si le bon existe déjà, le bouton l'ouvre. Un bon annulé peut être
    refait.
-2. Remplissez l'adresse, le quartier, un repère, la personne qui reçoit et son téléphone
+2. Remplissez l'adresse, le quartier, un point de repère (« en face de la mosquée »), la personne qui reçoit et son téléphone
    (c'est le client par défaut), et le livreur si vous voulez.
 3. **Les prix sont masqués par défaut.** Cochez « Afficher les prix sur le bon » pour les
    montrer.
 4. **Partie en livraison**, puis **Livré** : CoGes demande la date et le nom de la personne
    qui a reçu. Tant qu'il n'est pas livré, le bon peut être **annulé**.
-5. **Envoyer sur WhatsApp** ou **Télécharger le PDF** : le bon A4 a deux cadres de
-   signature, « Livré par » et « Reçu par ».
+5. **Envoyer sur WhatsApp**, **Télécharger le PDF** ou **Imprimer** : le bon A4 a deux
+   cadres de signature, « Livré par » et « Reçu par ».
 
 Le bon ne touche ni au stock ni à la caisse. Si la livraison échoue ou si la marchandise
 revient, utilisez **Faire un retour** depuis le bon : le retour gère déjà le stock, le
