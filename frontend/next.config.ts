@@ -28,7 +28,7 @@ function apiOrigin(): string | null {
 // nécessaire sans nonce. Tout le reste est confiné à la même origine.
 // 'wasm-unsafe-eval' : le moteur WebAssembly du lecteur de code-barres (iPhone, Firefox ;
 // ADR 0106) ne compile pas sans lui ; il n'ouvre ni `eval` ni `new Function`.
-function contentSecurityPolicy(imageHosts: string): string {
+function contentSecurityPolicy(imageHosts: string, frames: string): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline' ${isDev ? "'unsafe-eval'" : "'wasm-unsafe-eval'"}`,
@@ -38,6 +38,7 @@ function contentSecurityPolicy(imageHosts: string): string {
     `connect-src 'self'${isDev ? " ws:" : ""}`,
     // Application installable (ADR 0102) : le worker et le manifeste viennent de la même origine.
     "worker-src 'self'",
+    `frame-src ${frames}`,
     "manifest-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -49,8 +50,10 @@ function contentSecurityPolicy(imageHosts: string): string {
 // Photos des articles (ADR 0121) : les images publiques de Cloudinary, et rien d'autre,
 // pour l'application. La vitrine et les textes légaux gardent une CSP sans aucun tiers
 // (ADR 0115, 0117) : la dernière règle qui pose l'en-tête l'emporte.
-const appPolicy = contentSecurityPolicy(" https://res.cloudinary.com");
-const publicPolicy = contentSecurityPolicy("");
+// « Imprimer » un devis ou un bon (ADR 0136, retouches) : le PDF, créé par la page elle-même
+// en `blob:`, s'ouvre dans un cadre caché. La vitrine garde `'self'`, comme `default-src`.
+const appPolicy = contentSecurityPolicy(" https://res.cloudinary.com", "'self' blob:");
+const publicPolicy = contentSecurityPolicy("", "'self'");
 const PUBLIC_PAGES = ["/", "/conditions", "/confidentialite"];
 
 const nextConfig: NextConfig = {

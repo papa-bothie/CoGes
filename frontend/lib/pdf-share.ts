@@ -66,3 +66,86 @@ export async function pdfFromResponse(
     filename: attachmentName(response.headers.get("Content-Disposition"), fallbackName),
   };
 }
+
+export type PrintOutcome = ShareOutcome | "printed";
+
+/** Un téléphone ou une tablette : pointeur tactile, sans souris. */
+export function isTouchDevice(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+}
+
+/** Délai au-delà duquel le cadre d'impression est abandonné (téléchargement à la place). */
+export const PRINT_FRAME_TIMEOUT_MS = 15_000;
+/** Le cadre reste le temps de la boîte d'impression ; le suivant le remplace. */
+const PRINT_FRAME_LIFETIME_MS = 10 * 60_000;
+const PRINT_FRAME_ID = "coges-print-frame";
+
+/**
+ * Imprime un PDF « directement » (retouches du lot 45, ADR 0136) :
+ *
+ * - **téléphone** (pointeur tactile qui sait partager un fichier) : le partage du système,
+ *   d'où l'on choisit « Imprimer » (ou l'imprimante Bluetooth) ;
+ * - **ordinateur** : le PDF dans un cadre caché (`blob:` de la page, `frame-src 'self' blob:`),
+ *   puis la boîte d'impression du navigateur ;
+ * - si le navigateur refuse : le PDF est téléchargé, rien n'est perdu.
+ */
+export async function printPdf(
+  pdf: SharedPdf,
+  { title, text }: { title: string; text?: string },
+): Promise<PrintOutcome> {
+  if (isTouchDevice() && canShareFile(pdfFile(pdf))) return sharePdf(pdf, { title, text });
+  try {
+    await printInFrame(pdf.blob);
+    return "printed";
+  } catch {
+    saveBlob(pdf.blob, pdf.filename);
+    return "downloaded";
+  }
+}
+
+/** Charge le PDF dans un cadre caché et ouvre son impression. */
+export function printInFrame(blob: Blob): Promise<void> {
+  document.getElementById(PRINT_FRAME_ID)?.dispatchEvent(new Event("coges:dispose"));
+  const url = URL.createObjectURL(blob);
+  const frame = document.createElement("iframe");
+  frame.id = PRINT_FRAME_ID;
+  frame.title = "Impression";
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  // Ni `display: none` ni taille nulle : certains lecteurs PDF ne se chargent pas alors.
+  frame.style.cssText =
+    "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const dispose = () => {
+    clearTimeout(timer);
+    frame.remove();
+    URL.revokeObjectURL(url);
+  };
+  frame.addEventListener("coges:dispose", dispose, { once: true });
+  return new Promise<void>((resolve, reject) => {
+    timer = setTimeout(() => {
+      dispose();
+      reject(new Error("print_frame_timeout"));
+    }, PRINT_FRAME_TIMEOUT_MS);
+    frame.addEventListener(
+      "load",
+      () => {
+        clearTimeout(timer);
+        try {
+          const view = frame.contentWindow;
+          if (!view) throw new Error("print_frame_unavailable");
+          view.focus();
+          view.print();
+          timer = setTimeout(dispose, PRINT_FRAME_LIFETIME_MS);
+          resolve();
+        } catch (error) {
+          dispose();
+          reject(error);
+        }
+      },
+      { once: true },
+    );
+    frame.src = url;
+    document.body.appendChild(frame);
+  });
+}
