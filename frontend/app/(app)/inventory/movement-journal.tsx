@@ -226,11 +226,16 @@ export function MovementJournal() {
                           {formatDateTime(movement.occurred_at, timeZone)}
                         </span>
                         {why ? ` · ${why}` : ""}
-                        {" · "}
-                        {j.unitCost.toLowerCase()}{" "}
-                        <span className="numeric">
-                          {formatAmount(movement.unit_cost, currency)}
-                        </span>
+                        {/* Coût du mouvement : au gérant seul, absent pour les autres (ADR 0137). */}
+                        {movement.unit_cost && (
+                          <>
+                            {" · "}
+                            {j.unitCost.toLowerCase()}{" "}
+                            <span className="numeric">
+                              {formatAmount(movement.unit_cost, currency)}
+                            </span>
+                          </>
+                        )}
                       </>
                     }
                     trailing={

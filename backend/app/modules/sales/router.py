@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
-from app.core import idempotency, pdf
+from app.core import costs, idempotency, pdf
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.idempotency import IdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
@@ -71,7 +71,7 @@ def create_sale(
 ) -> SaleDetail:
     """Ouvre un brouillon. Aucun effet de bord tant qu'il n'est pas confirmé."""
     sale = service.create_sale(tenant.session, tenant.ctx, payload)
-    return service.build_detail(tenant.session, tenant.ctx, sale)
+    return costs.mask(service.build_detail(tenant.session, tenant.ctx, sale), tenant.ctx)
 
 
 @router.get("/customer-choices", response_model=CustomerChoicePage)
@@ -166,7 +166,7 @@ def get_sale(
 ) -> SaleDetail:
     """Vente complète : en-tête, lignes, règlements et dette éventuelle."""
     sale = service.get_sale(tenant.session, tenant.ctx, sale_id)
-    return service.build_detail(tenant.session, tenant.ctx, sale)
+    return costs.mask(service.build_detail(tenant.session, tenant.ctx, sale), tenant.ctx)
 
 
 @router.get("/{sale_id}/receipt", response_model=ReceiptRead)
@@ -186,7 +186,7 @@ def update_sale(
 ) -> SaleDetail:
     """Change le client ou la date d'un brouillon."""
     sale = service.update_sale(tenant.session, tenant.ctx, sale_id, payload)
-    return service.build_detail(tenant.session, tenant.ctx, sale)
+    return costs.mask(service.build_detail(tenant.session, tenant.ctx, sale), tenant.ctx)
 
 
 @router.post("/{sale_id}/items", response_model=SaleItemRead, status_code=status.HTTP_201_CREATED)
@@ -197,7 +197,7 @@ def add_item(
 ) -> SaleItemRead:
     """Ajoute une ligne à un brouillon, au prix et au taux du moment."""
     item = service.add_item(tenant.session, tenant.ctx, sale_id, payload)
-    return service.build_item_reads(tenant.session, tenant.ctx, [item])[0]
+    return costs.mask(service.build_item_reads(tenant.session, tenant.ctx, [item])[0], tenant.ctx)
 
 
 @router.patch("/{sale_id}/items/{item_id}", response_model=SaleItemRead)
@@ -209,7 +209,7 @@ def update_item(
 ) -> SaleItemRead:
     """Corrige la quantité ou la remise d'une ligne de brouillon."""
     item = service.update_item(tenant.session, tenant.ctx, sale_id, item_id, payload)
-    return service.build_item_reads(tenant.session, tenant.ctx, [item])[0]
+    return costs.mask(service.build_item_reads(tenant.session, tenant.ctx, [item])[0], tenant.ctx)
 
 
 @router.delete("/{sale_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -257,7 +257,7 @@ def confirm_sale(
         tenant.ctx,
         key=idempotency_key,
         status_code=status.HTTP_200_OK,
-        model=service.build_detail(tenant.session, tenant.ctx, sale),
+        model=costs.mask(service.build_detail(tenant.session, tenant.ctx, sale), tenant.ctx),
     )
 
 
@@ -276,7 +276,7 @@ def cancel_sale(
     sale = service.cancel_sale(
         tenant.session, tenant.ctx, sale_id, payload, ip_address=client_ip(request)
     )
-    return service.build_detail(tenant.session, tenant.ctx, sale)
+    return costs.mask(service.build_detail(tenant.session, tenant.ctx, sale), tenant.ctx)
 
 
 @router.post("/{sale_id}/correct", response_model=SaleDetail)
@@ -309,7 +309,7 @@ def correct_sale(
         tenant.ctx,
         key=idempotency_key,
         status_code=status.HTTP_200_OK,
-        model=service.build_detail(tenant.session, tenant.ctx, draft),
+        model=costs.mask(service.build_detail(tenant.session, tenant.ctx, draft), tenant.ctx),
     )
 
 
@@ -351,7 +351,9 @@ def create_return(
         tenant.ctx,
         key=idempotency_key,
         status_code=status.HTTP_201_CREATED,
-        model=service.build_return_detail(tenant.session, tenant.ctx, sale_return),
+        model=costs.mask(
+            service.build_return_detail(tenant.session, tenant.ctx, sale_return), tenant.ctx
+        ),
     )
 
 
@@ -401,7 +403,9 @@ def get_return(
 ) -> SaleReturnDetail:
     """Retour complet : lignes rendues, lettrages et décaissements."""
     sale_return = service.get_return(tenant.session, tenant.ctx, return_id)
-    return service.build_return_detail(tenant.session, tenant.ctx, sale_return)
+    return costs.mask(
+        service.build_return_detail(tenant.session, tenant.ctx, sale_return), tenant.ctx
+    )
 
 
 @returns_router.get(
@@ -452,5 +456,7 @@ def refund_return(
         tenant.ctx,
         key=idempotency_key,
         status_code=status.HTTP_200_OK,
-        model=service.build_return_detail(tenant.session, tenant.ctx, sale_return),
+        model=costs.mask(
+            service.build_return_detail(tenant.session, tenant.ctx, sale_return), tenant.ctx
+        ),
     )

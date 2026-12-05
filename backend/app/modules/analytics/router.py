@@ -334,7 +334,12 @@ def history(
 def _pdf(tenant: TenantSession, request: Request, kind: str, **period: date | None) -> Response:
     """Le PDF dans le corps, `no-store`, et l'export tracé (audit secondaire, ADR 0041)."""
     report = reports.pdf_report(
-        tenant.session, tenant.ctx, reports.report_kind(kind), immediate=True, **period
+        tenant.session,
+        tenant.ctx,
+        reports.report_kind(kind),
+        immediate=True,
+        period_from=period.get("period_from"),
+        period_to=period.get("period_to"),
     )
     queue.enqueue(
         AUDIT_TASK,

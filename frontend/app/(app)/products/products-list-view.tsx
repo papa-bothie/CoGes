@@ -125,8 +125,12 @@ export function ProductsListView() {
   const lines = stock.data?.pages.flatMap((page) => page.items) ?? [];
   const hints = productHints(lines.map((line) => ({ ...line, id: line.product_id })));
   const counts = summary.data;
+  // La valeur totale du stock : au gérant et à qui voit les bénéfices (ADR 0137) ; le vendeur
+  // n'a que le nombre d'articles.
   const [countText, prefix, value, suffix] = counts
-    ? t.summary(t.count(counts.product_count), formatAmount(counts.stock_value, currency))
+    ? counts.stock_value
+      ? t.summary(t.count(counts.product_count), formatAmount(counts.stock_value, currency))
+      : [t.count(counts.product_count)]
     : [];
 
   return (
@@ -137,8 +141,15 @@ export function ProductsListView() {
           <p className="text-lg text-muted-foreground">
             {counts ? (
               <>
-                {countText} {prefix}{" "}
-                <span className="font-extrabold numeric text-stock-encre">{value}</span> {suffix}
+                {countText}
+                {value && (
+                  <>
+                    {" "}
+                    {prefix}{" "}
+                    <span className="font-extrabold numeric text-stock-encre">{value}</span>{" "}
+                    {suffix}
+                  </>
+                )}
               </>
             ) : (
               " "

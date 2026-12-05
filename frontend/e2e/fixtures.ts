@@ -122,15 +122,24 @@ export async function emptyMyDrafts(request: APIRequestContext, company: Credent
 
 /** Crée un vendeur par les routes réelles et renvoie ses identifiants. */
 export async function createSalesperson(request: APIRequestContext, company: Credentials = E2E) {
+  return createAccount(request, "vendeur", company);
+}
+
+/** Crée un compte d'un rôle système (`vendeur`, `comptable`) par les routes réelles. */
+export async function createAccount(
+  request: APIRequestContext,
+  roleName: "vendeur" | "comptable",
+  company: Credentials = E2E,
+): Promise<Credentials> {
   const token = await managerToken(request, company);
   const headers = { Authorization: `Bearer ${token}` };
   const roles = await (await request.get("/api/v1/roles?page_size=50", { headers })).json();
-  const role = roles.items.find((item: { name: string }) => item.name === "vendeur");
-  const email = `vendeur-e2e-${Date.now()}@${company.slug}.example.com`;
-  const password = "vendeur-e2e-2026";
+  const role = roles.items.find((item: { name: string }) => item.name === roleName);
+  const email = `${roleName}-e2e-${Date.now()}@${company.slug}.example.com`;
+  const password = `${roleName}-e2e-2026`;
   const created = await request.post("/api/v1/users", {
     headers,
-    data: { email, full_name: "Vendeur E2E", password, role_ids: [role.id] },
+    data: { email, full_name: `${roleName} E2E`, password, role_ids: [role.id] },
   });
   expect(created.status()).toBe(201);
   return { slug: company.slug, email, password };

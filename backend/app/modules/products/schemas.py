@@ -25,6 +25,7 @@ from pydantic import (
 )
 
 from app.core.config import get_settings
+from app.core.costs import ARTICLE_COST
 from app.core.money import Amount, Quantity, Rate, UnitCost
 from app.core.validation import reject_explicit_nulls
 
@@ -144,7 +145,8 @@ class ProductRead(BaseModel):
     #: Intervalle ouvert de `product_prices`. `null` signale un produit non tarifé,
     #: donc non vendable — un cas que la création rend impossible.
     unit_price: SellingPrice | None
-    cost_price: CostPrice | None
+    #: Prix d'achat : au gérant seul (ADR 0137).
+    cost_price: Annotated[CostPrice | None, ARTICLE_COST]
     #: Photo de l'article (ADR 0121), `null` sans photo.
     photo: ProductPhoto | None = None
 
@@ -266,7 +268,8 @@ class ProductPriceRead(BaseModel):
     id: UUID
     product_id: UUID
     unit_price: SellingPrice
-    cost_price: CostPrice | None
+    #: Au gérant seul (ADR 0137).
+    cost_price: Annotated[CostPrice | None, ARTICLE_COST]
     valid_from: datetime
     valid_to: datetime | None
     created_by: UUID | None

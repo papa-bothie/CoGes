@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 
+from app.core import costs
 from app.core.deps import (
     TenantSession,
     client_ip,
@@ -54,11 +55,14 @@ def list_products(
         category_id=category_id,
         is_active=is_active,
     )
-    return ProductPage(
-        items=[ProductRead.build(product, price) for product, price in rows],
-        page=page,
-        page_size=page_size,
-        total=total,
+    return costs.mask(
+        ProductPage(
+            items=[ProductRead.build(product, price) for product, price in rows],
+            page=page,
+            page_size=page_size,
+            total=total,
+        ),
+        tenant.ctx,
     )
 
 
@@ -86,7 +90,7 @@ def create_product(
     product, price = service.create_product(
         tenant.session, tenant.ctx, payload, ip_address=client_ip(request)
     )
-    return ProductRead.build(product, price)
+    return costs.mask(ProductRead.build(product, price), tenant.ctx)
 
 
 @router.get("/photos/config", response_model=PhotoConfig)
@@ -120,7 +124,7 @@ def put_photo(
     product = service.set_photo(
         tenant.session, tenant.ctx, product_id, content, ip_address=client_ip(request)
     )
-    return service.read_product(tenant.session, tenant.ctx, product)
+    return costs.mask(service.read_product(tenant.session, tenant.ctx, product), tenant.ctx)
 
 
 @router.delete("/{product_id}/photo", response_model=ProductRead)
@@ -133,7 +137,7 @@ def delete_photo(
     product = service.remove_photo(
         tenant.session, tenant.ctx, product_id, ip_address=client_ip(request)
     )
-    return service.read_product(tenant.session, tenant.ctx, product)
+    return costs.mask(service.read_product(tenant.session, tenant.ctx, product), tenant.ctx)
 
 
 @router.get("/{product_id}", response_model=ProductRead)
@@ -143,7 +147,7 @@ def read_product(
 ) -> ProductRead:
     """Produit du tenant courant. Celui d'une autre entreprise renvoie 404."""
     product, price = service.get_product_with_price(tenant.session, tenant.ctx, product_id)
-    return ProductRead.build(product, price)
+    return costs.mask(ProductRead.build(product, price), tenant.ctx)
 
 
 @router.patch("/{product_id}", response_model=ProductRead)
@@ -154,7 +158,7 @@ def update_product(
 ) -> ProductRead:
     """Modifie la fiche. Le prix a son propre endpoint."""
     product, price = service.update_product(tenant.session, tenant.ctx, product_id, payload)
-    return ProductRead.build(product, price)
+    return costs.mask(ProductRead.build(product, price), tenant.ctx)
 
 
 @router.delete("/{product_id}", response_model=ProductRead)
@@ -167,7 +171,7 @@ def delete_product(
     product, price = service.delete_product(
         tenant.session, tenant.ctx, product_id, ip_address=client_ip(request)
     )
-    return ProductRead.build(product, price)
+    return costs.mask(ProductRead.build(product, price), tenant.ctx)
 
 
 @router.get("/{product_id}/prices", response_model=ProductPricePage)
@@ -181,11 +185,14 @@ def list_prices(
     prices, total = service.list_prices(
         tenant.session, tenant.ctx, product_id, page=page, page_size=page_size
     )
-    return ProductPricePage(
-        items=[ProductPriceRead.model_validate(price) for price in prices],
-        page=page,
-        page_size=page_size,
-        total=total,
+    return costs.mask(
+        ProductPricePage(
+            items=[ProductPriceRead.model_validate(price) for price in prices],
+            page=page,
+            page_size=page_size,
+            total=total,
+        ),
+        tenant.ctx,
     )
 
 
@@ -202,4 +209,4 @@ def change_price(
     price = service.change_price(
         tenant.session, tenant.ctx, product_id, payload, ip_address=client_ip(request)
     )
-    return ProductPriceRead.model_validate(price)
+    return costs.mask(ProductPriceRead.model_validate(price), tenant.ctx)

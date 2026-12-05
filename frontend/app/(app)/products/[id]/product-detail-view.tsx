@@ -33,6 +33,7 @@ import { useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
 import { useStockFor } from "@/lib/api/queries/stock";
 import type { Schemas } from "@/lib/api/schema";
+import { articleCost, COSTS_READ } from "@/lib/costs";
 import { compareDecimal, subtractDecimal } from "@/lib/decimal";
 import { formatAmount, formatDateLong, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
@@ -105,6 +106,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const [deleting, setDeleting] = useState(false);
   const canSeeHistory = usePermission("inventory:read");
   const canEditPhoto = usePermission("products:update");
+  // Prix d'achat et gain par article : au gérant seul (ADR 0137). Le serveur ne les envoie
+  // pas aux autres ; l'écran retire la tuile au lieu d'afficher un tiret.
+  const canSeeCosts = usePermission(COSTS_READ);
   const photos = usePhotosEnabled();
 
   const product = useQuery({
@@ -140,8 +144,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const shelf = categories.data?.find((category) => category.id === data.category_id)?.name;
   const qty = line?.qty_on_hand ?? "0";
   const low = line ? line.status !== "ok" : false;
-  const cost =
-    line && compareDecimal(line.avg_cost, "0") === 1 ? line.avg_cost : (data.cost_price ?? null);
+  const cost = articleCost(canSeeCosts, line?.avg_cost, data.cost_price);
   const gain = cost ? subtractDecimal(data.unit_price ?? "0", cost) : null;
   const gainNegative = gain !== null && gain.startsWith("-");
   const monthSold = history.data?.month_sold_qty ?? "0";
@@ -231,7 +234,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </div>
       </div>
 
-      {editing && <PriceEditor product={data} onDone={() => setEditing(false)} />}
+      {editing && (
+        <PriceEditor product={data} withCost={canSeeCosts} onDone={() => setEditing(false)} />
+      )}
       <DeleteProductDialog product={deleting ? data : null} onClose={() => setDeleting(false)} />
 
       {(data.photo || (photos && canEditPhoto)) && (
@@ -276,13 +281,15 @@ export function ProductDetailView({ productId }: { productId: string }) {
           value={formatAmount(data.unit_price, currency)}
           detail={cost ? t.bought(formatAmount(cost, currency)) : " "}
         />
-        <Tile
-          tone={gainNegative ? "bg-depenses-teinte" : "bg-ventes-teinte"}
-          ink={gainNegative ? "text-depenses-encre" : "text-ventes-encre"}
-          label={t.gain(unit)}
-          value={gain ? formatAmount(gain, currency).replace("-", "−") : "—"}
-          detail={t.gainHint}
-        />
+        {canSeeCosts && (
+          <Tile
+            tone={gainNegative ? "bg-depenses-teinte" : "bg-ventes-teinte"}
+            ink={gainNegative ? "text-depenses-encre" : "text-ventes-encre"}
+            label={t.gain(unit)}
+            value={gain ? formatAmount(gain, currency).replace("-", "−") : "—"}
+            detail={t.gainHint}
+          />
+        )}
         <Tile
           tone="bg-argent-teinte"
           ink="text-argent-encre"
@@ -445,8 +452,19 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** « Changer les prix » : vente et achat tapés librement, un nouvel intervalle de prix. */
-function PriceEditor({ product, onDone }: { product: Product; onDone: () => void }) {
+/**
+ * « Changer les prix » : vente et achat tapés librement, un nouvel intervalle de prix. Sans
+ * `costs:read`, le prix de vente seul : le serveur garde le prix d'achat en cours (ADR 0137).
+ */
+function PriceEditor({
+  product,
+  withCost,
+  onDone,
+}: {
+  product: Product;
+  withCost: boolean;
+  onDone: () => void;
+}) {
   const queryClient = useQueryClient();
   const [price, setPrice] = useState(wholeUnits(product.unit_price).toString());
   const [cost, setCost] = useState(
@@ -460,7 +478,7 @@ function PriceEditor({ product, onDone }: { product: Product; onDone: () => void
       unwrap(
         api.POST("/api/v1/products/{product_id}/prices", {
           params: { path: { product_id: product.id } },
-          body: { unit_price: price, cost_price: cost || null },
+          body: withCost ? { unit_price: price, cost_price: cost || null } : { unit_price: price },
         }),
       ),
     onSuccess: () => {
@@ -485,16 +503,18 @@ function PriceEditor({ product, onDone }: { product: Product; onDone: () => void
           className={cn(fieldClasses("stock"), "min-h-[58px] px-4 text-[22px] font-bold numeric")}
         />
       </label>
-      <label className="flex-[1_1_200px]">
-        <span className="mb-1.5 block font-bold">{t.buyPrice}</span>
-        <input
-          inputMode="numeric"
-          autoComplete="off"
-          value={cost}
-          onChange={(event) => setCost(cleanAmount(event.target.value))}
-          className={cn(fieldClasses("stock"), "min-h-[58px] px-4 text-[22px] font-bold numeric")}
-        />
-      </label>
+      {withCost && (
+        <label className="flex-[1_1_200px]">
+          <span className="mb-1.5 block font-bold">{t.buyPrice}</span>
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            value={cost}
+            onChange={(event) => setCost(cleanAmount(event.target.value))}
+            className={cn(fieldClasses("stock"), "min-h-[58px] px-4 text-[22px] font-bold numeric")}
+          />
+        </label>
+      )}
       <button
         type="button"
         className={PRIMARY}

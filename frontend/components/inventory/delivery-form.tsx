@@ -78,10 +78,16 @@ type DraftLine = { productId: string; qty: string; cost: string };
 
 /**
  * Prix d'achat proposé, en francs entiers : le dernier coût d'achat s'il est connu (scan), sinon
- * le prix d'achat moyen ; vide s'il n'y en a pas.
+ * le prix d'achat moyen ; vide s'il n'y en a pas. Sans `costs:read`, le serveur n'envoie ni l'un
+ * ni l'autre (ADR 0137) : le champ reste vide, à taper depuis la facture du fournisseur.
  */
-function suggestedCost(line: { avg_cost: string; last_purchase_cost?: string | null }): string {
-  const cost = wholeUnits(line.last_purchase_cost ?? line.avg_cost);
+function suggestedCost(line: {
+  avg_cost: string | null;
+  last_purchase_cost?: string | null;
+}): string {
+  const known = line.last_purchase_cost ?? line.avg_cost;
+  if (!known) return "";
+  const cost = wholeUnits(known);
   return cost > 0n ? cost.toString() : "";
 }
 

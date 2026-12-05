@@ -17112,7 +17112,15 @@
             "$ref": "#/components/schemas/Quantity-Output"
           },
           "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           },
           "ref_type": {
             "anyOf": [
@@ -19347,7 +19355,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "x-coges-cost": "article"
           },
           "valid_from": {
             "type": "string",
@@ -19649,7 +19658,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "x-coges-cost": "article"
           },
           "photo": {
             "anyOf": [
@@ -22510,7 +22520,15 @@
             "title": "Price Reason"
           },
           "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           },
           "discount": {
             "$ref": "#/components/schemas/Amount-Output"
@@ -23049,7 +23067,15 @@
             "$ref": "#/components/schemas/Amount-Output"
           },
           "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           }
         },
         "additionalProperties": false,
@@ -23316,7 +23342,15 @@
             "$ref": "#/components/schemas/Quantity-Output"
           },
           "avg_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           },
           "last_purchase_cost": {
             "anyOf": [
@@ -23326,7 +23360,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "x-coges-cost": "article"
           },
           "unit_price": {
             "anyOf": [
@@ -24181,10 +24216,26 @@
             "$ref": "#/components/schemas/Quantity-Output"
           },
           "avg_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           },
           "stock_value": {
-            "$ref": "#/components/schemas/Amount-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           },
           "reorder_point": {
             "anyOf": [
@@ -24323,7 +24374,15 @@
             "title": "Product Count"
           },
           "stock_value": {
-            "$ref": "#/components/schemas/Amount-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "total"
           },
           "low_count": {
             "type": "integer",
@@ -26539,7 +26598,15 @@
             "$ref": "#/components/schemas/Quantity-Output"
           },
           "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           }
         },
         "additionalProperties": false,

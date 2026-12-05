@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core import costs
 from app.core.tenancy import TenantContext
 from app.modules.audit.repository import AuditLogRepository
 from app.modules.audit.schemas import AuditLogRead
@@ -59,7 +60,8 @@ def list_logs(
             action=row.action,
             entity_table=row.entity_table,
             entity_id=row.entity_id,
-            diff=row.diff,
+            # Sans `costs:read`, les coûts par article sont retirés du diff (ADR 0137).
+            diff=costs.redact_diff(row.diff, ctx),
             ip_address=row.ip_address,
             occurred_at=row.occurred_at,
         )

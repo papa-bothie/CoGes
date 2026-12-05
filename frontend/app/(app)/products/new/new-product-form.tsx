@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
+import { COSTS_READ } from "@/lib/costs";
 import { api, unwrap } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { flattenTree, useCategories } from "@/lib/api/queries/categories";
@@ -166,6 +167,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
     (!intake || hasStock) &&
     Boolean(!intake || barcode?.trim());
   const margin = marginLine(price, cost, unit, currency);
+  const canSeeCosts = usePermission(COSTS_READ);
 
   const addShelf = useMutation({
     meta: { toastError: false },
@@ -403,17 +405,21 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
             />
           </div>
         </div>
-        <p
-          role="status"
-          className={cn(
-            "rounded-champ px-[18px] py-3.5 text-lg font-bold",
-            margin.tone === "gain"
-              ? "bg-ventes-teinte text-ventes-encre"
-              : "bg-stock-teinte text-stock-encre",
-          )}
-        >
-          {margin.text}
-        </p>
+        {/* Le gain par article est au gérant seul (ADR 0137) : les autres tapent le prix
+            d'achat de la facture sans voir ce qu'il laisse. */}
+        {canSeeCosts && (
+          <p
+            role="status"
+            className={cn(
+              "rounded-champ px-[18px] py-3.5 text-lg font-bold",
+              margin.tone === "gain"
+                ? "bg-ventes-teinte text-ventes-encre"
+                : "bg-stock-teinte text-stock-encre",
+            )}
+          >
+            {margin.text}
+          </p>
+        )}
       </div>
 
       {/* Unité par défaut dans une livraison : la fiche la change ensuite. */}

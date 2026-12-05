@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.core import clock
+from app.core import clock, costs
 from app.core.display import figure
 from app.core.errors import ValidationFailedError
 from app.core.money import amount as to_amount
@@ -310,6 +310,18 @@ def product_ranking(
     limit = max(1, min(limit, MAX_RANKING_LIMIT))
     label, unit = METRIC_LABELS[metric]
 
+    if metric is ProductMetric.MARGIN and not costs.can_see_costs(ctx):
+        # Le gain par article est au gérant seul (ADR 0137) : le classement est vide et le
+        # dit, comme une métrique pas encore calculable.
+        return ProductRanking(
+            metric=metric,
+            metric_label=label,
+            unit=unit,
+            period_from=period_from,
+            period_to=period_to,
+            unavailable_reason=costs.RESERVED_REASON,
+            items=[],
+        )
     if metric is ProductMetric.FUTURE_POTENTIAL:
         return _future_potential_ranking(
             session, ctx, period_from=period_from, period_to=period_to, limit=limit
@@ -891,12 +903,14 @@ def supplier_sheet(session: Session, ctx: TenantContext, supplier_id: UUID) -> S
     lines = inventory_service.delivery_lines(
         session, ctx, finance_service.supplier_debt_ids(session, ctx, supplier_id)
     )
-    # Ce qu'il livre : les articles des livraisons, les plus livrés (en valeur) d'abord.
+    # Ce qu'il livre : les articles des livraisons, les plus livrés (en valeur) d'abord ; en
+    # quantité pour qui ne voit pas les coûts, sans quoi l'ordre trahirait le coût (ADR 0137).
+    by_value = costs.can_see_costs(ctx)
     value: dict[UUID, Decimal] = {}
     for delivery in lines.values():
         for line in delivery:
             value[line.product_id] = value.get(line.product_id, Decimal("0")) + (
-                line.qty * line.unit_cost
+                line.qty * line.unit_cost if by_value else line.qty
             )
     ranked = sorted(value, key=lambda pid: (-value[pid], str(pid)))
     summaries = _names(session, ctx, ranked)
@@ -1494,6 +1508,7 @@ def pdf_report(
     *,
     period_from: date | None = None,
     period_to: date | None = None,
+    cost_view: str | None = None,
 ) -> tuple[str, bytes]:
     """Façade des exports PDF pour Import/Export (file d'exports) : (nom, octets).
 
@@ -1506,6 +1521,7 @@ def pdf_report(
         reports.report_kind(kind),
         period_from=period_from,
         period_to=period_to,
+        cost_view=cost_view,
     )
     return report.filename, report.content
 

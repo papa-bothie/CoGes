@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.core import clock
+from app.core import clock, costs
 from app.core.display import PAYMENT_METHODS
 from app.core.errors import BusinessRuleError, ValidationFailedError
 from app.core.tenancy import NIL_USER_ID, TenantContext
@@ -328,8 +328,9 @@ class StockReportLine:
     category: str
     qty: Decimal
     unit: str
-    avg_cost: Decimal
-    value: Decimal
+    #: `None` sans `costs:read` : le comptable a les quantités et le total (ADR 0137).
+    avg_cost: Decimal | None
+    value: Decimal | None
     tracked: bool
 
 
@@ -337,13 +338,21 @@ class StockReportLine:
 class StockReport:
     masthead: Masthead
     lines: list[StockReportLine]
-    total_value: Decimal
+    #: `None` pour qui ne voit ni les coûts ni les bénéfices (`costs.can_see_total`).
+    total_value: Decimal | None
+    #: Coût moyen et valeur par ligne : au gérant seul (ADR 0137).
+    detailed: bool = True
 
 
-def stock_report(session: Session, ctx: TenantContext) -> StockReport:
+def stock_report(
+    session: Session, ctx: TenantContext, *, cost_view: str | None = None
+) -> StockReport:
     """État du stock **à l'instant** : l'historique ne garde pas le CMP après chaque
     mouvement, une date passée demanderait de rejouer tout le journal (ADR 0114)."""
     head = masthead(session, ctx)
+    # Le worker passe la vue décidée à la demande : il ne consulte aucun droit (ADR 0114).
+    shown = cost_view if cost_view is not None else costs.view(ctx)
+    detailed = shown == costs.ARTICLE
     lines: list[StockReportLine] = []
     page = 1
     while True:
@@ -354,8 +363,8 @@ def stock_report(session: Session, ctx: TenantContext) -> StockReport:
                 category=item.category_name or "Sans rayon",
                 qty=item.qty_on_hand,
                 unit=item.unit,
-                avg_cost=item.avg_cost,
-                value=item.stock_value,
+                avg_cost=item.avg_cost if detailed else None,
+                value=item.stock_value if detailed else None,
                 tracked=item.is_stock_tracked,
             )
             for item in items
@@ -365,7 +374,12 @@ def stock_report(session: Session, ctx: TenantContext) -> StockReport:
         page += 1
     lines.sort(key=lambda line: (line.category.casefold(), line.name.casefold()))
     summary = inventory_service.stock_summary(session, ctx)
-    return StockReport(masthead=head, lines=lines, total_value=summary.stock_value)
+    return StockReport(
+        masthead=head,
+        lines=lines,
+        total_value=summary.stock_value if shown != costs.NONE else None,
+        detailed=detailed,
+    )
 
 
 # ------------------------------------------------------------------------- dépenses
@@ -596,6 +610,7 @@ def pdf_report(
     period_from: date | None = None,
     period_to: date | None = None,
     immediate: bool = False,
+    cost_view: str | None = None,
 ) -> PdfReport:
     """Le PDF d'un rapport : les chiffres de l'écran, mis en page (`documents.py`).
 
@@ -614,7 +629,7 @@ def pdf_report(
             )
 
     if kind == "stock":
-        stock = stock_report(session, ctx)
+        stock = stock_report(session, ctx, cost_view=cost_view)
         return PdfReport(documents.filename(kind, stock.masthead), documents.render_stock(stock))
     if kind == "debts":
         debts = debts_report(session, ctx)

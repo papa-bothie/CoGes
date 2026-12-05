@@ -6039,7 +6039,7 @@ export interface components {
       product_id: string;
       type: components["schemas"]["MovementType"];
       qty_delta: components["schemas"]["Quantity-Output"];
-      unit_cost: components["schemas"]["UnitCost-Output"];
+      unit_cost: components["schemas"]["UnitCost-Output"] | null;
       /** Ref Type */
       ref_type: string | null;
       /** Ref Id */
@@ -7970,7 +7970,7 @@ export interface components {
       price_changed: boolean;
       /** Price Reason */
       price_reason: string | null;
-      unit_cost: components["schemas"]["UnitCost-Output"];
+      unit_cost: components["schemas"]["UnitCost-Output"] | null;
       discount: components["schemas"]["Amount-Output"];
       tax_rate: components["schemas"]["Rate-Output"];
       net_amount: components["schemas"]["Amount-Output"];
@@ -8147,7 +8147,7 @@ export interface components {
       qty: components["schemas"]["Quantity-Output"];
       refund_amount: components["schemas"]["Amount-Output"];
       tax_refund: components["schemas"]["Amount-Output"];
-      unit_cost: components["schemas"]["UnitCost-Output"];
+      unit_cost: components["schemas"]["UnitCost-Output"] | null;
     };
     /**
      * SaleReturnLineCreate
@@ -8265,7 +8265,7 @@ export interface components {
       /** Is Stock Tracked */
       is_stock_tracked: boolean;
       qty_on_hand: components["schemas"]["Quantity-Output"];
-      avg_cost: components["schemas"]["UnitCost-Output"];
+      avg_cost: components["schemas"]["UnitCost-Output"] | null;
       last_purchase_cost: components["schemas"]["UnitCost-Output"] | null;
       unit_price: components["schemas"]["Amount-Output"] | null;
     };
@@ -8575,8 +8575,8 @@ export interface components {
       /** Category Name */
       category_name: string | null;
       qty_on_hand: components["schemas"]["Quantity-Output"];
-      avg_cost: components["schemas"]["UnitCost-Output"];
-      stock_value: components["schemas"]["Amount-Output"];
+      avg_cost: components["schemas"]["UnitCost-Output"] | null;
+      stock_value: components["schemas"]["Amount-Output"] | null;
       reorder_point: components["schemas"]["Quantity-Output"] | null;
       status: components["schemas"]["StockStatus"];
       /** Last Movement At */
@@ -8617,7 +8617,7 @@ export interface components {
     StockSummary: {
       /** Product Count */
       product_count: number;
-      stock_value: components["schemas"]["Amount-Output"];
+      stock_value: components["schemas"]["Amount-Output"] | null;
       /** Low Count */
       low_count: number;
       /** Out Count */
@@ -9452,7 +9452,7 @@ export interface components {
        */
       movement_id: string;
       qty: components["schemas"]["Quantity-Output"];
-      unit_cost: components["schemas"]["UnitCost-Output"];
+      unit_cost: components["schemas"]["UnitCost-Output"] | null;
     };
     app__modules__quotes__schemas__CustomerName: string;
     app__modules__suppliers__schemas__Address: string;
