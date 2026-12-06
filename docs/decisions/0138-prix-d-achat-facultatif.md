@@ -220,3 +220,22 @@ bénéfice, la dette reflète ce qui a été convenu avec le fournisseur.
   - `delivery-form.test.tsx`.
 - e2e : `e2e/costs.spec.ts`. Une personne qui ajoute des articles en crée un sans prix
   d'achat ; le gérant le renseigne dans « À compléter » ; la fiche affiche « Acheté 350 F ».
+
+## Fin du lot (bloc A)
+
+Vérifications sur la pile G → P → A :
+
+- suite backend complète : 3 343 tests, tous verts sauf 5 qui dépendent du `.env` du poste (photos, notifications, `subscriptions_daily`, balayage des photos, mailer STARTTLS), en échec aussi sur `main` ;
+- `make lint` (ruff, format, mypy strict) et `make check-generated` : verts ;
+- `make front-check` : 705 Vitest, build vert ;
+- `make maquette-check` : 41/41 ;
+- e2e des écrans touchés (coûts, stock, articles, argent, fournisseurs, scan, commerçant,
+  photos, accès, droits, PDF du comptable, pilotage, ventes, retours, accessibilité) :
+  60 verts, 6 sautés (conditionnels), 1 échec dans `photos.spec.ts` : le toast de succès de
+  sonner (contraste 4,25, défaut connu, hors du lot) encore visible pendant la passe axe ;
+  `photos.spec.ts` rejoué seul : vert ;
+- fuite inter-tenant et intégrité T1–T40 : vertes en CI sur #115 et #116 ;
+- parcours sur site : le libellé « Prix d'achat (facultatif) » y est repris.
+
+Reste en dehors du lot, sans changement : l'**import** d'articles exige toujours un
+« Coût unitaire » (ou un « Prix d'achat ») pour un stock initial (`initial_cost_required`).
