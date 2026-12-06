@@ -222,7 +222,8 @@ def test_database_refuses_an_event_type_outside_the_closed_list(
 def test_python_and_database_share_the_same_event_list(
     session_factory: sessionmaker[Any], company_alpha: DemoCompany
 ) -> None:
-    """Les dix types acceptés en base sont exactement ceux de `EventType`."""
+    """Les onze types acceptés en base sont exactement ceux de `EventType` (`cost.valued`,
+    ADR 0138, est le onzième)."""
     ctx = TenantContext(user_id=company_alpha.manager_id, company_id=company_alpha.company_id)
 
     with tenant_transaction(ctx, session_factory=session_factory) as session:
@@ -236,4 +237,4 @@ def test_python_and_database_share_the_same_event_list(
 
     for event_type in EVENT_TYPES:
         assert f"'{event_type}'" in constraint, f"{event_type} absent du CHECK en base"
-    assert len(EVENT_TYPES) == 10
+    assert len(EVENT_TYPES) == 11

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select, text
@@ -143,6 +144,8 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
                 InventoryMovement.product_id == product_id,
                 InventoryMovement.type.in_(("purchase_in", "initial")),
                 InventoryMovement.reversal_of_movement_id.is_(None),
+                # Une entrée sans prix n'en propose aucun (ADR 0138).
+                InventoryMovement.cost_unknown.is_(False),
                 InventoryMovement.id.not_in(reversed_ids),
             )
             .order_by(InventoryMovement.occurred_at.desc(), InventoryMovement.created_at.desc())
@@ -412,3 +415,62 @@ class StockHistoryRepository:
             },
         ).all()
         return [(row.product_id, row.day, Decimal(row.on_hand), row.first_day) for row in rows]
+
+
+_COST_PENDING = """
+    SELECT m.product_id,
+           MIN(m.occurred_at)                                         AS since,
+           COUNT(*) FILTER (WHERE m.ref_type = 'sale_item'
+                              AND m.reversal_of_movement_id IS NULL)  AS unknown_sale_lines,
+           COALESCE(MAX(s.qty_on_hand), 0)                            AS qty_on_hand,
+           COALESCE(bool_or(s.cost_pending), false)                   AS cost_pending,
+           COUNT(*) OVER ()                                           AS total
+      FROM inventory_movements m
+      LEFT JOIN product_stock s
+        ON s.company_id = m.company_id AND s.product_id = m.product_id
+     WHERE m.company_id = :company_id AND m.cost_unknown
+     GROUP BY m.product_id
+     ORDER BY MIN(m.occurred_at), m.product_id
+     LIMIT :limit OFFSET :offset
+"""
+
+
+class CostValuationRepository:
+    """Coûts inconnus d'une entreprise : la liste « À compléter » et leur valorisation
+    (ADR 0138). Le rejeu est fait en base par `value_unknown_cost`, sous le verrou de
+    l'article : c'est la seule voie qui passe un coût d'« inconnu » à « connu »."""
+
+    def __init__(self, session: Session, ctx: TenantContext) -> None:
+        self.session = session
+        self.ctx = ctx
+
+    def pending(self, *, page: int, page_size: int) -> tuple[list[Any], int]:
+        _check_page(page, page_size)
+        rows = self.session.execute(
+            text(_COST_PENDING),
+            {
+                "company_id": self.ctx.company_id,
+                "limit": page_size,
+                "offset": (page - 1) * page_size,
+            },
+        ).all()
+        total = int(rows[0].total) if rows else self._count()
+        return list(rows), total
+
+    def _count(self) -> int:
+        return int(
+            self.session.execute(
+                text(
+                    "SELECT count(DISTINCT product_id) FROM inventory_movements "
+                    "WHERE company_id = :company_id AND cost_unknown"
+                ),
+                {"company_id": self.ctx.company_id},
+            ).scalar_one()
+        )
+
+    def value(self, product_id: UUID, cost: Decimal) -> Any:
+        """Rejoue le journal de l'article avec ce prix ; rend les nombres et les jours."""
+        return self.session.execute(
+            text("SELECT * FROM value_unknown_cost(:company_id, :product_id, :cost)"),
+            {"company_id": self.ctx.company_id, "product_id": product_id, "cost": cost},
+        ).one()

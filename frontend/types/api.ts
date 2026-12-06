@@ -1073,6 +1073,48 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/inventory/cost-pending": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Cost Pending
+     * @description « À compléter » : les articles enregistrés sans prix d'achat, au gérant seul.
+     */
+    get: operations["list_cost_pending_api_v1_inventory_cost_pending_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inventory/products/{product_id}/purchase-cost": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Give Purchase Cost
+     * @description « Renseigner le prix d'achat » : stock, coût moyen, ventes et retours passés
+     *     valorisés en une transaction, audit critique et `cost.valued` (ADR 0138). Déjà fait :
+     *     409 `cost_already_known`, avec le prix renseigné.
+     */
+    post: operations["give_purchase_cost_api_v1_inventory_products__product_id__purchase_cost_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sales": {
     parameters: {
       query?: never;
@@ -4415,6 +4457,43 @@ export interface components {
       /** Hosts */
       hosts: components["schemas"]["HostPulse"][];
     };
+    /** CostPendingPage */
+    CostPendingPage: {
+      /** Items */
+      items: components["schemas"]["CostPendingRow"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * CostPendingRow
+     * @description Un article « à compléter » : du stock ou des ventes à coût inconnu (ADR 0138).
+     */
+    CostPendingRow: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string | null;
+      unit: components["schemas"]["ProductUnit"];
+      qty_on_hand: components["schemas"]["Quantity-Output"];
+      /** Cost Pending */
+      cost_pending: boolean;
+      /** Unknown Sale Lines */
+      unknown_sale_lines: number;
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+    };
     "CostPrice-Input": components["schemas"]["UnitCost-Input"];
     "CostPrice-Output": components["schemas"]["UnitCost-Output"];
     "CreditLimit-Input": components["schemas"]["Amount-Input"];
@@ -4622,6 +4701,8 @@ export interface components {
       revenue_today: components["schemas"]["Amount-Output"];
       revenue_month: components["schemas"]["Amount-Output"];
       estimated_margin_month: components["schemas"]["Amount-Output"] | null;
+      /** Unknown Cost Products */
+      unknown_cost_products?: number | null;
       /** Sales Today */
       sales_today: number;
       receivables_open: components["schemas"]["Amount-Output"] | null;
@@ -4803,6 +4884,9 @@ export interface components {
     /**
      * DeliveryLineCreate
      * @description Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement.
+     *
+     *     Prix absent : inconnu, hors de la dette du fournisseur, à renseigner par le gérant
+     *     (ADR 0138). 0 reste un vrai prix (don, échantillon).
      */
     DeliveryLineCreate: {
       /**
@@ -4811,7 +4895,7 @@ export interface components {
        */
       product_id: string;
       qty: components["schemas"]["Quantity-Input"];
-      unit_cost: components["schemas"]["UnitCost-Input"];
+      unit_cost?: components["schemas"]["UnitCost-Input"] | null;
     };
     /** DeliveryLineRow */
     DeliveryLineRow: {
@@ -4964,11 +5048,8 @@ export interface components {
      * @description Ce que la livraison a écrit : la dette qui la porte, ce qui est payé et ce qui reste.
      */
     DeliveryRead: {
-      /**
-       * Debt Id
-       * Format: uuid
-       */
-      debt_id: string;
+      /** Debt Id */
+      debt_id: string | null;
       /**
        * Supplier Id
        * Format: uuid
@@ -5285,6 +5366,13 @@ export interface components {
       tax_total: components["schemas"]["Amount-Output"];
       cogs_gross: components["schemas"]["Amount-Output"];
       cogs_returned: components["schemas"]["Amount-Output"];
+      /** @default 0 */
+      unknown_cost_revenue: components["schemas"]["Amount-Output"];
+      /**
+       * Unknown Cost Products
+       * @default 0
+       */
+      unknown_cost_products: number;
       /** Sale Count */
       sale_count: number;
       receivables_open: components["schemas"]["Amount-Output"];
@@ -5970,6 +6058,13 @@ export interface components {
       cogs: components["schemas"]["Amount-Output"];
       expenses: components["schemas"]["Amount-Output"];
       result: components["schemas"]["Amount-Output"];
+      /** @default 0 */
+      unknown_cost_sold: components["schemas"]["Amount-Output"];
+      /**
+       * Unknown Cost Products
+       * @default 0
+       */
+      unknown_cost_products: number;
       cash_in: components["schemas"]["Amount-Output"];
       cash_out: components["schemas"]["Amount-Output"];
       net_cash: components["schemas"]["Amount-Output"];
@@ -6040,6 +6135,11 @@ export interface components {
       type: components["schemas"]["MovementType"];
       qty_delta: components["schemas"]["Quantity-Output"];
       unit_cost: components["schemas"]["UnitCost-Output"] | null;
+      /**
+       * Cost Unknown
+       * @default false
+       */
+      cost_unknown: boolean;
       /** Ref Type */
       ref_type: string | null;
       /** Ref Id */
@@ -7009,6 +7109,32 @@ export interface components {
       capabilities: components["schemas"]["Capability"][];
     };
     /**
+     * PurchaseCostCreate
+     * @description « Renseigner le prix d'achat » d'un article en attente (ADR 0138).
+     */
+    PurchaseCostCreate: {
+      cost_price: components["schemas"]["UnitCost-Input"];
+    };
+    /**
+     * PurchaseCostRead
+     * @description Ce que le prix a valorisé, en une transaction.
+     */
+    PurchaseCostRead: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      cost_price: components["schemas"]["UnitCost-Output"] | null;
+      avg_cost: components["schemas"]["UnitCost-Output"] | null;
+      /** Movements Valued */
+      movements_valued: number;
+      /** Sale Lines Valued */
+      sale_lines_valued: number;
+      /** Return Lines Valued */
+      return_lines_valued: number;
+    };
+    /**
      * PushConfig
      * @description Ce dont le navigateur a besoin pour s'abonner. `null` : notifications indisponibles.
      */
@@ -7971,6 +8097,11 @@ export interface components {
       /** Price Reason */
       price_reason: string | null;
       unit_cost: components["schemas"]["UnitCost-Output"] | null;
+      /**
+       * Cost Unknown
+       * @default false
+       */
+      cost_unknown: boolean;
       discount: components["schemas"]["Amount-Output"];
       tax_rate: components["schemas"]["Rate-Output"];
       net_amount: components["schemas"]["Amount-Output"];
@@ -8148,6 +8279,11 @@ export interface components {
       refund_amount: components["schemas"]["Amount-Output"];
       tax_refund: components["schemas"]["Amount-Output"];
       unit_cost: components["schemas"]["UnitCost-Output"] | null;
+      /**
+       * Cost Unknown
+       * @default false
+       */
+      cost_unknown: boolean;
     };
     /**
      * SaleReturnLineCreate
@@ -8577,6 +8713,11 @@ export interface components {
       qty_on_hand: components["schemas"]["Quantity-Output"];
       avg_cost: components["schemas"]["UnitCost-Output"] | null;
       stock_value: components["schemas"]["Amount-Output"] | null;
+      /**
+       * Cost Pending
+       * @default false
+       */
+      cost_pending: boolean;
       reorder_point: components["schemas"]["Quantity-Output"] | null;
       status: components["schemas"]["StockStatus"];
       /** Last Movement At */
@@ -8618,6 +8759,11 @@ export interface components {
       /** Product Count */
       product_count: number;
       stock_value: components["schemas"]["Amount-Output"] | null;
+      /**
+       * Incomplete Count
+       * @default 0
+       */
+      incomplete_count: number;
       /** Low Count */
       low_count: number;
       /** Out Count */
@@ -9453,6 +9599,11 @@ export interface components {
       movement_id: string;
       qty: components["schemas"]["Quantity-Output"];
       unit_cost: components["schemas"]["UnitCost-Output"] | null;
+      /**
+       * Cost Unknown
+       * @default false
+       */
+      cost_unknown: boolean;
     };
     app__modules__quotes__schemas__CustomerName: string;
     app__modules__suppliers__schemas__Address: string;
@@ -11556,6 +11707,73 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MovementRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_cost_pending_api_v1_inventory_cost_pending_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CostPendingPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  give_purchase_cost_api_v1_inventory_products__product_id__purchase_cost_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        product_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PurchaseCostCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurchaseCostRead"];
         };
       };
       /** @description Validation Error */

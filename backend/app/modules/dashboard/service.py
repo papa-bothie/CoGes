@@ -62,6 +62,7 @@ def invalidate(company_id: UUID) -> None:
 #: le droit de `/analytics/cash`, où elle se détaille.
 RESTRICTED_FIELDS: dict[str, str] = {
     "estimated_margin_month": "analytics:read",
+    "unknown_cost_products": "analytics:read",
     "cash_on_hand": "analytics:read",
     "receivables_open": "debts:read",
     "receivables_customer_count": "debts:read",
@@ -131,7 +132,8 @@ def _compose(session: Session, ctx: TenantContext) -> Dashboard:
     day_end = datetime.combine(today, time.max, tzinfo=zone)
     live = sales_service.revenue_totals(session, ctx, period_from=day_start, period_to=day_end)
     revenue_today = live["net_revenue"]
-    margin_today = live["net_revenue"] - live["cogs_net"]
+    # Les lignes à coût inconnu sortent de la marge, jamais comptées à 0 F (ADR 0138).
+    margin_today = live["net_revenue"] - live["unknown_cost_revenue"] - live["cogs_net"]
     sales_today = int(live["sale_count"])
 
     revenue_month = revenue_today
@@ -154,6 +156,12 @@ def _compose(session: Session, ctx: TenantContext) -> Dashboard:
         # « Estimée » : c'est la marge brute du § 4.10, sans charges d'exploitation.
         # La confondre avec un résultat serait le reproche de la décision 09.
         estimated_margin_month=to_amount(margin_month),
+        unknown_cost_products=sales_service.unknown_cost_products(
+            session,
+            ctx,
+            period_from=datetime.combine(month_from, time.min, tzinfo=zone),
+            period_to=day_end,
+        ),
         sales_today=sales_today,
         receivables_open=to_amount(debts["customer"]),
         receivables_customer_count=finance_service.open_customer_count(session, ctx),

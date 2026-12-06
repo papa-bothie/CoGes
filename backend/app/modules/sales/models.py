@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Computed, DateTime, Numeric, Text, text
+from sqlalchemy import Boolean, Computed, DateTime, Numeric, Text, text
 from sqlalchemy.dialects.postgresql import ENUM as PG_ENUM
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -78,6 +78,8 @@ class SaleItem(IdentifiedTenantBase):
     price_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: CMP figé à la sortie de stock : le COGS historique de la ligne (§ 5.1 étape 5).
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    #: Vendue sur un stock à coût inconnu : hors du bénéfice jusqu'au prix (ADR 0138).
+    cost_unknown: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     discount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 4))
     net_amount: Mapped[Decimal] = mapped_column(
@@ -151,4 +153,6 @@ class SaleReturnItem(IdentifiedTenantBase):
     refund_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     tax_refund: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    #: Recopiée de la ligne de vente (ADR 0138).
+    cost_unknown: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

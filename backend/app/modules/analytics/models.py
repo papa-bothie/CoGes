@@ -50,6 +50,8 @@ class DailySalesFact(TenantBase):
     cogs_gross: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     cogs_returned: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     cogs_net: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    #: CA net des lignes à coût inconnu, hors du bénéfice (`cogs_*` : lignes connues seules).
+    unknown_cost_revenue: Mapped[Decimal] = mapped_column(Numeric(14, 2), server_default="0")
     sale_count: Mapped[int] = mapped_column(Integer, nullable=False)
 
     built_at: Mapped[dt.datetime] = mapped_column(server_default=NOW, nullable=False)

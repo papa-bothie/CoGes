@@ -418,7 +418,8 @@ export function DeliveryForm({
   const supplier = supplierChoices.find((item) => item.id === supplierId);
   const validLines = lines.filter((line) => {
     const qty = parseDecimalInput(line.qty);
-    return qty !== null && compareDecimal(qty, "0") === 1 && line.cost !== "";
+    // Prix d'achat facultatif (ADR 0138) : une ligne vide entre à coût inconnu.
+    return qty !== null && compareDecimal(qty, "0") === 1;
   });
   const partMessage =
     paidAmount === 0n
@@ -426,11 +427,12 @@ export function DeliveryForm({
       : paidAmount >= total
         ? t.partTooMuch
         : t.partRest(formatAmount((total - paidAmount).toString(), currency));
+  const unpriced = lines.some((line) => line.cost === "");
   const blocked =
     !supplier ||
-    total === 0n ||
+    lines.length === 0 ||
     validLines.length !== lines.length ||
-    (mode === "part" && (paidAmount === 0n || paidAmount >= total));
+    (total > 0n && mode === "part" && (paidAmount === 0n || paidAmount >= total));
 
   const save = useMutation({
     mutationKey: SAVE_KEY,
@@ -443,7 +445,7 @@ export function DeliveryForm({
             lines: lines.map((line) => ({
               product_id: line.product.product_id,
               qty: parseDecimalInput(line.qty) ?? "0",
-              unit_cost: line.cost,
+              unit_cost: line.cost === "" ? null : line.cost,
             })),
             payment_mode: mode,
             paid_amount: mode === "part" ? paid : null,
@@ -468,9 +470,11 @@ export function DeliveryForm({
       }
       const who = supplier?.name ?? "";
       setDone(
-        mode === "now"
-          ? t.donePaid(formatAmount(delivery.total, currency), who)
-          : t.doneOwed(formatAmount(delivery.balance, currency), who, dueDays),
+        delivery.debt_id === null && compareDecimal(delivery.total, "0") !== 1
+          ? t.doneNoCost(who)
+          : mode === "now"
+            ? t.donePaid(formatAmount(delivery.total, currency), who)
+            : t.doneOwed(formatAmount(delivery.balance, currency), who, dueDays),
       );
     },
     onError: (failure) => setError(errorMessage(failure)),
@@ -607,12 +611,12 @@ export function DeliveryForm({
                   </label>
                   <label className="w-[150px]">
                     <span className="mb-1 block text-petit font-semibold text-muted-foreground">
-                      {t.cost}
+                      {labels.purchaseCost.optional}
                     </span>
                     <input
                       inputMode="numeric"
                       autoComplete="off"
-                      aria-label={`${t.cost} : ${name}`}
+                      aria-label={`${labels.purchaseCost.optional} : ${name}`}
                       value={line.cost}
                       onChange={(event) => patch(index, { cost: cleanAmount(event.target.value) })}
                       className={cn(
@@ -742,6 +746,11 @@ export function DeliveryForm({
                 {formatAmount(total.toString(), currency)}
               </span>
             </div>
+            {unpriced && (
+              <p className="text-petit text-muted-foreground">
+                {labels.purchaseCost.help} {labels.stockScreens.delivery.partialTotal}
+              </p>
+            )}
             <p id="pay" className="text-libelle">
               {t.pay}
             </p>

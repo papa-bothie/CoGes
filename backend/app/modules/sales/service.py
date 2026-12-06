@@ -741,7 +741,9 @@ def confirm_sale(
         item.tax_rate = _tax_rate_for(summaries.get(item.product_id), tax_enabled=tax_enabled)
 
         # 4-5. Sortie de stock au CMP, puis recopie du coût dans la ligne.
-        item.unit_cost = _release_stock(session, ctx, item, summaries.get(item.product_id))
+        item.unit_cost, item.cost_unknown = _release_stock(
+            session, ctx, item, summaries.get(item.product_id)
+        )
         _flush(
             session,
             item,
@@ -1264,18 +1266,19 @@ def open_draft_for_quote(
 
 def _release_stock(
     session: Session, ctx: TenantContext, item: SaleItem, summary: ProductSummary | None
-) -> Decimal:
-    """Sort la marchandise et rend le coût à figer sur la ligne (§ 5.1 étapes 4-5).
+) -> tuple[Decimal, bool]:
+    """Sort la marchandise et rend le coût à figer sur la ligne (§ 5.1 étapes 4-5), et
+    s'il est provisoire : l'article attendait son prix d'achat (ADR 0138).
 
     Un article non suivi en stock ne produit aucun mouvement, et son COGS vaut 0 :
     il n'a pas de coût moyen, puisqu'il n'a pas d'entrées.
     """
     if summary is None or not summary.is_stock_tracked:
-        return Decimal("0")
+        return Decimal("0"), False
     movement = inventory_service.record_sale_out(
         session, ctx, product_id=item.product_id, qty=item.qty, sale_item_id=item.id
     )
-    return movement.unit_cost
+    return movement.unit_cost, movement.cost_unknown
 
 
 def _audited(sale: Sale) -> dict[str, Any]:
@@ -1420,6 +1423,7 @@ def build_item_reads(
                 price_changed=item.list_price is not None and item.unit_price != item.list_price,
                 price_reason=item.price_reason,
                 unit_cost=item.unit_cost,
+                cost_unknown=item.cost_unknown,
                 discount=item.discount,
                 tax_rate=item.tax_rate,
                 net_amount=item.net_amount,
@@ -1723,6 +1727,7 @@ def create_return(
                 refund_amount=refund_amount,
                 tax_refund=tax_refund,
                 unit_cost=item.unit_cost,
+                cost_unknown=item.cost_unknown,
             )
         )
         # Détails capturés avant le flush risqué : après un rejet, la transaction est
@@ -1748,6 +1753,7 @@ def create_return(
                 qty=qty,
                 unit_cost=item.unit_cost,
                 return_item_id=return_item.id,
+                cost_unknown=item.cost_unknown,
             )
 
         lines.append(
@@ -2106,6 +2112,10 @@ def revenue_totals(
         totals["gross_revenue"] - totals["discount_total"] - totals["refund_net_amount"]
     )
     totals["cogs_net"] = totals["cogs_gross"] - totals["cogs_returned"]
+    # CA net des lignes à coût inconnu : sorti du bénéfice par l'appelant (ADR 0138).
+    totals["unknown_cost_revenue"] = totals.pop("unknown_cost_gross") - totals.pop(
+        "unknown_cost_refund"
+    )
     totals["sale_count"] = Decimal(
         repository.confirmed_sale_count(period_from=period_from, period_to=period_to)
     )
@@ -2142,6 +2152,8 @@ class DailyProductSales(NamedTuple):
     revenue: Decimal
     cogs: Decimal
     sale_count: int
+    #: CA des lignes à coût connu : la base du gain (ADR 0138).
+    margin_revenue: Decimal
 
 
 def daily_product_sales_as_of(
@@ -2255,3 +2267,12 @@ def return_heads(
 def last_sale_at_by_product(session: Session, ctx: TenantContext) -> dict[UUID, datetime]:
     """Dernière vente confirmée de chaque article, pour « Vente rare » (ADR 0074)."""
     return SaleItemRepository(session, ctx).last_sale_at_by_product()
+
+
+def unknown_cost_products(
+    session: Session, ctx: TenantContext, *, period_from: datetime, period_to: datetime
+) -> int:
+    """Nombre d'articles vendus à coût inconnu sur la période (ADR 0138)."""
+    return SaleRevenueRepository(session, ctx).unknown_cost_products(
+        period_from=period_from, period_to=period_to
+    )

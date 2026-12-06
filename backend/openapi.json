@@ -3161,6 +3161,117 @@
         }
       }
     },
+    "/api/v1/inventory/cost-pending": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "List Cost Pending",
+        "description": "« À compléter » : les articles enregistrés sans prix d'achat, au gérant seul.",
+        "operationId": "list_cost_pending_api_v1_inventory_cost_pending_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostPendingPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/products/{product_id}/purchase-cost": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Give Purchase Cost",
+        "description": "« Renseigner le prix d'achat » : stock, coût moyen, ventes et retours passés\nvalorisés en une transaction, audit critique et `cost.valued` (ADR 0138). Déjà fait :\n409 `cost_already_known`, avec le prix renseigné.",
+        "operationId": "give_purchase_cost_api_v1_inventory_products__product_id__purchase_cost_post",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseCostCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseCostRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales": {
       "post": {
         "tags": [
@@ -12524,6 +12635,95 @@
         "title": "ComponentHealth",
         "description": "Worker, beat ou relais : sain si au moins un hôte a battu depuis moins de 90 s."
       },
+      "CostPendingPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostPendingRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "CostPendingPage"
+      },
+      "CostPendingRow": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "qty_on_hand": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "cost_pending": {
+            "type": "boolean",
+            "title": "Cost Pending"
+          },
+          "unknown_sale_lines": {
+            "type": "integer",
+            "title": "Unknown Sale Lines"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "description",
+          "unit",
+          "qty_on_hand",
+          "cost_pending",
+          "unknown_sale_lines",
+          "since"
+        ],
+        "title": "CostPendingRow",
+        "description": "Un article « à compléter » : du stock ou des ventes à coût inconnu (ADR 0138)."
+      },
       "CostPrice-Input": {
         "$ref": "#/components/schemas/UnitCost-Input",
         "ge": "0"
@@ -13106,6 +13306,17 @@
                 "type": "null"
               }
             ]
+          },
+          "unknown_cost_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Cost Products"
           },
           "sales_today": {
             "type": "integer",
@@ -13692,19 +13903,25 @@
             "gt": "0"
           },
           "unit_cost": {
-            "$ref": "#/components/schemas/UnitCost-Input",
-            "ge": "0"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Input",
+                "ge": "0"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "product_id",
-          "qty",
-          "unit_cost"
+          "qty"
         ],
         "title": "DeliveryLineCreate",
-        "description": "Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement."
+        "description": "Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement.\n\nPrix absent : inconnu, hors de la dette du fournisseur, à renseigner par le gérant\n(ADR 0138). 0 reste un vrai prix (don, échantillon)."
       },
       "DeliveryLineRow": {
         "properties": {
@@ -14299,8 +14516,15 @@
       "DeliveryRead": {
         "properties": {
           "debt_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Debt Id"
           },
           "supplier_id": {
@@ -15131,6 +15355,15 @@
           },
           "cogs_returned": {
             "$ref": "#/components/schemas/Amount-Output"
+          },
+          "unknown_cost_revenue": {
+            "$ref": "#/components/schemas/Amount-Output",
+            "default": "0"
+          },
+          "unknown_cost_products": {
+            "type": "integer",
+            "title": "Unknown Cost Products",
+            "default": 0
           },
           "sale_count": {
             "type": "integer",
@@ -16884,6 +17117,15 @@
           "result": {
             "$ref": "#/components/schemas/Amount-Output"
           },
+          "unknown_cost_sold": {
+            "$ref": "#/components/schemas/Amount-Output",
+            "default": "0"
+          },
+          "unknown_cost_products": {
+            "type": "integer",
+            "title": "Unknown Cost Products",
+            "default": 0
+          },
           "cash_in": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -17121,6 +17363,11 @@
               }
             ],
             "x-coges-cost": "article"
+          },
+          "cost_unknown": {
+            "type": "boolean",
+            "title": "Cost Unknown",
+            "default": false
           },
           "ref_type": {
             "anyOf": [
@@ -19847,6 +20094,76 @@
         ],
         "title": "ProfileRead"
       },
+      "PurchaseCostCreate": {
+        "properties": {
+          "cost_price": {
+            "$ref": "#/components/schemas/UnitCost-Input",
+            "ge": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cost_price"
+        ],
+        "title": "PurchaseCostCreate",
+        "description": "« Renseigner le prix d'achat » d'un article en attente (ADR 0138)."
+      },
+      "PurchaseCostRead": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "cost_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "avg_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "movements_valued": {
+            "type": "integer",
+            "title": "Movements Valued"
+          },
+          "sale_lines_valued": {
+            "type": "integer",
+            "title": "Sale Lines Valued"
+          },
+          "return_lines_valued": {
+            "type": "integer",
+            "title": "Return Lines Valued"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "cost_price",
+          "avg_cost",
+          "movements_valued",
+          "sale_lines_valued",
+          "return_lines_valued"
+        ],
+        "title": "PurchaseCostRead",
+        "description": "Ce que le prix a valorisé, en une transaction."
+      },
       "PushConfig": {
         "properties": {
           "public_key": {
@@ -22530,6 +22847,11 @@
             ],
             "x-coges-cost": "article"
           },
+          "cost_unknown": {
+            "type": "boolean",
+            "title": "Cost Unknown",
+            "default": false
+          },
           "discount": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -23076,6 +23398,11 @@
               }
             ],
             "x-coges-cost": "article"
+          },
+          "cost_unknown": {
+            "type": "boolean",
+            "title": "Cost Unknown",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24237,6 +24564,11 @@
             ],
             "x-coges-cost": "article"
           },
+          "cost_pending": {
+            "type": "boolean",
+            "title": "Cost Pending",
+            "default": false
+          },
           "reorder_point": {
             "anyOf": [
               {
@@ -24383,6 +24715,11 @@
               }
             ],
             "x-coges-cost": "total"
+          },
+          "incomplete_count": {
+            "type": "integer",
+            "title": "Incomplete Count",
+            "default": 0
           },
           "low_count": {
             "type": "integer",
@@ -26607,6 +26944,11 @@
               }
             ],
             "x-coges-cost": "article"
+          },
+          "cost_unknown": {
+            "type": "boolean",
+            "title": "Cost Unknown",
+            "default": false
           }
         },
         "additionalProperties": false,

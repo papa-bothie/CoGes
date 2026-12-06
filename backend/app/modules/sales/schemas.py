@@ -172,6 +172,8 @@ class SaleItemRead(BaseModel):
     price_reason: str | None
     #: `numeric(14,4)` : le CMP a besoin de quatre décimales. Au gérant seul (ADR 0137).
     unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    #: Vendue sur un stock à coût inconnu : hors du bénéfice (ADR 0138).
+    cost_unknown: bool = False
     discount: Amount
     tax_rate: Rate
     net_amount: Amount
@@ -493,6 +495,8 @@ class SaleReturnItemRead(BaseModel):
     tax_refund: Amount
     #: Coût auquel la marchandise est sortie, pas le CMP du jour (§ 5.3). Au gérant seul.
     unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    #: Vendue sur un stock à coût inconnu : hors du bénéfice (ADR 0138).
+    cost_unknown: bool = False
 
 
 class SaleReturnRead(BaseModel):

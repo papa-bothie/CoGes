@@ -65,14 +65,16 @@ def test_without_quantity_no_movement_is_written(api_client: TestClient, alpha_t
     assert _stock(api_client, alpha_token, response.json()["product"]["id"]) == []
 
 
-def test_a_quantity_needs_a_purchase_price(api_client: TestClient, alpha_token: str) -> None:
-    """Le stock d'ouverture se valorise au prix d'achat : sans lui, pas de CMP."""
+def test_a_quantity_without_purchase_price_enters_at_unknown_cost(
+    api_client: TestClient, alpha_token: str
+) -> None:
+    """Le stock d'ouverture sans prix d'achat est accepté, à coût **inconnu** : le gérant
+    le renseignera (ADR 0138, qui remplace l'ancien refus en 422)."""
     response = api_client.post(
         NEW_PRODUCT, headers=auth_headers(alpha_token), json=_payload(cost_price=None)
     )
-    assert response.status_code == 422
-    fields = response.json()["error"]["details"]["fields"]
-    assert any("prix d'achat" in field["message"] for field in fields), fields
+    assert response.status_code == 201, response.text
+    assert response.json()["opening_movement"]["cost_unknown"] is True
 
 
 def test_nothing_is_created_when_the_product_is_refused(

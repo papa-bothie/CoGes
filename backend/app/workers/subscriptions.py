@@ -6,8 +6,8 @@ test vérifie que chaque valeur d'`EventType` figure ici et que chaque nom décl
 correspond à une tâche réellement enregistrée — un abonnement fantôme perdrait
 silencieusement des événements.
 
-La liste des dix types reste fermée ; le dixième, `payment.cancelled`, a été validé
-en phase 10 (ADR 0038).
+La liste reste fermée : `payment.cancelled` validé en phase 10 (ADR 0038),
+`cost.valued` au prompt 46 (ADR 0138).
 """
 
 from __future__ import annotations
@@ -39,6 +39,8 @@ SUBSCRIPTIONS: dict[EventType, tuple[str, ...]] = {
     EventType.DEBT_CREATED: (INVALIDATE_DASHBOARD,),
     EventType.DEBT_SETTLED: (INVALIDATE_DASHBOARD,),
     EventType.EXPENSE_CREATED: (INVALIDATE_DASHBOARD,),
+    # `sale_days` à la place de `sold_at` : les journées dont le bénéfice change.
+    EventType.COST_VALUED: (REBUILD_SALE_DAY,),
 }
 
 

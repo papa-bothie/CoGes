@@ -160,6 +160,10 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/inventory/movements/{movement_id}/reverse": CrossTenantCase(
         parameters={"movement_id": "movement"}
     ),
+    # Renseigner le prix d'achat d'un article d'une autre entreprise : 404 (ADR 0138).
+    "/api/v1/inventory/products/{product_id}/purchase-cost": CrossTenantCase(
+        parameters={"product_id": "product"}, body={"cost_price": "100"}
+    ),
     "/api/v1/sales/{sale_id}": CrossTenantCase(parameters={"sale_id": "sale"}),
     "/api/v1/sales/{sale_id}/receipt": CrossTenantCase(parameters={"sale_id": "sale"}),
     # PDF du reçu et du bon de retour (ADR 0113) : même 404 que leur lecture JSON.

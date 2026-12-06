@@ -48,9 +48,14 @@ from app.core.tenancy import TenantContext
 from app.modules.categories import service as categories_service
 from app.modules.finance import service as finance_service
 from app.modules.finance.schemas import AllocationInput, DebtCreate, PaymentCreate
-from app.modules.inventory.events import AGGREGATE_TYPE, stock_updated_payload
+from app.modules.inventory.events import (
+    AGGREGATE_TYPE,
+    cost_valued_payload,
+    stock_updated_payload,
+)
 from app.modules.inventory.models import InventoryMovement, ProductStock
 from app.modules.inventory.repository import (
+    CostValuationRepository,
     InventoryMovementRepository,
     ProductStockRepository,
     StockHistoryRepository,
@@ -58,6 +63,8 @@ from app.modules.inventory.repository import (
 from app.modules.inventory.schemas import (
     CORRECTION_TYPES,
     MANUAL_MOVEMENT_TYPES,
+    CostPendingPage,
+    CostPendingRow,
     DeliveryCreate,
     DeliveryLineRead,
     DeliveryRead,
@@ -65,13 +72,15 @@ from app.modules.inventory.schemas import (
     MovementRead,
     NewProductCreate,
     NewProductRead,
+    PurchaseCostCreate,
+    PurchaseCostRead,
     ScannedProduct,
     StockLine,
     StockRebuildLine,
     StockSummary,
 )
 from app.modules.products import service as products_service
-from app.modules.products.schemas import ProductRead, ProductSummary
+from app.modules.products.schemas import ProductPriceCreate, ProductRead, ProductSummary
 
 # --------------------------------------------------------------- erreurs métier
 # Une classe par règle, avec son code stable en anglais et son message en français.
@@ -163,11 +172,12 @@ class InitialStockAlreadySetError(BusinessRuleError):
     default_message = "Le stock initial de ce produit a déjà été saisi."
 
 
-class UnitCostRequiredError(BusinessRuleError):
-    code = "unit_cost_required"
-    default_message = (
-        "Coût unitaire obligatoire : le produit n'a pas encore de coût moyen à reprendre."
-    )
+class CostAlreadyKnownError(BusinessRuleError):
+    """Plus rien à valoriser : le prix a déjà été renseigné, par vous ou par quelqu'un
+    d'autre au même moment (ADR 0138). `details.cost_price` dit lequel."""
+
+    code = "cost_already_known"
+    default_message = "Le prix d'achat de cet article est déjà renseigné."
 
 
 #: SQLSTATE applicatifs levés par les triggers des révisions 0004 (ADR 0018) et 0024.
@@ -279,6 +289,7 @@ class _StockRow(NamedTuple):
     avg_cost: Decimal
     stock_value: Decimal
     last_movement_at: datetime | None
+    cost_pending: bool = False
 
 
 def _stock_rows(
@@ -291,7 +302,12 @@ def _stock_rows(
     stored = list(repository.many(list(product_ids)).values()) if product_ids else repository.all()
     rows = [
         _StockRow(
-            row.product_id, row.qty_on_hand, row.avg_cost, row.stock_value, row.last_movement_at
+            row.product_id,
+            row.qty_on_hand,
+            row.avg_cost,
+            row.stock_value,
+            row.last_movement_at,
+            row.cost_pending,
         )
         for row in stored
     ]
@@ -404,7 +420,9 @@ def get_stock(
             ),
             qty_on_hand=row.qty_on_hand,
             avg_cost=row.avg_cost,
-            stock_value=row.stock_value,
+            # Valeur incomplète : jamais comptée à 0 F en silence (ADR 0138).
+            stock_value=None if row.cost_pending else row.stock_value,
+            cost_pending=row.cost_pending,
             reorder_point=summary.reorder_point,
             status=state,
             last_movement_at=row.last_movement_at,
@@ -484,7 +502,10 @@ def stock_summary(session: Session, ctx: TenantContext) -> StockSummary:
     states = [_row_status(row, summary) for row, summary in live]
     return StockSummary(
         product_count=len(live),
-        stock_value=money.amount(sum((row.stock_value for row, _ in live), Decimal("0"))),
+        stock_value=money.amount(
+            sum((row.stock_value for row, _ in live if not row.cost_pending), Decimal("0"))
+        ),
+        incomplete_count=sum(1 for row, _ in live if row.cost_pending),
         low_count=states.count("low"),
         out_count=states.count("out"),
     )
@@ -513,23 +534,25 @@ def _reference(
     return None, None
 
 
-def _entry_unit_cost(payload: MovementCreate, current: ProductStock | None) -> Decimal:
-    """Coût unitaire à inscrire sur le mouvement.
+def _entry_unit_cost(payload: MovementCreate, current: ProductStock | None) -> tuple[Decimal, bool]:
+    """Coût unitaire à inscrire sur le mouvement, et s'il est inconnu.
 
     Une sortie part à zéro : `t20_inv_apply` l'estampille au CMP applicable, et
     c'est lui qui fait foi (§ 5.6). Une entrée saisie porte son coût d'acquisition.
     Un ajustement positif sans coût reprend le CMP courant, pour ne pas déformer la
-    valorisation en retrouvant de la marchandise déjà valorisée (ADR 0016).
+    valorisation en retrouvant de la marchandise déjà valorisée (ADR 0016) — s'il est
+    connu. Sinon, et pour toute autre entrée sans prix, le coût est **inconnu** : le
+    trigger le compte au CMP du moment, qui ne bouge pas, et l'article attend que le
+    gérant renseigne son prix d'achat (ADR 0138).
     """
     if payload.unit_cost is not None:
-        return payload.unit_cost
+        return payload.unit_cost, False
     if payload.qty_delta < 0:
-        return Decimal("0")
-
-    current_avg = Decimal("0") if current is None else current.avg_cost
-    if current_avg == 0:
-        raise UnitCostRequiredError(details={"product_id": str(payload.product_id)})
-    return current_avg
+        return Decimal("0"), False
+    known = current is not None and current.avg_cost > 0 and not current.cost_pending
+    if payload.type == "adjustment" and known and current is not None:
+        return current.avg_cost, False
+    return Decimal("0"), True
 
 
 def record_movement(
@@ -559,12 +582,14 @@ def record_movement(
     available = Decimal("0") if current is None else current.qty_on_hand
     ref_type, ref_id = reference or _reference(payload, idempotency_key)
 
+    unit_cost, cost_unknown = _entry_unit_cost(payload, current)
     entry = InventoryMovement(
         company_id=ctx.company_id,
         product_id=payload.product_id,
         type=payload.movement_type,
         qty_delta=payload.qty_delta,
-        unit_cost=_entry_unit_cost(payload, current),
+        unit_cost=unit_cost,
+        cost_unknown=cost_unknown,
         ref_type=ref_type,
         ref_id=ref_id,
         supplier_id=payload.supplier_id,
@@ -670,8 +695,16 @@ def receive_delivery(
     Une seule transaction : un refus à n'importe quelle étape n'en laisse aucune trace.
     Inventory appelle Finance par sa façade, comme la confirmation d'une vente.
     """
-    total = money.amount(sum((line.qty * line.unit_cost for line in payload.lines), Decimal("0")))
-    if total <= 0:
+    # La dette porte les lignes dont le prix est connu ; une ligne sans prix entre en
+    # stock à coût inconnu, et la dette se complète à la main (ADR 0138).
+    total = money.amount(
+        sum(
+            (line.qty * line.unit_cost for line in payload.lines if line.unit_cost is not None),
+            Decimal("0"),
+        )
+    )
+    unpriced = any(line.unit_cost is None for line in payload.lines)
+    if total <= 0 and not unpriced:
         raise EmptyDeliveryError(details={"total": str(total)})
     paid = {
         "now": total,
@@ -681,16 +714,20 @@ def receive_delivery(
     if payload.payment_mode == "part" and not Decimal("0") < paid < total:
         raise DeliveryPaymentError(details={"paid_amount": str(paid), "total": str(total)})
 
-    debt = finance_service.create_debt(
-        session,
-        ctx,
-        DebtCreate(
-            party_type="supplier",
-            principal=total,
-            supplier_id=payload.supplier_id,
-            due_date=None if payload.payment_mode == "now" else payload.due_date,
-        ),
-        ip_address=ip_address,
+    debt = (
+        None
+        if total <= 0
+        else finance_service.create_debt(
+            session,
+            ctx,
+            DebtCreate(
+                party_type="supplier",
+                principal=total,
+                supplier_id=payload.supplier_id,
+                due_date=None if payload.payment_mode == "now" else payload.due_date,
+            ),
+            ip_address=ip_address,
+        )
     )
     # Le stock se verrouille par `product_id` croissant, comme à la confirmation d'une
     # vente (§ 5) : dans l'ordre de saisie, une livraison et une vente simultanées sur
@@ -709,7 +746,7 @@ def receive_delivery(
                 unit_cost=line.unit_cost,
                 supplier_id=payload.supplier_id,
             ),
-            reference=(DELIVERY_REF_TYPE, debt.id),
+            reference=None if debt is None else (DELIVERY_REF_TYPE, debt.id),
             ip_address=ip_address,
         )
         written[position] = DeliveryLineRead(
@@ -717,10 +754,11 @@ def receive_delivery(
             movement_id=movement.id,
             qty=line.qty,
             unit_cost=line.unit_cost,
+            cost_unknown=movement.cost_unknown,
         )
     lines = [written[position] for position in sorted(written)]
     payment = None
-    if paid > 0:
+    if paid > 0 and debt is not None:
         payment = finance_service.record_payment(
             session,
             ctx,
@@ -733,13 +771,13 @@ def receive_delivery(
             ip_address=ip_address,
         )
     return DeliveryRead(
-        debt_id=debt.id,
+        debt_id=None if debt is None else debt.id,
         supplier_id=payload.supplier_id,
         payment_id=None if payment is None else payment.id,
         total=total,
         paid=paid,
         balance=total - paid,
-        due_date=debt.due_date,
+        due_date=None if debt is None else debt.due_date,
         lines=lines,
     )
 
@@ -873,6 +911,7 @@ def record_customer_return_in(
     qty: Decimal,
     unit_cost: Decimal,
     return_item_id: UUID,
+    cost_unknown: bool = False,
 ) -> InventoryMovement:
     """Remet en stock la marchandise d'une ligne de retour (§ 5.3 étape 3).
 
@@ -902,6 +941,8 @@ def record_customer_return_in(
             type="customer_return_in",
             qty_delta=qty,
             unit_cost=unit_cost,
+            # Une ligne vendue à coût inconnu rentre à coût inconnu (ADR 0138).
+            cost_unknown=cost_unknown,
             ref_type=SALE_RETURN_ITEM_REF,
             ref_id=return_item_id,
             created_by=ctx.user_id,
@@ -1221,3 +1262,118 @@ def delivery_lines(
     for lines in result.values():
         lines.sort(key=lambda line: (-(line.qty * line.unit_cost), str(line.product_id)))
     return result
+
+
+# ----------------------------------------------------- prix d'achat inconnu (ADR 0138)
+
+
+def list_cost_pending(
+    session: Session, ctx: TenantContext, *, page: int, page_size: int
+) -> CostPendingPage:
+    """Les articles « à compléter » : du stock ou des ventes à coût inconnu.
+
+    Réservé au gérant (`costs:read`, vérifié par le router) : la liste dit quels coûts
+    manquent, pas leur valeur, mais elle mène à les renseigner.
+    """
+    rows, total = CostValuationRepository(session, ctx).pending(page=page, page_size=page_size)
+    summaries = products_service.get_summaries(session, ctx, [row.product_id for row in rows])
+    items = [
+        CostPendingRow(
+            product_id=row.product_id,
+            name=summary.name,
+            description=summary.description,
+            unit=summary.unit,
+            qty_on_hand=Decimal(row.qty_on_hand),
+            cost_pending=bool(row.cost_pending),
+            unknown_sale_lines=int(row.unknown_sale_lines),
+            since=row.since,
+        )
+        for row in rows
+        if (summary := summaries.get(row.product_id)) is not None
+    ]
+    return CostPendingPage(items=items, page=page, page_size=page_size, total=total)
+
+
+def give_purchase_cost(
+    session: Session,
+    ctx: TenantContext,
+    product_id: UUID,
+    payload: PurchaseCostCreate,
+    *,
+    ip_address: str | None = None,
+) -> PurchaseCostRead:
+    """« Renseigner le prix d'achat » d'un article en attente, en **une** transaction.
+
+    1. `value_unknown_cost` verrouille l'article, rejoue son journal au coût moyen avec
+       ce prix et fait passer chaque mouvement, ligne de vente et ligne de retour marqués
+       à leur coût (seule voie permise par les triggers) ;
+    2. la fiche prend ce prix d'achat (nouvel intervalle de prix, audité par Products) ;
+    3. audit critique de la valorisation, et `cost.valued` pour réécrire les journées.
+
+    Une validation arrivée après une autre ne trouve plus rien : 409
+    `cost_already_known`, avec le prix déjà renseigné.
+    """
+    summary = products_service.get_summaries(session, ctx, [product_id]).get(product_id)
+    if summary is None:
+        raise NotFoundError("Article introuvable.")
+    valued = CostValuationRepository(session, ctx).value(product_id, payload.cost_price)
+    if valued.movements == 0:
+        current = products_service.current_cost_price(session, ctx, product_id)
+        raise CostAlreadyKnownError(
+            details={
+                "product_id": str(product_id),
+                "cost_price": None if current is None else money.serialize(current),
+            }
+        )
+    unit_price = products_service.current_unit_prices(session, ctx, [product_id]).get(product_id)
+    if unit_price is not None:
+        products_service.change_price(
+            session,
+            ctx,
+            product_id,
+            ProductPriceCreate(unit_price=unit_price, cost_price=payload.cost_price),
+            ip_address=ip_address,
+        )
+    stock = ProductStockRepository(session, ctx).get(product_id)
+    if stock is not None:
+        session.refresh(stock)
+    sale_days = sorted(day.isoformat() for day in valued.sale_days)
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="products",
+        entity_id=product_id,
+        after={
+            "purchase_cost": {
+                "cost_price": money.serialize(payload.cost_price),
+                "movements": valued.movements,
+                "sale_lines": valued.sale_lines,
+                "return_lines": valued.return_lines,
+            }
+        },
+        ip_address=ip_address,
+    )
+    emit(
+        session,
+        ctx,
+        event_type=EventType.COST_VALUED,
+        aggregate_type=AGGREGATE_TYPE,
+        aggregate_id=product_id,
+        payload=cost_valued_payload(
+            product_id=product_id,
+            cost_price=payload.cost_price,
+            sale_days=sale_days,
+            movements=valued.movements,
+            sale_lines=valued.sale_lines,
+            return_lines=valued.return_lines,
+        ),
+    )
+    return PurchaseCostRead(
+        product_id=product_id,
+        cost_price=payload.cost_price,
+        avg_cost=None if stock is None else stock.avg_cost,
+        movements_valued=valued.movements,
+        sale_lines_valued=valued.sale_lines,
+        return_lines_valued=valued.return_lines,
+    )

@@ -20,6 +20,7 @@ function line(overrides: Partial<Schemas["SaleItemRead"]> = {}): Schemas["SaleIt
     price_changed: false,
     price_reason: null,
     unit_cost: "0.0000",
+    cost_unknown: false,
     discount: "0.00",
     tax_rate: "0.0000",
     net_amount: "5000.00",

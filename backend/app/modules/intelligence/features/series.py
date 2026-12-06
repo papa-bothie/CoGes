@@ -40,6 +40,9 @@ class ProductHistory:
     #: Jour de rupture : demande **censurée**, pas demande nulle.
     censored: list[bool]
     first_sale_day: date | None
+    #: CA des lignes à coût connu, base du gain : une ligne à coût inconnu n'y entre pas
+    #: (ADR 0138). `None` : tout le CA (aucune ligne à coût inconnu).
+    margin_revenue: list[Decimal] | None = None
 
     def floats(self) -> list[float]:
         """Quantités en flottants, pour les estimateurs — jamais pour un montant."""
@@ -68,6 +71,7 @@ def load_histories(
     qty = {pid: [ZERO] * window_days for pid in products}
     revenue = {pid: [ZERO] * window_days for pid in products}
     cogs = {pid: [ZERO] * window_days for pid in products}
+    margin_revenue = {pid: [ZERO] * window_days for pid in products}
     for row in sales_service.daily_product_sales_as_of(
         session, ctx, day_from=day_from, as_of=as_of, timezone=timezone
     ):
@@ -77,6 +81,7 @@ def load_histories(
         qty[row.product_id][position] = row.qty
         revenue[row.product_id][position] = row.revenue
         cogs[row.product_id][position] = row.cogs
+        margin_revenue[row.product_id][position] = row.margin_revenue
 
     first_sales = sales_service.first_sale_days_as_of(session, ctx, as_of=as_of, timezone=timezone)
 
@@ -113,6 +118,7 @@ def load_histories(
             qty=qty[product_id],
             revenue=revenue[product_id],
             cogs=cogs[product_id],
+            margin_revenue=margin_revenue[product_id],
             on_hand=evenings,
             censored=censored,
             first_sale_day=first_sales.get(product_id),

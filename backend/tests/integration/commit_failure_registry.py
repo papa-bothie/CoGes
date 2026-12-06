@@ -298,6 +298,17 @@ def _new_product_with_stock(w: World) -> Call:
     )
 
 
+def _purchase_cost(w: World) -> Call:
+    """Un article reçu sans prix d'achat, que le gérant renseigne (ADR 0138)."""
+    product = w.post(
+        "/api/v1/inventory/products",
+        {"name": f"Sans prix C1 {w.marker()}", "unit_price": "900", "opening_qty": "3"},
+    )["product"]["id"]
+    return Call(
+        "POST", f"/api/v1/inventory/products/{product}/purchase-cost", {"cost_price": "450"}
+    )
+
+
 def _import_customers(w: World) -> Call:
     content = f"Nom;Téléphone\nImporté C1 {w.marker()};77 000 00 01\n".encode()
     return Call(
@@ -657,6 +668,7 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ),
     ("POST", "/api/v1/inventory/deliveries"): Critical(_delivery),
     ("POST", "/api/v1/inventory/products"): Critical(_new_product_with_stock),
+    ("POST", "/api/v1/inventory/products/{product_id}/purchase-cost"): Critical(_purchase_cost),
     # --- Référentiels
     ("POST", "/api/v1/products"): Critical(
         lambda w: Call(

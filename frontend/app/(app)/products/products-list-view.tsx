@@ -155,6 +155,14 @@ export function ProductsListView() {
               " "
             )}
           </p>
+          {/* Stock entré sans prix d'achat : la valeur ne le compte pas (ADR 0138). */}
+          {counts?.stock_value && counts.incomplete_count > 0 && (
+            <p className="text-petit text-stock-encre">
+              <span className="font-bold">{labels.purchaseCost.valueIncomplete}</span>
+              {" · "}
+              {labels.purchaseCost.valueIncompleteHint(counts.incomplete_count)}
+            </p>
+          )}
         </div>
         <Can permission="products:create">
           <Link
@@ -289,9 +297,16 @@ export function ProductsListView() {
           {labels.table.loading}
         </p>
       )}
-      <Can permission="inventory:read">
-        <SecondaryLink href="/inventory">{t.journal}</SecondaryLink>
-      </Can>
+      <div className="flex flex-wrap gap-3">
+        <Can permission="inventory:read">
+          <SecondaryLink href="/inventory">{t.journal}</SecondaryLink>
+        </Can>
+        <Can permission={{ allOf: ["costs:read", "inventory:read"] }}>
+          <SecondaryLink href="/inventory/a-completer">
+            {labels.purchaseCost.stockLink}
+          </SecondaryLink>
+        </Can>
+      </div>
       <AccountantExports kinds={["stock"]} rubrique="stock" />
     </div>
   );

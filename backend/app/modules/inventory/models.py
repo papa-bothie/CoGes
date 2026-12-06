@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Computed, DateTime, Numeric, Text
+from sqlalchemy import Boolean, Computed, DateTime, Numeric, Text
 from sqlalchemy.dialects.postgresql import ENUM as PG_ENUM
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -61,6 +61,9 @@ class InventoryMovement(IdentifiedTenantBase):
     #: Entrée : coût d'acquisition fourni. Sortie : estampillé au CMP par le
     #: trigger. Inverse : coût du mouvement d'origine (§ 4.8).
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    #: Coût provisoire : entrée sans prix d'achat, ou sortie d'un article qui en attend un.
+    #: Passe à faux, avec le vrai coût, par `value_unknown_cost` seulement (ADR 0138).
+    cost_unknown: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     ref_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     ref_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     reversal_of_movement_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -94,4 +97,6 @@ class ProductStock(TenantBase):
     last_movement_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: Des unités sans prix d'achat sont en stock : l'article attend son prix (ADR 0138).
+    cost_pending: Mapped[bool] = mapped_column(Boolean, server_default="false")
     recomputed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

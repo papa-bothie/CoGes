@@ -265,10 +265,11 @@ def test_a_positive_adjustment_defaults_to_the_current_average(
     assert line["qty_on_hand"] == "110.000"
 
 
-def test_a_positive_adjustment_without_any_average_demands_a_cost(
+def test_a_positive_adjustment_without_any_average_enters_at_unknown_cost(
     api_client: TestClient, alpha_token: str
 ) -> None:
-    """Sans CMP à reprendre, on ne devine pas : le coût devient obligatoire."""
+    """Sans CMP à reprendre, on ne devine pas : l'entrée est marquée « coût inconnu »
+    au lieu d'être refusée (ADR 0138, qui remplace l'ancien `unit_cost_required`)."""
     product_id = _make_product(api_client, alpha_token)
     response = _record(
         api_client,
@@ -280,8 +281,8 @@ def test_a_positive_adjustment_without_any_average_demands_a_cost(
         unit_cost=None,
         note="trouvé sans historique",
     )
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "unit_cost_required"
+    assert response.status_code == 201, response.text
+    assert response.json()["cost_unknown"] is True
 
 
 def test_the_response_shows_what_the_triggers_wrote(

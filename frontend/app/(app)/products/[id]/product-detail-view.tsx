@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
+import { PurchaseCostForm } from "@/components/inventory/purchase-cost";
 import { FieldError } from "@/components/field-error";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { articleTone } from "@/components/kit/list-row";
@@ -109,6 +110,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
   // Prix d'achat et gain par article : au gérant seul (ADR 0137). Le serveur ne les envoie
   // pas aux autres ; l'écran retire la tuile au lieu d'afficher un tiret.
   const canSeeCosts = usePermission(COSTS_READ);
+  const canFillCost = usePermission({ allOf: [COSTS_READ, "prices:create"] });
   const photos = usePhotosEnabled();
 
   const product = useQuery({
@@ -144,7 +146,9 @@ export function ProductDetailView({ productId }: { productId: string }) {
   const shelf = categories.data?.find((category) => category.id === data.category_id)?.name;
   const qty = line?.qty_on_hand ?? "0";
   const low = line ? line.status !== "ok" : false;
-  const cost = articleCost(canSeeCosts, line?.avg_cost, data.cost_price);
+  // Stock entré sans prix d'achat (ADR 0138) : ni coût ni gain affichés, jamais 0 F.
+  const costPending = Boolean(line?.cost_pending);
+  const cost = costPending ? null : articleCost(canSeeCosts, line?.avg_cost, data.cost_price);
   const gain = cost ? subtractDecimal(data.unit_price ?? "0", cost) : null;
   const gainNegative = gain !== null && gain.startsWith("-");
   const monthSold = history.data?.month_sold_qty ?? "0";
@@ -234,6 +238,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </div>
       </div>
 
+      {canSeeCosts && costPending && (
+        <section className="flex flex-col gap-4 rounded-carte border-2 border-stock-anneau bg-stock-teinte p-carte">
+          <div>
+            <h2 className="text-lg font-bold text-stock-encre">{labels.purchaseCost.missing}</h2>
+            <p>{labels.purchaseCost.fillHint}</p>
+          </div>
+          {canFillCost && <PurchaseCostForm productId={data.id} name={data.name} />}
+        </section>
+      )}
+
       {editing && (
         <PriceEditor product={data} withCost={canSeeCosts} onDone={() => setEditing(false)} />
       )}
@@ -287,7 +301,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
             ink={gainNegative ? "text-depenses-encre" : "text-ventes-encre"}
             label={t.gain(unit)}
             value={gain ? formatAmount(gain, currency).replace("-", "−") : "—"}
-            detail={t.gainHint}
+            detail={costPending ? labels.purchaseCost.missing : t.gainHint}
           />
         )}
         <Tile

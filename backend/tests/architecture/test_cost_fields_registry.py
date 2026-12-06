@@ -33,7 +33,25 @@ GLOBAL_FIGURES: dict[tuple[str, str], str] = {
     ("FinanceOverview", "cogs_returned"): "coût des retours de la période",
     ("MoneyOverview", "cogs"): "coût des ventes de la période (écran Argent)",
     ("Dashboard", "estimated_margin_month"): "marge estimée du mois, toutes ventes",
+    ("FinanceOverview", "unknown_cost_revenue"): "CA de la période sorti du bénéfice (ADR 0138)",
+    ("MoneyOverview", "unknown_cost_sold"): "vendu de la période sorti du bénéfice (ADR 0138)",
 }
+
+#: Marques et comptes « coût inconnu » (ADR 0138) : ni montant ni coût, seulement le fait
+#: qu'un prix d'achat manque. Visibles à qui lit la ligne, pour dire « Bénéfice incomplet ».
+COST_FLAGS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("MovementRead", "cost_unknown"),
+        ("SaleItemRead", "cost_unknown"),
+        ("SaleReturnItemRead", "cost_unknown"),
+        ("app__modules__inventory__schemas__DeliveryLineRead", "cost_unknown"),
+        ("StockLine", "cost_pending"),
+        ("CostPendingRow", "cost_pending"),
+        ("FinanceOverview", "unknown_cost_products"),
+        ("MoneyOverview", "unknown_cost_products"),
+        ("Dashboard", "unknown_cost_products"),
+    }
+)
 
 #: Routes dont la réponse porte un champ marqué : leur router appelle `costs.mask`.
 COST_ROUTES: frozenset[str] = frozenset(
@@ -55,6 +73,7 @@ COST_ROUTES: frozenset[str] = frozenset(
         "GET /api/v1/inventory/products/by-barcode/{code}",
         "POST /api/v1/inventory/products",
         "POST /api/v1/inventory/deliveries",
+        "POST /api/v1/inventory/products/{product_id}/purchase-cost",
         "POST /api/v1/sales",
         "GET /api/v1/sales/{sale_id}",
         "PATCH /api/v1/sales/{sale_id}",
@@ -116,7 +135,10 @@ def test_every_costly_field_is_marked_or_global() -> None:
         for schema_name, schema in components.items()
         if not schema_name.endswith(("Create", "Update", "Input"))
         for field, prop in schema.get("properties", {}).items()
-        if COSTLY.search(field) and MARK not in prop and (schema_name, field) not in GLOBAL_FIGURES
+        if COSTLY.search(field)
+        and MARK not in prop
+        and (schema_name, field) not in GLOBAL_FIGURES
+        and (schema_name, field) not in COST_FLAGS
     )
     assert unclassified == [], f"champs de coût ni marqués ni globaux : {unclassified}"
 

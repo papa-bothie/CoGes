@@ -92,8 +92,9 @@ class MovementCreate(BaseModel):
     #: Omis avec une raison : déduit d'elle (`loss` ou `adjustment`, ADR 0067).
     type: ManualMovementType | None = None
     qty_delta: Quantity
-    #: Obligatoire sur une réception, interdit sur une sortie (le trigger estampille
-    #: le CMP), facultatif sur un ajustement positif (défaut : CMP courant, ADR 0016).
+    #: Interdit sur une sortie (le trigger estampille le CMP). Facultatif sur une entrée :
+    #: absent, le coût est **inconnu** jusqu'à ce que le gérant le renseigne (ADR 0138) ;
+    #: un ajustement positif sans coût reprend le CMP courant s'il est connu (ADR 0016).
     unit_cost: MovementUnitCost | None = None
     supplier_id: UUID | None = None
     note: MovementNote | None = None
@@ -130,8 +131,6 @@ class MovementCreate(BaseModel):
             raise ValueError(f"qty_delta : un mouvement « {self.type} » est une entrée (> 0).")
         if self.type in NEGATIVE_TYPES and self.qty_delta > 0:
             raise ValueError(f"qty_delta : un mouvement « {self.type} » est une sortie (< 0).")
-        if self.qty_delta > 0 and self.type != "adjustment" and self.unit_cost is None:
-            raise ValueError("unit_cost : une entrée de stock exige un coût unitaire.")
         if self.qty_delta < 0 and self.unit_cost is not None:
             raise ValueError(
                 "unit_cost : une sortie est valorisée au CMP courant, il ne se saisit pas."
@@ -165,6 +164,8 @@ class MovementRead(BaseModel):
     qty_delta: Quantity
     #: Coût du mouvement : au gérant seul (ADR 0137).
     unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    #: Coût provisoire, en attente du prix d'achat (ADR 0138).
+    cost_unknown: bool = False
     ref_type: str | None
     ref_id: UUID | None
     reversal_of_movement_id: UUID | None
@@ -204,9 +205,12 @@ class StockLine(BaseModel):
     category_id: UUID | None
     category_name: str | None
     qty_on_hand: Quantity
-    #: Coût moyen et valeur de la ligne : au gérant seul (ADR 0137).
+    #: Coût moyen et valeur de la ligne : au gérant seul (ADR 0137). Valeur `null` aussi
+    #: quand l'article attend son prix d'achat (`cost_pending`, ADR 0138).
     avg_cost: Annotated[UnitCost | None, ARTICLE_COST]
     stock_value: Annotated[Amount | None, ARTICLE_COST]
+    #: Des unités sans prix d'achat sont en stock : valeur incomplète (ADR 0138).
+    cost_pending: bool = False
     reorder_point: Quantity | None
     status: StockStatus
     last_movement_at: datetime | None
@@ -274,12 +278,10 @@ class NewProductCreate(ProductCreate):
     opening_qty: Annotated[Quantity, Field(ge=Decimal("0"))] = Decimal("0")
 
     @model_validator(mode="after")
-    def _opening_stock_has_a_cost(self) -> Self:
-        if self.opening_qty > 0:
-            if not self.is_stock_tracked:
-                raise ValueError("opening_qty : un article sans suivi du stock n'a pas de stock.")
-            if self.cost_price is None:
-                raise ValueError("cost_price : le stock d'ouverture se valorise au prix d'achat.")
+    def _opening_stock_is_tracked(self) -> Self:
+        # Sans prix d'achat, le stock d'ouverture entre à coût inconnu (ADR 0138).
+        if self.opening_qty > 0 and not self.is_stock_tracked:
+            raise ValueError("opening_qty : un article sans suivi du stock n'a pas de stock.")
         return self
 
     def product(self) -> ProductCreate:
@@ -305,6 +307,8 @@ class StockSummary(BaseModel):
     #: Valeur au prix d'achat moyen (CMP), comme la valorisation du § 5.6. Totale : au gérant
     #: et à qui voit les bénéfices (`analytics:read`), jamais au vendeur (ADR 0137).
     stock_value: Annotated[Amount | None, TOTAL_COST]
+    #: Articles en attente d'un prix d'achat, hors de `stock_value` (ADR 0138).
+    incomplete_count: int = 0
     low_count: int
     out_count: int
 
@@ -318,13 +322,17 @@ MAX_DELIVERY_LINES = 100
 
 
 class DeliveryLineCreate(BaseModel):
-    """Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement."""
+    """Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement.
+
+    Prix absent : inconnu, hors de la dette du fournisseur, à renseigner par le gérant
+    (ADR 0138). 0 reste un vrai prix (don, échantillon).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     product_id: UUID
     qty: Annotated[Quantity, Field(gt=Decimal("0"))]
-    unit_cost: Annotated[UnitCost, Field(ge=Decimal("0"))]
+    unit_cost: Annotated[UnitCost, Field(ge=Decimal("0"))] | None = None
 
 
 class DeliveryCreate(BaseModel):
@@ -363,6 +371,7 @@ class DeliveryLineRead(BaseModel):
     qty: Quantity
     #: Tapé par celui qui reçoit, jamais réaffiché sans `costs:read` (ADR 0137).
     unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    cost_unknown: bool = False
 
 
 class DeliveryRead(BaseModel):
@@ -370,7 +379,8 @@ class DeliveryRead(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    debt_id: UUID
+    #: `null` si aucune ligne n'a de prix : il n'y a pas de dette à ouvrir (ADR 0138).
+    debt_id: UUID | None
     supplier_id: UUID
     #: Décaissement lettré sur la dette, s'il y en a un.
     payment_id: UUID | None
@@ -379,3 +389,51 @@ class DeliveryRead(BaseModel):
     balance: Amount
     due_date: date | None
     lines: list[DeliveryLineRead]
+
+
+class CostPendingRow(BaseModel):
+    """Un article « à compléter » : du stock ou des ventes à coût inconnu (ADR 0138)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    name: str
+    description: str | None
+    unit: ProductUnit
+    #: Stock en attente de prix (toutes les unités de l'article, s'il attend).
+    qty_on_hand: Quantity
+    cost_pending: bool
+    #: Lignes de vente vendues à coût inconnu, hors du bénéfice.
+    unknown_sale_lines: int
+    #: Première entrée sans prix encore à valoriser.
+    since: datetime
+
+
+class CostPendingPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CostPendingRow]
+    page: int
+    page_size: int
+    total: int
+
+
+class PurchaseCostCreate(BaseModel):
+    """« Renseigner le prix d'achat » d'un article en attente (ADR 0138)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cost_price: Annotated[UnitCost, Field(ge=Decimal("0"))]
+
+
+class PurchaseCostRead(BaseModel):
+    """Ce que le prix a valorisé, en une transaction."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    cost_price: Annotated[UnitCost | None, ARTICLE_COST]
+    avg_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    movements_valued: int
+    sale_lines_valued: int
+    return_lines_valued: int

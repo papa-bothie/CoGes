@@ -73,7 +73,6 @@ def test_a_movement_refuses_a_float() -> None:
         ({"type": "purchase_in", "qty_delta": "-1", "unit_cost": "10"}, "est une entrée"),
         ({"type": "loss", "qty_delta": "1", "reason_code": "damaged"}, "est une sortie"),
         ({"type": "adjustment", "qty_delta": "1", "unit_cost": "10"}, "exige une raison"),
-        ({"type": "purchase_in", "qty_delta": "1"}, "exige un coût unitaire"),
         (
             {"type": "loss", "qty_delta": "-1", "reason_code": "damaged", "unit_cost": "10"},
             "valorisée au CMP",
@@ -120,3 +119,11 @@ def test_a_valid_movement_is_accepted() -> None:
     )
     assert movement.qty_delta == Decimal("10.000")
     assert movement.unit_cost == Decimal("12.5000")
+
+
+def test_an_entry_without_cost_is_accepted_as_unknown() -> None:
+    """Une entrée sans prix n'est plus refusée : elle entre à coût **inconnu**, et le
+    gérant renseignera le prix d'achat (prompt 46, bloc P ; ADR 0138). Ce cas remplace
+    l'ancien refus « une entrée de stock exige un coût unitaire »."""
+    entry = MovementCreate(product_id=_ANY_ID, type="purchase_in", qty_delta="1")
+    assert entry.unit_cost is None

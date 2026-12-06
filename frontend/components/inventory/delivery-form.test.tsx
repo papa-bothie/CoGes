@@ -78,7 +78,7 @@ describe("Recevoir une livraison : scan", { timeout: 20_000 }, () => {
     const qty = await screen.findByLabelText("Quantité : Riz 25 kg");
     expect(qty).toHaveValue("1");
     expect(qty).toHaveFocus();
-    expect(screen.getByLabelText("Prix d'achat (F) : Riz 25 kg")).toHaveValue("100");
+    expect(screen.getByLabelText("Prix d'achat (facultatif) : Riz 25 kg")).toHaveValue("100");
     expect(api.GET).toHaveBeenCalledWith("/api/v1/inventory/products/by-barcode/{code}", {
       params: { path: { code: "4006381333931" } },
     });

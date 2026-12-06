@@ -96,7 +96,7 @@ test("« Nouvel article » avec sa photo", async ({ page, request }) => {
     page.getByText("La photo sera ajoutée à l'enregistrement de l'article."),
   ).toBeVisible();
   await page.getByLabel("Prix de vente (F)").fill("2500");
-  await page.getByLabel("Prix d'achat (F)").fill("2000");
+  await page.getByLabel("Prix d'achat (facultatif)").fill("2000");
   await page.getByRole("button", { name: "Enregistrer l'article" }).click();
   await expect(page.getByRole("heading", { name: `${name} est ajouté` })).toBeVisible();
 

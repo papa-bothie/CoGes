@@ -109,6 +109,9 @@ class Dashboard(BaseModel):
     revenue_month: Amount
     #: `null` sans `analytics:read` (ADR 0030, 0087).
     estimated_margin_month: Amount | None
+    #: Articles vendus ce mois à coût inconnu, sortis de la marge (« Bénéfice incomplet »,
+    #: ADR 0138). `null` sans `analytics:read`, comme la marge.
+    unknown_cost_products: int | None = None
     sales_today: int
     #: `null` sans `debts:read` (ADR 0072, 0087), comme le nombre et `watch_debt`.
     receivables_open: Amount | None
