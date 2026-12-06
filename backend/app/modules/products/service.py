@@ -302,6 +302,12 @@ def current_unit_prices(
     return {product_id: price.unit_price for product_id, price in prices.items()}
 
 
+def current_cost_price(session: Session, ctx: TenantContext, product_id: UUID) -> Decimal | None:
+    """Prix d'achat de l'intervalle en cours (le gérant seul le lit, ADR 0137)."""
+    price = ProductPriceRepository(session, ctx).current_by_product([product_id]).get(product_id)
+    return None if price is None else price.cost_price
+
+
 def count_active_in_category(session: Session, ctx: TenantContext, category_id: UUID) -> int:
     """Nombre de produits actifs dans une catégorie."""
     return ProductRepository(session, ctx).count_live_in_category(category_id)

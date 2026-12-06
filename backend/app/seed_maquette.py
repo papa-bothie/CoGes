@@ -807,7 +807,8 @@ def _delivery(shop: Shop) -> None:
                 due_date=date(2026, 10, 10),
             ),
         )
-        shop.moments[delivery.debt_id] = DELIVERY_AT
+        if delivery.debt_id is not None:
+            shop.moments[delivery.debt_id] = DELIVERY_AT
         for line in delivery.lines:
             shop.moments[line.movement_id] = DELIVERY_AT
         if delivery.payment_id is not None:

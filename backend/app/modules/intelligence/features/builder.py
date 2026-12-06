@@ -83,6 +83,9 @@ def build_features(history: ProductHistory, as_of: date) -> dict[str, Any]:
     velocity = qty_28d / 28
     revenue_7d, revenue_28d = _last(history.revenue, 7), _last(history.revenue, 28)
     cogs_7d, cogs_28d = _last(history.cogs, 7), _last(history.cogs, 28)
+    # Le gain ne porte que sur les lignes à coût connu (ADR 0138).
+    known = history.revenue if history.margin_revenue is None else history.margin_revenue
+    known_7d, known_28d = _last(known, 7), _last(known, 28)
 
     on_hand: Decimal | None = None
     avg_on_hand: Decimal | None = None
@@ -109,10 +112,10 @@ def build_features(history: ProductHistory, as_of: date) -> dict[str, Any]:
         "velocity_28d": _q(velocity, QTY),
         "revenue_7d": _q(revenue_7d, AMOUNT),
         "revenue_28d": _q(revenue_28d, AMOUNT),
-        "margin_7d": _q(revenue_7d - cogs_7d, AMOUNT),
-        "margin_28d": _q(revenue_28d - cogs_28d, AMOUNT),
-        "margin_rate_7d": _margin_rate(revenue_7d, cogs_7d),
-        "margin_rate_28d": _margin_rate(revenue_28d, cogs_28d),
+        "margin_7d": _q(known_7d - cogs_7d, AMOUNT),
+        "margin_28d": _q(known_28d - cogs_28d, AMOUNT),
+        "margin_rate_7d": _margin_rate(known_7d, cogs_7d),
+        "margin_rate_28d": _margin_rate(known_28d, cogs_28d),
         "mean_prior_28d": f"{mean_prior:.3f}",
         "std_prior_28d": f"{std_prior:.3f}",
         "observable_prior_28d": len(observable_prior),

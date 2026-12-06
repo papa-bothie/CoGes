@@ -199,7 +199,8 @@ def finance_overview(
     debts = finance_service.open_debt_totals(session, ctx)
 
     expenses_total = expenses["fixed"] + expenses["variable"]
-    gross_margin = revenue["net_revenue"] - revenue["cogs_net"]
+    # Les lignes à coût inconnu sortent du bénéfice, jamais comptées à 0 F (ADR 0138).
+    gross_margin = revenue["net_revenue"] - revenue["unknown_cost_revenue"] - revenue["cogs_net"]
 
     return FinanceOverview(
         period_from=period_from,
@@ -220,6 +221,10 @@ def finance_overview(
         tax_total=to_amount(revenue["tax_total"]),
         cogs_gross=to_amount(revenue["cogs_gross"]),
         cogs_returned=to_amount(revenue["cogs_returned"]),
+        unknown_cost_revenue=to_amount(revenue["unknown_cost_revenue"]),
+        unknown_cost_products=sales_service.unknown_cost_products(
+            session, ctx, period_from=start, period_to=end
+        ),
         sale_count=sale_count,
         receivables_open=to_amount(debts["customer"]),
         payables_open=to_amount(debts["supplier"]),
@@ -477,7 +482,12 @@ def _metric_values(
     if metric is ProductMetric.REVENUE:
         return [_money(row, row["net_revenue"]) for row in totals]
     if metric is ProductMetric.MARGIN:
-        return [_money(row, row["margin"]) for row in totals]
+        # Un article vendu seulement à coût inconnu n'a pas de gain à classer (ADR 0138).
+        return [
+            _money(row, row["margin"])
+            for row in totals
+            if row["unknown_cost_revenue"] == 0 or row["net_revenue"] != row["unknown_cost_revenue"]
+        ]
     if metric is ProductMetric.QUANTITY:
         return [_units(row, row["net_qty_sold"]) for row in totals]
     if metric is ProductMetric.FREQUENCY:
@@ -1134,17 +1144,19 @@ def money_overview(
     start, end = _bounds(first, last, timezone)
 
     zero = Decimal("0")
-    sold, cogs = zero, zero
+    sold, cogs, unknown = zero, zero, zero
     past_end = min(last, today - timedelta(days=1))
     if first <= past_end:
         facts = DailySalesFactRepository(session, ctx).period_totals(
             period_from=first, period_to=past_end
         )
         sold, cogs = facts["net_revenue"], facts["cogs_net"]
+        unknown = facts["unknown_cost_revenue"]
     if first <= today <= last:
         day_start, day_end = _bounds(today, today, timezone)
         live = sales_service.revenue_totals(session, ctx, period_from=day_start, period_to=day_end)
         sold, cogs = sold + live["net_revenue"], cogs + live["cogs_net"]
+        unknown += live["unknown_cost_revenue"]
     by_kind = expenses_service.totals_by_kind(session, ctx, period_from=first, period_to=last)
     expenses = by_kind["fixed"] + by_kind["variable"]
     cash = finance_service.cash_summary(session, ctx, period_from=start, period_to=end)
@@ -1169,7 +1181,12 @@ def money_overview(
         sold=to_amount(sold),
         cogs=to_amount(cogs),
         expenses=to_amount(expenses),
-        result=to_amount(sold - cogs - expenses),
+        # Gagné : les lignes à coût inconnu en sont sorties (ADR 0138).
+        result=to_amount(sold - unknown - cogs - expenses),
+        unknown_cost_sold=to_amount(unknown),
+        unknown_cost_products=sales_service.unknown_cost_products(
+            session, ctx, period_from=start, period_to=end
+        ),
         cash_in=to_amount(cash["inflow"]),
         cash_out=to_amount(cash["outflow"]),
         net_cash=to_amount(cash["inflow"] - cash["outflow"]),

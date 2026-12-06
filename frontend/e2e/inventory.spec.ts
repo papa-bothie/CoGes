@@ -103,7 +103,7 @@ test("recevoir une livraison payée en partie : stock, dette et sortie de caisse
   );
 
   await page.getByLabel(`Quantité : ${product.name}`).fill("10");
-  await page.getByLabel(`Prix d'achat (F) : ${product.name}`).fill("700");
+  await page.getByLabel(`Prix d'achat (facultatif) : ${product.name}`).fill("700");
   await expect(page.getByText(/^7\s000\sF$/).first()).toBeVisible();
   await page.getByRole("button", { name: "Une partie", exact: true }).click();
   await page.getByLabel("Vous donnez maintenant").fill("3000");

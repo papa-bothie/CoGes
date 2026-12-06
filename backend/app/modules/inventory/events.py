@@ -36,3 +36,27 @@ def stock_updated_payload(
         "movement_id": str(movement_id),
         "below_reorder_point": below_reorder_point,
     }
+
+
+def cost_valued_payload(
+    *,
+    product_id: UUID,
+    cost_price: Decimal,
+    sale_days: list[str],
+    movements: int,
+    sale_lines: int,
+    return_lines: int,
+) -> dict[str, object]:
+    """Corps de `cost.valued` (ADR 0138) : les jours de vente dont le bénéfice change.
+
+    `sale_days` est déjà dans le fuseau de l'entreprise : le consommateur réécrit ces
+    journées de `daily_sales_facts` telles quelles.
+    """
+    return {
+        "product_id": str(product_id),
+        "cost_price": serialize(cost_price),
+        "sale_days": sale_days,
+        "movements": movements,
+        "sale_lines": sale_lines,
+        "return_lines": return_lines,
+    }

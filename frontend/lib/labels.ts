@@ -398,6 +398,36 @@ export const labels = {
     edit: "Modifier",
     delete: "Supprimer",
   },
+  // Article entré sans prix d'achat (prompt 46, bloc P ; ADR 0138).
+  purchaseCost: {
+    optional: "Prix d'achat (facultatif)",
+    help: "Laissez vide si vous ne le connaissez pas : le bénéfice sera calculé quand le gérant l'aura renseigné.",
+    missing: "Prix d'achat à renseigner",
+    incomplete: (count: number) =>
+      `Bénéfice incomplet : ${count} ${count === 1 ? "article" : "articles"} sans prix d'achat`,
+    seeList: "Voir les articles à compléter",
+    soldWithout: "Vendu sans prix d'achat",
+    valueIncomplete: "Valeur incomplète",
+    valueIncompleteHint: (count: number) =>
+      `${count} ${count === 1 ? "article n'a" : "articles n'ont"} pas encore de prix d'achat : ${count === 1 ? "il n'est" : "ils ne sont"} pas compté${count === 1 ? "" : "s"}.`,
+    fill: "Renseigner le prix d'achat",
+    fillTitle: (name: string) => `Prix d'achat de ${name}`,
+    fillHint:
+      "Ce prix vaut pour tout le stock entré sans prix et pour les ventes déjà faites : leur bénéfice se recalcule.",
+    fillField: "Prix d'achat (F)",
+    fillSave: "Enregistrer le prix d'achat",
+    filled: (name: string) => `Prix d'achat de ${name} enregistré. Le bénéfice est recalculé.`,
+    listTitle: "À compléter",
+    listIntro:
+      "Ces articles sont entrés sans prix d'achat. Renseignez-le : le bénéfice des ventes déjà faites se recalcule.",
+    listEmpty: "Tout est complet : chaque article a son prix d'achat.",
+    listLine: (sales: number) =>
+      sales === 0
+        ? "Aucune vente en attente"
+        : `${sales} ${sales === 1 ? "vente" : "ventes"} hors du bénéfice`,
+    since: (date: string) => `depuis le ${date}`,
+    stockLink: "À compléter",
+  },
   combobox: {
     noResult: "Aucun résultat.",
   },
@@ -1153,8 +1183,6 @@ export const labels = {
       increase: "Entrée (+)",
       decrease: "Sortie (−)",
       qty: "Quantité",
-      unitCost: "Coût unitaire",
-      unitCostOptional: "Prix d'achat (facultatif)",
       supplier: "Fournisseur (facultatif)",
       supplierSearch: "Rechercher un fournisseur",
       removeSupplier: "Retirer le fournisseur",
@@ -1318,6 +1346,9 @@ export const labels = {
       submit: "Enregistrer la livraison",
       done: "Livraison enregistrée",
       donePaid: (amount: string, who: string) => `Payé ${amount} à ${who}`,
+      doneNoCost: (who: string) =>
+        `Livraison de ${who} enregistrée. Le prix d'achat reste à renseigner : rien n'est dû pour l'instant.`,
+      partialTotal: "Le total ne compte que les articles dont le prix d'achat est connu.",
       doneOwed: (amount: string, who: string, days: number) =>
         `Vous devez ${amount} à ${who}, à payer dans ${days} jours`,
       doneStock: "Le stock et le prix d'achat moyen sont mis à jour.",
@@ -1472,7 +1503,6 @@ export const labels = {
       receiving: "Combien en recevez-vous ?",
       receivingField: "Quantité reçue",
       fixCode: "Corriger le code",
-      costForDelivery: "Le prix d'achat sert à la livraison : tapez-le.",
       intakeSubmit: "Créer et ajouter à la livraison",
       scanHelp: "Approchez à 10-20 cm, avec de la lumière, ou tapez le code",
       scanTyped: "Code-barres",
@@ -1495,7 +1525,6 @@ export const labels = {
       howManyField: "Quantité en stock",
       warnAt: "Me prévenir quand il en reste",
       warnAtField: "Seuil d’alerte",
-      costForStock: "Indiquez le prix d'achat pour compter ce stock",
       submit: "Enregistrer l'article",
       created: "Article enregistré.",
       thisArticle: "cet article",

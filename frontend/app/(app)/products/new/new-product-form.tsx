@@ -10,7 +10,6 @@ import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
-import { FieldHint } from "@/components/kit/feedback";
 import { QuantityStepper } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { BarcodeScanButton } from "@/components/products/barcode-scanner";
@@ -157,13 +156,12 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
 
   const opening = parseDecimalInput(qty || "0");
   const hasStock = opening !== null && compareDecimal(opening, "0") === 1;
-  // Reçu par une livraison : la quantité et le prix d'achat font la ligne, tous deux exigés.
-  const costMissing = (hasStock || Boolean(intake)) && typedAmount(cost) === 0n;
+  // Le prix d'achat est facultatif (ADR 0138) : vide, le stock entre à coût inconnu et le
+  // gérant le renseignera. Reçu par une livraison, la quantité reste exigée.
   const ready =
     name.trim().length > 0 &&
     typedAmount(price) > 0n &&
     opening !== null &&
-    !costMissing &&
     (!intake || hasStock) &&
     Boolean(!intake || barcode?.trim());
   const margin = marginLine(price, cost, unit, currency);
@@ -272,7 +270,8 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       description: description.trim() || null,
       unit,
       unit_price: price,
-      cost_price: typedAmount(cost) > 0n ? cost : null,
+      // Vide = inconnu ; « 0 » tapé = vraiment gratuit, jamais confondu (ADR 0138).
+      cost_price: cost.trim() === "" ? null : cost,
       category_id: categoryId,
       barcode,
       // Toujours suivi ; TVA nulle = celle des réglages de l'entreprise (ADR 0066). La
@@ -393,16 +392,20 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
           </div>
           <div className="flex-[1_1_220px]">
             <label htmlFor={`${nameId}-achat`} className="mb-2 block text-libelle">
-              {t.cost}
+              {labels.purchaseCost.optional}
             </label>
             <input
               id={`${nameId}-achat`}
               inputMode="numeric"
               autoComplete="off"
+              aria-describedby={`${nameId}-achat-aide`}
               value={cost}
               onChange={(event) => setCost(cleanAmount(event.target.value))}
               className={cn(field, "numeric")}
             />
+            <p id={`${nameId}-achat-aide`} className="mt-1.5 text-petit text-muted-foreground">
+              {labels.purchaseCost.help}
+            </p>
           </div>
         </div>
         {/* Le gain par article est au gérant seul (ADR 0137) : les autres tapent le prix
@@ -508,9 +511,6 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
             rubrique="stock"
             size="grand"
           />
-          {costMissing && (
-            <FieldHint rubrique="stock">{intake ? t.costForDelivery : t.costForStock}</FieldHint>
-          )}
         </div>
         <div className="flex-[1_1_260px]" hidden={Boolean(intake)}>
           <p className="mb-2 text-libelle">{t.warnAt}</p>

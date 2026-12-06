@@ -8,6 +8,7 @@ un flottant. `tax_total` reste isolé — une taxe collectée n'a jamais été u
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
@@ -74,6 +75,11 @@ class FinanceOverview(BaseModel):
     tax_total: Amount
     cogs_gross: Amount
     cogs_returned: Amount
+    #: CA net des lignes vendues à coût inconnu, sorti de `gross_margin` (ADR 0138) ;
+    #: `cogs_*` ne portent que les lignes connues.
+    unknown_cost_revenue: Amount = Decimal("0")
+    #: « Bénéfice incomplet : N articles sans prix d'achat ».
+    unknown_cost_products: int = 0
     sale_count: int
 
     # Encours à l'instant présent, sans bornes de période.
@@ -485,7 +491,12 @@ class MoneyOverview(BaseModel):
     sold: Amount
     cogs: Amount
     expenses: Amount
+    #: Gagné = vendu − ventes à coût inconnu − prix d'achat − dépenses (ADR 0138).
     result: Amount
+    #: Vendu sur un stock à coût inconnu : compté dans `sold`, sorti de `result`.
+    unknown_cost_sold: Amount = Decimal("0")
+    #: « Bénéfice incomplet : N articles sans prix d'achat ».
+    unknown_cost_products: int = 0
     cash_in: Amount
     cash_out: Amount
     net_cash: Amount

@@ -253,6 +253,18 @@ function MoneyBody({
           {operator("−", t.minus)}
           <EquationBlock label={t.cogs} value={data.cogs} currency={currency} tone="stock" />
           {operator("−", t.minus)}
+          {/* Vendu sur un stock sans prix d'achat : hors du bénéfice, jamais à 0 F (ADR 0138). */}
+          {data.unknown_cost_products > 0 && (
+            <>
+              <EquationBlock
+                label={labels.purchaseCost.soldWithout}
+                value={data.unknown_cost_sold}
+                currency={currency}
+                tone="stock"
+              />
+              {operator("−", t.minus)}
+            </>
+          )}
           <EquationBlock
             label={t.expenses}
             value={data.expenses}
@@ -267,6 +279,7 @@ function MoneyBody({
             tone={lost ? "perte" : "gain"}
           />
         </div>
+        {data.unknown_cost_products > 0 && <IncompleteProfit count={data.unknown_cost_products} />}
       </KitCard>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
@@ -504,5 +517,26 @@ function OwedCard({
         </Link>
       )}
     </KitCard>
+  );
+}
+
+/** « Bénéfice incomplet » (ADR 0138) : le lien vers la liste n'est qu'au gérant. */
+function IncompleteProfit({ count }: { count: number }) {
+  const canComplete = usePermission({ allOf: ["costs:read", "inventory:read"] });
+  return (
+    <p
+      role="status"
+      className="rounded-champ bg-stock-teinte px-4 py-3 text-[17px] text-stock-encre"
+    >
+      <span className="font-bold">{labels.purchaseCost.incomplete(count)}</span>
+      {canComplete && (
+        <>
+          {" · "}
+          <Link href="/inventory/a-completer" className="font-bold underline">
+            {labels.purchaseCost.seeList}
+          </Link>
+        </>
+      )}
+    </p>
   );
 }

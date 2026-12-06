@@ -51,7 +51,6 @@ export type MovementProduct = { id: string; name: string; sku: string };
 const TYPES: readonly ManualType[] = ["purchase_in", "initial", "supplier_return_out"];
 /** Sens imposé par le type (règles du schéma d'entrée). */
 const OUTFLOWS = new Set<ManualType>(["supplier_return_out"]);
-const COST_REQUIRED = new Set<ManualType>(["initial", "purchase_in"]);
 const WITH_SUPPLIER = new Set<ManualType>(["purchase_in", "supplier_return_out"]);
 
 type Errors = Partial<Record<"product" | "qty" | "unitCost" | "note" | "form", string>>;
@@ -108,7 +107,6 @@ export function MovementDialog({
 
   const outflow = OUTFLOWS.has(type);
   const showCost = !outflow;
-  const costRequired = COST_REQUIRED.has(type);
 
   const reset = () => {
     setPicked(null);
@@ -142,8 +140,6 @@ export function MovementDialog({
     onError: (error) => {
       if (isApiError(error) && error.code === "insufficient_stock") {
         setErrors({ qty: error.message });
-      } else if (isApiError(error) && error.code === "unit_cost_required") {
-        setErrors({ unitCost: error.message });
       } else {
         setErrors({ form: errorMessage(error) });
       }
@@ -160,7 +156,6 @@ export function MovementDialog({
     const parsedCost = unitCost.trim() ? parseDecimalInput(unitCost) : null;
     if (showCost && unitCost.trim() && parsedCost === null)
       next.unitCost = labels.sales.invalidNumber;
-    if (showCost && costRequired && !unitCost.trim()) next.unitCost = labels.validation.required;
     setErrors(next);
     if (Object.keys(next).length > 0 || !product || parsedQty === null) return;
 
@@ -272,17 +267,19 @@ export function MovementDialog({
             </div>
             {showCost && (
               <div className="space-y-1.5">
-                <Label htmlFor="movement-cost">
-                  {costRequired ? labels.stock.form.unitCost : labels.stock.form.unitCostOptional}
-                </Label>
+                <Label htmlFor="movement-cost">{labels.purchaseCost.optional}</Label>
                 <Input
                   id="movement-cost"
+                  aria-describedby="movement-cost-aide"
                   inputMode="decimal"
                   value={unitCost}
                   aria-invalid={Boolean(errors.unitCost)}
                   onChange={(event) => setUnitCost(event.target.value)}
                   className="h-9 text-right numeric"
                 />
+                <p id="movement-cost-aide" className="text-petit text-muted-foreground">
+                  {labels.purchaseCost.help}
+                </p>
                 <FieldError message={errors.unitCost} />
               </div>
             )}

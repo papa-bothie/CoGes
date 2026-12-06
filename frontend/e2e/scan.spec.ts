@@ -161,7 +161,7 @@ test("scan d'un article existant : il en reste 5, on en reçoit 20, il y en a 25
   await expect(qty).toHaveValue("1");
   await expect(qty).toBeFocused();
   await expect(page.getByText("En stock : 5 sacs")).toBeVisible();
-  await expect(page.getByLabel(`Prix d'achat (F) : ${product.name}`)).toHaveValue("100");
+  await expect(page.getByLabel(`Prix d'achat (facultatif) : ${product.name}`)).toHaveValue("100");
   await cameraIsOff(page);
   await expect(page.getByRole("dialog")).toBeHidden();
 
@@ -173,7 +173,7 @@ test("scan d'un article existant : il en reste 5, on en reçoit 20, il y en a 25
   await cameraIsOff(page);
 
   await qty.fill("20");
-  await page.getByLabel(`Prix d'achat (F) : ${product.name}`).fill("120");
+  await page.getByLabel(`Prix d'achat (facultatif) : ${product.name}`).fill("120");
   await expect(page.getByRole("list", { name: "Après la livraison" })).toHaveText(
     `${product.name} : 5 → 25`,
   );
@@ -238,13 +238,13 @@ test("article inconnu : créé à zéro, puis reçu une seule fois par la livrai
   await expect(dialog.getByText(`Code-barres : ${code}`)).toBeVisible();
   await dialog.getByLabel("Nom de l'article").fill(name);
   await dialog.getByLabel("Prix de vente (F)").fill("650");
-  await dialog.getByLabel("Prix d'achat (F)").fill("500");
+  await dialog.getByLabel("Prix d'achat (facultatif)").fill("500");
   await dialog.getByLabel("Quantité reçue").fill("12");
   await dialog.getByRole("button", { name: "Créer et ajouter à la livraison" }).click();
   await expect(dialog).toBeHidden();
 
   await expect(page.getByLabel(`Quantité : ${name}`)).toHaveValue("12");
-  await expect(page.getByLabel(`Prix d'achat (F) : ${name}`)).toHaveValue("500");
+  await expect(page.getByLabel(`Prix d'achat (facultatif) : ${name}`)).toHaveValue("500");
   await expect(page.getByRole("list", { name: "Après la livraison" })).toHaveText(
     `${name} : 0 → 12`,
   );

@@ -18,6 +18,7 @@ from app.core.idempotency import IdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
 from app.modules.inventory import service
 from app.modules.inventory.schemas import (
+    CostPendingPage,
     DeliveryCreate,
     DeliveryRead,
     MovementCreate,
@@ -26,6 +27,8 @@ from app.modules.inventory.schemas import (
     MovementType,
     NewProductCreate,
     NewProductRead,
+    PurchaseCostCreate,
+    PurchaseCostRead,
     ScannedProduct,
     StockFilter,
     StockPage,
@@ -224,3 +227,36 @@ def reverse_movement(
         tenant.session, tenant.ctx, movement_id, ip_address=client_ip(request)
     )
     return costs.mask(MovementRead.model_validate(reversal), tenant.ctx)
+
+
+# ----------------------------------------------------- prix d'achat inconnu (ADR 0138)
+
+
+@router.get("/cost-pending", response_model=CostPendingPage)
+def list_cost_pending(
+    tenant: Annotated[TenantSession, Depends(require_permission(costs.COSTS_READ))],
+    _stock: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+) -> CostPendingPage:
+    """« À compléter » : les articles enregistrés sans prix d'achat, au gérant seul."""
+    return service.list_cost_pending(tenant.session, tenant.ctx, page=page, page_size=page_size)
+
+
+@router.post("/products/{product_id}/purchase-cost", response_model=PurchaseCostRead)
+def give_purchase_cost(
+    product_id: UUID,
+    payload: PurchaseCostCreate,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission(costs.COSTS_READ))],
+    _prices: Annotated[TenantSession, Depends(require_permission("prices:create"))],
+) -> PurchaseCostRead:
+    """« Renseigner le prix d'achat » : stock, coût moyen, ventes et retours passés
+    valorisés en une transaction, audit critique et `cost.valued` (ADR 0138). Déjà fait :
+    409 `cost_already_known`, avec le prix renseigné."""
+    return costs.mask(
+        service.give_purchase_cost(
+            tenant.session, tenant.ctx, product_id, payload, ip_address=client_ip(request)
+        ),
+        tenant.ctx,
+    )

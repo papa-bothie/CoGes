@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, exists, false, func, or_, select, text
+from sqlalchemy import ColumnElement, case, exists, false, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.repository import MAX_PAGE_SIZE, TenantRepository
@@ -598,7 +598,29 @@ class SaleRevenueRepository(TenantRepository[Sale]):
                 func.coalesce(func.sum(func.round(SaleItem.qty * SaleItem.unit_price, 2)), 0),
                 func.coalesce(func.sum(SaleItem.discount), 0),
                 func.coalesce(func.sum(SaleItem.tax_amount), 0),
-                func.coalesce(func.sum(func.round(SaleItem.qty * SaleItem.unit_cost, 2)), 0),
+                # Coût connu seulement : une ligne à coût inconnu sort du bénéfice (ADR 0138).
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (SaleItem.cost_unknown, 0),
+                            else_=func.round(SaleItem.qty * SaleItem.unit_cost, 2),
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                SaleItem.cost_unknown,
+                                func.round(SaleItem.qty * SaleItem.unit_price, 2)
+                                - SaleItem.discount,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
             )
             .select_from(SaleItem)
             .join(
@@ -612,12 +634,13 @@ class SaleRevenueRepository(TenantRepository[Sale]):
                 Sale.sold_at <= period_to,
             )
         )
-        gross, discount, tax, cogs = self.session.execute(stmt).one()
+        gross, discount, tax, cogs, unknown = self.session.execute(stmt).one()
         return {
             "gross_revenue": Decimal(gross),
             "discount_total": Decimal(discount),
             "tax_total": Decimal(tax),
             "cogs_gross": Decimal(cogs),
+            "unknown_cost_gross": Decimal(unknown),
         }
 
     def return_totals(self, *, period_from: datetime, period_to: datetime) -> dict[str, Decimal]:
@@ -633,7 +656,25 @@ class SaleRevenueRepository(TenantRepository[Sale]):
                     func.sum(SaleReturnItem.refund_amount - SaleReturnItem.tax_refund), 0
                 ),
                 func.coalesce(
-                    func.sum(func.round(SaleReturnItem.qty * SaleReturnItem.unit_cost, 2)), 0
+                    func.sum(
+                        case(
+                            (SaleReturnItem.cost_unknown, 0),
+                            else_=func.round(SaleReturnItem.qty * SaleReturnItem.unit_cost, 2),
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                SaleReturnItem.cost_unknown,
+                                SaleReturnItem.refund_amount - SaleReturnItem.tax_refund,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
                 ),
             )
             .select_from(SaleReturnItem)
@@ -653,11 +694,31 @@ class SaleRevenueRepository(TenantRepository[Sale]):
                 Sale.sold_at <= period_to,
             )
         )
-        refund_net, cogs_returned = self.session.execute(stmt).one()
+        refund_net, cogs_returned, unknown_refund = self.session.execute(stmt).one()
         return {
             "refund_net_amount": Decimal(refund_net),
             "cogs_returned": Decimal(cogs_returned),
+            "unknown_cost_refund": Decimal(unknown_refund),
         }
+
+    def unknown_cost_products(self, *, period_from: datetime, period_to: datetime) -> int:
+        """Articles vendus à coût inconnu sur la période (« Bénéfice incomplet »)."""
+        stmt = (
+            select(func.count(func.distinct(SaleItem.product_id)))
+            .select_from(SaleItem)
+            .join(
+                Sale,
+                (Sale.company_id == SaleItem.company_id) & (Sale.id == SaleItem.sale_id),
+            )
+            .where(
+                Sale.company_id == self.ctx.company_id,
+                Sale.status == self.CONFIRMED,
+                Sale.sold_at >= period_from,
+                Sale.sold_at <= period_to,
+                SaleItem.cost_unknown.is_(True),
+            )
+        )
+        return int(self.session.execute(stmt).scalar_one())
 
     def confirmed_sale_count(self, *, period_from: datetime, period_to: datetime) -> int:
         """Nombre de ventes confirmées sur la période."""
@@ -708,7 +769,12 @@ _SALES_AS_OF = text(
                 (v.sold_at AT TIME ZONE :timezone)::date AS day,
                 si.qty,
                 round(si.qty * si.unit_price, 2) - si.discount AS revenue,
-                round(si.qty * si.unit_cost, 2)                AS cogs
+                -- Coût inconnu : la ligne sort du bénéfice, jamais comptée à 0 F
+                -- (ADR 0138) ; `margin_revenue` est le CA des lignes à coût connu.
+                CASE WHEN si.cost_unknown THEN 0
+                     ELSE round(si.qty * si.unit_cost, 2) END  AS cogs,
+                CASE WHEN si.cost_unknown THEN 0
+                     ELSE round(si.qty * si.unit_price, 2) - si.discount END AS margin_revenue
            FROM valides v
            JOIN sale_items si ON si.company_id = :company_id AND si.sale_id = v.id
           WHERE (v.sold_at AT TIME ZONE :timezone)::date
@@ -718,7 +784,10 @@ _SALES_AS_OF = text(
          SELECT ri.sale_item_id,
                 SUM(ri.qty)                          AS qty,
                 SUM(ri.refund_amount - ri.tax_refund) AS revenue,
-                SUM(round(ri.qty * ri.unit_cost, 2))  AS cogs
+                SUM(CASE WHEN ri.cost_unknown THEN 0
+                         ELSE round(ri.qty * ri.unit_cost, 2) END) AS cogs,
+                SUM(CASE WHEN ri.cost_unknown THEN 0
+                         ELSE ri.refund_amount - ri.tax_refund END) AS margin_revenue
            FROM sale_return_items ri
            JOIN sale_returns r ON r.company_id = ri.company_id AND r.id = ri.return_id
            CROSS JOIN borne
@@ -731,7 +800,8 @@ _SALES_AS_OF = text(
            SUM(l.qty - COALESCE(rt.qty, 0))         AS qty,
            SUM(l.revenue - COALESCE(rt.revenue, 0)) AS revenue,
            SUM(l.cogs - COALESCE(rt.cogs, 0))       AS cogs,
-           COUNT(DISTINCT l.sale_id)                AS sale_count
+           COUNT(DISTINCT l.sale_id)                AS sale_count,
+           SUM(l.margin_revenue - COALESCE(rt.margin_revenue, 0)) AS margin_revenue
       FROM lignes l
       LEFT JOIN retours rt ON rt.sale_item_id = l.id
      GROUP BY l.day, l.product_id
@@ -761,7 +831,7 @@ class SaleHistoryRepository:
 
     def daily_product_sales(
         self, *, day_from: date, as_of: date, timezone: str
-    ) -> list[tuple[date, UUID, Decimal, Decimal, Decimal, int]]:
+    ) -> list[tuple[date, UUID, Decimal, Decimal, Decimal, int, Decimal]]:
         rows = self.session.execute(
             _SALES_AS_OF,
             {
@@ -779,6 +849,7 @@ class SaleHistoryRepository:
                 Decimal(row.revenue),
                 Decimal(row.cogs),
                 int(row.sale_count),
+                Decimal(row.margin_revenue),
             )
             for row in rows
         ]

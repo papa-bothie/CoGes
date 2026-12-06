@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
@@ -75,3 +76,90 @@ test("« Changer les prix » sans le droit : le prix de vente seul", async ({ pa
   expect(seen.unit_price).toMatch(/^1200/);
   expect(seen.cost_price).toMatch(/^600/);
 });
+
+/**
+ * Prix d'achat facultatif (prompt 46, bloc P, ADR 0138) : une personne qui ajoute des
+ * articles l'enregistre sans prix d'achat ; le gérant le retrouve dans « À compléter » et
+ * le renseigne, la fiche montre alors ce qu'il a payé.
+ */
+test("un article créé sans prix d'achat, complété par le gérant", async ({ page, request }) => {
+  const client = await managerApi(request);
+  const role = await client.post("/roles", {
+    name: `Rayon ${crypto.randomUUID().slice(0, 6)}`,
+    permissions: [
+      "products:read",
+      "products:create",
+      "categories:read",
+      "inventory:read",
+      "inventory:create",
+    ],
+  });
+  const email = `sans-prix-${Date.now()}@${E2E.slug}.example.com`;
+  const password = "sans-prix-2026";
+  await client.post("/users", { email, full_name: "Sans Prix", password, role_ids: [role.id] });
+  const name = `Savon sans prix ${crypto.randomUUID().slice(0, 6)}`;
+
+  await page.goto("/login");
+  await loginThroughUi(page, { slug: E2E.slug, email, password });
+  await expect(page).toHaveURL(/\/(dashboard|products)/, { timeout: 30_000 });
+  await page.goto("/products/new");
+  await page.getByLabel("Nom de l'article").fill(name);
+  await page.getByLabel("Prix de vente (F)").fill("500");
+  await expect(
+    page.getByText("Laissez vide si vous ne le connaissez pas", { exact: false }),
+  ).toBeVisible();
+  const stock = page.getByLabel("Quantité en stock");
+  await stock.fill("6");
+  await page.getByRole("button", { name: "Enregistrer l'article" }).click();
+  await expect(page.getByText(name).first()).toBeVisible();
+  await page.context().clearCookies();
+
+  await page.goto("/login");
+  await loginThroughUi(page, E2E);
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+  await page.goto("/inventory/a-completer");
+  const row = page.getByRole("listitem").filter({ hasText: name });
+  await row.getByRole("button", { name: "Renseigner le prix d'achat" }).click();
+  await row.getByLabel("Prix d'achat (F)").fill("350");
+  await row.getByRole("button", { name: "Enregistrer le prix d'achat" }).click();
+  await expect(
+    page.getByText(`Prix d'achat de ${name} enregistré`, { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: name })).toHaveCount(0);
+
+  const products = await client.get(`/products?search=${encodeURIComponent(name)}`);
+  const id = products.items[0].id as string;
+  await page.goto(`/products/${id}`);
+  await expect(page.getByText(/^Acheté 350/)).toBeVisible();
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`« À compléter » sans violation axe à 360 px (${scheme})`, async ({ page, request }) => {
+    const client = await managerApi(request);
+    await client.post("/inventory/products", {
+      name: `Sans prix axe ${crypto.randomUUID().slice(0, 6)}`,
+      unit_price: "700",
+      opening_qty: "3",
+    });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto("/login");
+    await loginThroughUi(page, E2E);
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+    await page.goto("/inventory/a-completer");
+    await expect(page.getByRole("heading", { level: 1, name: "À compléter" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Renseigner le prix d'achat" }).first(),
+    ).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      results.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? "")),
+    ).toEqual([]);
+  });
+}

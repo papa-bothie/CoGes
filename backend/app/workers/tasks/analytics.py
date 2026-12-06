@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_analytics_session_factory
 from app.core.events.inbox import Event, handle
+from app.core.events.types import EventType
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.modules.analytics import service as analytics_service
 from app.modules.dashboard import service as dashboard_service
@@ -35,6 +36,21 @@ logger = logging.getLogger(__name__)
 #: Nom du consommateur dans `processed_events`. Il identifie **l'effet**, pas la
 #: tâche : deux tâches qui produiraient le même effet devraient partager ce nom.
 CONSUMER = "analytics.facts"
+
+
+def _days(session: Session, ctx: TenantContext, event: Event) -> list[date]:
+    """Jours à réécrire : `sale_days` d'un prix renseigné (ADR 0138), sinon `sold_at`."""
+    if event.event_type is EventType.COST_VALUED:
+        raw_days = event.payload.get("sale_days")
+        if not isinstance(raw_days, list):
+            logger.error(
+                "Événement sans `sale_days` : aucun jour à reconstruire",
+                extra={"event_id": event.id, "event_type": event.event_type.value},
+            )
+            return []
+        return [date.fromisoformat(str(day)) for day in raw_days]
+    day = _sold_day(session, ctx, event)
+    return [] if day is None else [day]
 
 
 def _sold_day(session: Session, ctx: TenantContext, event: Event) -> date | None:
@@ -64,13 +80,16 @@ def rebuild_sale_day(self: Any, **message: Any) -> str:
     factory = get_analytics_session_factory()
 
     def _rebuild(session: Session, ctx: TenantContext, received: Event) -> None:
-        day = _sold_day(session, ctx, received)
-        if day is None:
+        days = _days(session, ctx, received)
+        if not days:
             return
-        analytics_service.rebuild_days(session, ctx, days=[day])
+        analytics_service.rebuild_days(session, ctx, days=days)
         logger.info(
             "Faits reconstruits",
-            extra={"company_id": str(ctx.company_id), "day": day.isoformat()},
+            extra={
+                "company_id": str(ctx.company_id),
+                "days": [day.isoformat() for day in days],
+            },
         )
 
     try:

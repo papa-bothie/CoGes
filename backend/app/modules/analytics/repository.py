@@ -50,7 +50,10 @@ _REBUILD_CTES = """
          SELECT ri.company_id, ri.sale_item_id,
                 SUM(ri.qty)                                AS returned_qty,
                 SUM(ri.refund_amount - ri.tax_refund)      AS refund_net_amount,
-                SUM(round(ri.qty * ri.unit_cost, 2))       AS cogs_returned
+                -- Coût connu seulement : une ligne à coût inconnu sort du bénéfice
+                -- entière, jamais comptée à 0 F (ADR 0138).
+                SUM(CASE WHEN ri.cost_unknown THEN 0
+                         ELSE round(ri.qty * ri.unit_cost, 2) END) AS cogs_returned
            FROM sale_return_items ri
            JOIN sale_returns r
              ON r.company_id = ri.company_id AND r.id = ri.return_id
@@ -65,7 +68,9 @@ _REBUILD_CTES = """
                 round(si.qty * si.unit_price, 2)  AS gross_revenue,
                 si.discount,
                 si.tax_amount,
-                round(si.qty * si.unit_cost, 2)   AS cogs_gross,
+                CASE WHEN si.cost_unknown THEN 0
+                     ELSE round(si.qty * si.unit_cost, 2) END AS cogs_gross,
+                si.cost_unknown,
                 COALESCE(rt.returned_qty, 0)      AS returned_qty,
                 COALESCE(rt.refund_net_amount, 0) AS refund_net_amount,
                 COALESCE(rt.cogs_returned, 0)     AS cogs_returned
@@ -88,7 +93,7 @@ _UPSERT_FACTS = text(
          company_id, day, product_id, category_id,
          qty_sold, returned_qty, net_qty_sold,
          gross_revenue, discount_total, tax_total, refund_net_amount, net_revenue,
-         cogs_gross, cogs_returned, cogs_net, sale_count, built_at)
+         cogs_gross, cogs_returned, cogs_net, unknown_cost_revenue, sale_count, built_at)
     SELECT company_id, day, product_id, category_id,
            SUM(qty)                                                  AS qty_sold,
            SUM(returned_qty)                                         AS returned_qty,
@@ -101,6 +106,9 @@ _UPSERT_FACTS = text(
            SUM(cogs_gross)                                           AS cogs_gross,
            SUM(cogs_returned)                                        AS cogs_returned,
            SUM(cogs_gross) - SUM(cogs_returned)                      AS cogs_net,
+           SUM(CASE WHEN cost_unknown
+                    THEN gross_revenue - discount - refund_net_amount
+                    ELSE 0 END)                                      AS unknown_cost_revenue,
            COUNT(DISTINCT sale_id)                                   AS sale_count,
            now()
       FROM lignes
@@ -112,6 +120,7 @@ _UPSERT_FACTS = text(
          tax_total = EXCLUDED.tax_total, refund_net_amount = EXCLUDED.refund_net_amount,
          net_revenue = EXCLUDED.net_revenue, cogs_gross = EXCLUDED.cogs_gross,
          cogs_returned = EXCLUDED.cogs_returned, cogs_net = EXCLUDED.cogs_net,
+         unknown_cost_revenue = EXCLUDED.unknown_cost_revenue,
          sale_count = EXCLUDED.sale_count, built_at = now()
     """
 )
@@ -139,7 +148,8 @@ _PERIOD_TOTALS = text(
            COALESCE(SUM(net_revenue), 0)       AS net_revenue,
            COALESCE(SUM(cogs_gross), 0)        AS cogs_gross,
            COALESCE(SUM(cogs_returned), 0)     AS cogs_returned,
-           COALESCE(SUM(cogs_net), 0)          AS cogs_net
+           COALESCE(SUM(cogs_net), 0)          AS cogs_net,
+           COALESCE(SUM(unknown_cost_revenue), 0) AS unknown_cost_revenue
       FROM daily_sales_facts
      WHERE company_id = :company_id
        AND day BETWEEN :period_from AND :period_to
@@ -150,7 +160,7 @@ _DAILY_SERIES = text(
     """
     SELECT day,
            COALESCE(SUM(net_revenue), 0)              AS net_revenue,
-           COALESCE(SUM(net_revenue - cogs_net), 0)   AS margin
+           COALESCE(SUM(net_revenue - unknown_cost_revenue - cogs_net), 0) AS margin
       FROM daily_sales_facts
      WHERE company_id = :company_id
        AND day BETWEEN :period_from AND :period_to
@@ -171,7 +181,8 @@ _PRODUCT_TOTALS = text(
     SELECT f.product_id,
            p.name                                   AS product_name,
            COALESCE(SUM(f.net_revenue), 0)          AS net_revenue,
-           COALESCE(SUM(f.net_revenue - f.cogs_net), 0) AS margin,
+           COALESCE(SUM(f.net_revenue - f.unknown_cost_revenue - f.cogs_net), 0) AS margin,
+           COALESCE(SUM(f.unknown_cost_revenue), 0) AS unknown_cost_revenue,
            COALESCE(SUM(f.net_qty_sold), 0)         AS net_qty_sold,
            COALESCE(SUM(f.sale_count), 0)           AS sale_count
       FROM daily_sales_facts f
@@ -226,6 +237,7 @@ class DailySalesFactRepository:
             "cogs_gross": Decimal(row.cogs_gross),
             "cogs_returned": Decimal(row.cogs_returned),
             "cogs_net": Decimal(row.cogs_net),
+            "unknown_cost_revenue": Decimal(row.unknown_cost_revenue),
         }
 
     def daily_series(
@@ -258,6 +270,7 @@ class DailySalesFactRepository:
                 "product_name": row.product_name,
                 "net_revenue": Decimal(row.net_revenue),
                 "margin": Decimal(row.margin),
+                "unknown_cost_revenue": Decimal(row.unknown_cost_revenue),
                 "net_qty_sold": Decimal(row.net_qty_sold),
                 "sale_count": int(row.sale_count),
             }

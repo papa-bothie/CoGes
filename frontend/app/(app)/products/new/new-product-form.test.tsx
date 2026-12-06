@@ -61,7 +61,7 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     renderWithClient(<NewProductForm />);
     await userEvent.type(screen.getByLabelText("Nom de l'article"), "Riz brisé 25 kg");
     await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "15500");
-    await userEvent.type(screen.getByLabelText("Prix d'achat (F)"), "14000");
+    await userEvent.type(screen.getByLabelText("Prix d'achat (facultatif)"), "14000");
     await userEvent.click(screen.getByRole("button", { name: "Sac" }));
     await userEvent.click(await screen.findByRole("button", { name: "Céréales" }));
     const stock = screen.getByLabelText("Quantité en stock");
@@ -88,15 +88,42 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     });
   });
 
-  it("garde le bouton grisé tant qu'un stock n'a pas de prix d'achat", async () => {
+  it("enregistre un stock sans prix d'achat, à coût inconnu (ADR 0138)", async () => {
     renderWithClient(<NewProductForm />);
     await userEvent.type(screen.getByLabelText("Nom de l'article"), "Savon");
     await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "300");
     const stock = screen.getByLabelText("Quantité en stock");
     await userEvent.clear(stock);
     await userEvent.type(stock, "10");
-    expect(screen.getByRole("button", { name: "Enregistrer l'article" })).toBeDisabled();
-    expect(screen.getByText("Indiquez le prix d'achat pour compter ce stock")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Laissez vide si vous ne le connaissez pas : le bénéfice sera calculé quand le gérant l'aura renseigné.",
+      ),
+    ).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Enregistrer l'article" });
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/products",
+      expect.objectContaining({
+        body: expect.objectContaining({ cost_price: null, opening_qty: "10" }),
+      }),
+    );
+  });
+
+  it("envoie un prix d'achat de 0 tel quel : gratuit n'est pas inconnu", async () => {
+    renderWithClient(<NewProductForm />);
+    await userEvent.type(screen.getByLabelText("Nom de l'article"), "Échantillon");
+    await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "300");
+    await userEvent.type(screen.getByLabelText("Prix d'achat (facultatif)"), "0");
+    const stock = screen.getByLabelText("Quantité en stock");
+    await userEvent.clear(stock);
+    await userEvent.type(stock, "2");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'article" }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/products",
+      expect.objectContaining({ body: expect.objectContaining({ cost_price: "0" }) }),
+    );
   });
 
   it("envoie la description sans les espaces de bord et compte les caractères", async () => {

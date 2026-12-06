@@ -101,7 +101,7 @@ test("créer un article : seuls le nom et les deux prix se tapent", async ({ pag
   await run.tap(page.getByRole("link", { name: "Nouvel article" }));
   await run.type(page.getByLabel("Nom de l'article"), name);
   await run.type(page.getByLabel("Prix de vente (F)"), "500");
-  await run.type(page.getByLabel("Prix d'achat (F)"), "350");
+  await run.type(page.getByLabel("Prix d'achat (facultatif)"), "350");
   // Le stock d'ouverture au compteur, sans clavier.
   for (let i = 0; i < 3; i += 1) {
     await run.tap(page.getByRole("button", { name: `Ajouter un ${name}` }).first());

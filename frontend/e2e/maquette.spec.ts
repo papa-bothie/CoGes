@@ -214,7 +214,7 @@ const STATES: Record<string, (page: Page, request: APIRequestContext) => Promise
   "09": async (page) => {
     await page.getByLabel("Nom de l'article").fill("Riz brisé 25 kg");
     await page.getByLabel("Prix de vente (F)").fill("15500");
-    await page.getByLabel("Prix d'achat (F)").fill("14000");
+    await page.getByLabel("Prix d'achat (facultatif)").fill("14000");
     await page.getByRole("button", { name: "Sac", exact: true }).click();
     await page.getByRole("button", { name: "Céréales", exact: true }).click();
     await page.getByLabel("Quantité en stock").fill("10");
@@ -237,7 +237,7 @@ const STATES: Record<string, (page: Page, request: APIRequestContext) => Promise
     ] as const) {
       await page.getByRole("button", { name: `+ ${name}`, exact: true }).click();
       await page.getByLabel(`Quantité : ${name}`).fill(qty);
-      await page.getByLabel(`Prix d'achat (F) : ${name}`).fill(cost);
+      await page.getByLabel(`Prix d'achat (facultatif) : ${name}`).fill(cost);
     }
     await expect(page.getByText("167 600 F")).toBeVisible();
   },

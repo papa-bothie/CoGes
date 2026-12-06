@@ -39,7 +39,7 @@ test("ajouter un fournisseur ; sa fiche dit ce qu'on lui doit et ce qu'il livre"
   await page.getByLabel("Chercher un autre article").fill(product.name);
   await page.getByRole("button", { name: `+ ${product.name}` }).click();
   await page.getByLabel(`Quantité : ${product.name}`).fill("10");
-  await page.getByLabel(`Prix d'achat (F) : ${product.name}`).fill("700");
+  await page.getByLabel(`Prix d'achat (facultatif) : ${product.name}`).fill("700");
   await page.getByRole("button", { name: "Enregistrer la livraison" }).click();
   await expect(page.getByRole("heading", { name: "Livraison enregistrée" })).toBeVisible();
 
