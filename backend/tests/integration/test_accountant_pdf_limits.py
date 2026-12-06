@@ -337,3 +337,40 @@ def test_the_worker_reads_in_a_read_only_repeatable_read_transaction(
         export_id, _ = _request(api_client, token, kind, **period)
         assert export_tasks.build_sales(**_task(enqueued, export_id)) == "ready"
     assert seen == [("repeatable read", "on")] * 2
+
+
+# ------------------------------------------------ coûts par article (ADR 0137)
+
+
+def test_a_queued_stock_pdf_keeps_its_requesters_view_of_costs(
+    api_client: TestClient,
+    token: str,
+    shop: Shop,
+    enqueued: list[tuple[str, dict[str, Any]]],
+    workers_bound_to_test_database: None,
+) -> None:
+    """Le worker ne consulte aucun droit : la vue des coûts est figée à la demande. Le PDF
+    détaillé du gérant n'est ni listé ni téléchargeable par le comptable."""
+    from uuid import uuid4
+
+    from tests.conftest import create_user_with_role
+
+    accountant = create_user_with_role(
+        api_client, token, shop.company, role="comptable", email=f"c-{uuid4().hex[:8]}@t.sn"
+    )
+    mine, _ = _request(api_client, token, "stock")
+    theirs, _ = _request(api_client, accountant, "stock")
+    for export_id in (mine, theirs):
+        assert export_tasks.build_sales(**_task(enqueued, export_id)) == "ready"
+
+    full = api_client.get(f"/api/v1/exports/{mine}/file", headers=auth_headers(token))
+    assert "COÛT MOYEN" in _text(full.content)
+
+    listed = api_client.get("/api/v1/exports", headers=auth_headers(accountant)).json()["items"]
+    assert mine not in {row["id"] for row in listed}
+    assert theirs in {row["id"] for row in listed}
+    hidden = api_client.get(f"/api/v1/exports/{mine}/file", headers=auth_headers(accountant))
+    assert hidden.status_code == 404
+    own = api_client.get(f"/api/v1/exports/{theirs}/file", headers=auth_headers(accountant))
+    text = _text(own.content)
+    assert "COÛT MOYEN" not in text and "Valeur totale du stock" in text

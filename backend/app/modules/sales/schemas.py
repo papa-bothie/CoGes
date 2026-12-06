@@ -20,6 +20,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.clock import ZonedDatetime
+from app.core.costs import ARTICLE_COST
 from app.core.money import Amount, Quantity, Rate, UnitCost
 from app.modules.finance.schemas import (
     DebtRead,
@@ -169,8 +170,8 @@ class SaleItemRead(BaseModel):
     #: `unit_price` différent du prix de la fiche : la caisse l'a changé.
     price_changed: bool
     price_reason: str | None
-    #: `numeric(14,4)` : le CMP a besoin de quatre décimales.
-    unit_cost: UnitCost
+    #: `numeric(14,4)` : le CMP a besoin de quatre décimales. Au gérant seul (ADR 0137).
+    unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
     discount: Amount
     tax_rate: Rate
     net_amount: Amount
@@ -490,8 +491,8 @@ class SaleReturnItemRead(BaseModel):
     #: TTC, calculé au prix et au taux historiques de la ligne (§ 4.7).
     refund_amount: Amount
     tax_refund: Amount
-    #: Coût auquel la marchandise est sortie, pas le CMP du jour (§ 5.3).
-    unit_cost: UnitCost
+    #: Coût auquel la marchandise est sortie, pas le CMP du jour (§ 5.3). Au gérant seul.
+    unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
 
 
 class SaleReturnRead(BaseModel):

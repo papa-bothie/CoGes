@@ -19,6 +19,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from app.core.costs import ARTICLE_COST, TOTAL_COST
 from app.core.money import Amount, Quantity, UnitCost
 from app.modules.finance.schemas import PaymentMethod
 from app.modules.products.schemas import ProductCreate, ProductPhoto, ProductRead, ProductUnit
@@ -162,7 +163,8 @@ class MovementRead(BaseModel):
     product_id: UUID
     type: MovementType
     qty_delta: Quantity
-    unit_cost: UnitCost
+    #: Coût du mouvement : au gérant seul (ADR 0137).
+    unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
     ref_type: str | None
     ref_id: UUID | None
     reversal_of_movement_id: UUID | None
@@ -202,8 +204,9 @@ class StockLine(BaseModel):
     category_id: UUID | None
     category_name: str | None
     qty_on_hand: Quantity
-    avg_cost: UnitCost
-    stock_value: Amount
+    #: Coût moyen et valeur de la ligne : au gérant seul (ADR 0137).
+    avg_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    stock_value: Annotated[Amount | None, ARTICLE_COST]
     reorder_point: Quantity | None
     status: StockStatus
     last_movement_at: datetime | None
@@ -236,8 +239,9 @@ class ScannedProduct(BaseModel):
     category_name: str | None
     is_stock_tracked: bool
     qty_on_hand: Quantity
-    avg_cost: UnitCost
-    last_purchase_cost: UnitCost | None
+    #: Au gérant seul (ADR 0137) : pour les autres, le prix d'achat se tape sans être prérempli.
+    avg_cost: Annotated[UnitCost | None, ARTICLE_COST]
+    last_purchase_cost: Annotated[UnitCost | None, ARTICLE_COST]
     unit_price: Amount | None
 
 
@@ -257,7 +261,7 @@ class StockRebuildLine(BaseModel):
 
     product_id: UUID
     qty_ecart: Quantity
-    avg_ecart: UnitCost
+    avg_ecart: Annotated[UnitCost | None, ARTICLE_COST]
 
 
 class NewProductCreate(ProductCreate):
@@ -298,8 +302,9 @@ class StockSummary(BaseModel):
 
     #: Articles qui ont une ligne de stock (un article jamais entré n'en a pas).
     product_count: int
-    #: Valeur au prix d'achat moyen (CMP), comme la valorisation du § 5.6.
-    stock_value: Amount
+    #: Valeur au prix d'achat moyen (CMP), comme la valorisation du § 5.6. Totale : au gérant
+    #: et à qui voit les bénéfices (`analytics:read`), jamais au vendeur (ADR 0137).
+    stock_value: Annotated[Amount | None, TOTAL_COST]
     low_count: int
     out_count: int
 
@@ -356,7 +361,8 @@ class DeliveryLineRead(BaseModel):
     product_id: UUID
     movement_id: UUID
     qty: Quantity
-    unit_cost: UnitCost
+    #: Tapé par celui qui reçoit, jamais réaffiché sans `costs:read` (ADR 0137).
+    unit_cost: Annotated[UnitCost | None, ARTICLE_COST]
 
 
 class DeliveryRead(BaseModel):

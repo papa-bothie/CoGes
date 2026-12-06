@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.core import costs
 from app.core.errors import (
     BusinessRuleError,
     CogesError,
@@ -259,6 +260,7 @@ def _product_rows(session: Session, ctx: TenantContext) -> list[list[Any]]:
         )
     )
     category_names = categories_service.paths_by_id(session, ctx)
+    sees_costs = costs.can_see_costs(ctx)
     return [
         [
             product.sku,
@@ -269,7 +271,8 @@ def _product_rows(session: Session, ctx: TenantContext) -> list[list[Any]]:
             product.unit,
             product.barcode,
             product.default_tax_rate,
-            price.cost_price if price else None,
+            # Vide sans `costs:read` (ADR 0137) : la colonne reste, l'import la relit.
+            price.cost_price if price and sees_costs else None,
             product.reorder_point,
             product.is_stock_tracked,
             None,
@@ -342,7 +345,15 @@ def visible_exports(ctx: TenantContext) -> list[tuple[str, tuple[str, ...]]]:
 def _can_see(ctx: TenantContext, export: ExportFile) -> bool:
     return any(
         export.kind == kind and export.format in formats for kind, formats in visible_exports(ctx)
-    )
+    ) and _sees_its_costs(ctx, export)
+
+
+def _sees_its_costs(ctx: TenantContext, export: ExportFile) -> bool:
+    """L'état du stock du gérant porte les coûts par article : jamais ouvert à un autre
+    (ADR 0137). Les autres documents n'en portent aucun."""
+    if export.kind != "stock":
+        return True
+    return costs.can_read_view(ctx, export.params.get("costs"))
 
 
 def require_any_export_right(ctx: TenantContext) -> None:
@@ -427,9 +438,13 @@ def request_pdf_export(
             kind=payload.kind,
             format="pdf",
             params={
-                key: day.isoformat()
-                for key, day in (("date_from", payload.date_from), ("date_to", payload.date_to))
-                if day is not None
+                **{
+                    key: day.isoformat()
+                    for key, day in (("date_from", payload.date_from), ("date_to", payload.date_to))
+                    if day is not None
+                },
+                # Ce que le demandeur voit des coûts, figé pour le worker (ADR 0137).
+                **({"costs": costs.view(ctx)} if payload.kind == "stock" else {}),
             },
             requested_by=ctx.user_id,
         )
@@ -597,6 +612,8 @@ def _render_pdf(session: Session, ctx: TenantContext, export: ExportFile) -> Bui
             export.kind,
             period_from=_day(export.params.get("date_from")),
             period_to=_day(export.params.get("date_to")),
+            # Sans vue gardée (demande d'avant l'ADR 0137) : aucun coût.
+            cost_view=str(export.params.get("costs", costs.NONE)),
         )
     except analytics_service.DocumentTooLongError as refused:
         return BuiltExport(None, None, 0, refused.message)
@@ -630,7 +647,8 @@ def get_export(session: Session, ctx: TenantContext, export_id: UUID) -> ExportF
 
 def list_exports(session: Session, ctx: TenantContext, *, limit: int = 20) -> Sequence[ExportFile]:
     require_any_export_right(ctx)
-    return ExportFileRepository(session, ctx).recent(limit=limit, visible=visible_exports(ctx))
+    recent = ExportFileRepository(session, ctx).recent(limit=limit, visible=visible_exports(ctx))
+    return [export for export in recent if _sees_its_costs(ctx, export)]
 
 
 def export_content(session: Session, ctx: TenantContext, export_id: UUID) -> ExportedFile:

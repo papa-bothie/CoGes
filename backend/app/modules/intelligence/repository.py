@@ -28,6 +28,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core import costs
 from app.core.repository import MAX_PAGE_SIZE, TenantRepository
 from app.core.tenancy import TenantContext
 from app.modules.intelligence.models import Forecast, Insight, MlFeatureSnapshot
@@ -294,7 +295,15 @@ class InsightRepository(TenantRepository[Insight]):
             filters.append(Insight.severity == severity)
         if insight_type is not None:
             filters.append(Insight.insight_type == insight_type)
+        filters.extend(self._cost_guard())
         return filters
+
+    def _cost_guard(self) -> list[ColumnElement[bool]]:
+        """Sans `costs:read`, les avis qui donnent une marge par article n'existent pas
+        pour le lecteur (ADR 0137) : même règle de visibilité que l'entreprise."""
+        if costs.can_see_costs(self.ctx):
+            return []
+        return [Insight.insight_type.not_in(sorted(costs.RESERVED_INSIGHT_TYPES))]
 
     def page_visible(
         self,
@@ -359,7 +368,7 @@ class InsightRepository(TenantRepository[Insight]):
         return self.session.execute(stmt).scalar_one_or_none()
 
     def get_for_update(self, insight_id: UUID) -> Insight | None:
-        stmt = self._select().where(Insight.id == insight_id).with_for_update()
+        stmt = self._select().where(Insight.id == insight_id, *self._cost_guard()).with_for_update()
         return self.session.execute(stmt).scalar_one_or_none()
 
 

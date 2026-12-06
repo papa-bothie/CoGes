@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
 
-from app.core import idempotency
+from app.core import costs, idempotency
 from app.core.deps import TenantSession, client_ip, require_permission
 from app.core.idempotency import IdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
@@ -63,7 +63,9 @@ def list_stock(
         category_id=category_id,
         search=search,
     )
-    return StockPage(items=items, page=page, page_size=page_size, total=total)
+    return costs.mask(
+        StockPage(items=items, page=page, page_size=page_size, total=total), tenant.ctx
+    )
 
 
 @router.get("/stock/summary", response_model=StockSummary)
@@ -71,7 +73,7 @@ def stock_summary(
     tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
 ) -> StockSummary:
     """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés."""
-    return service.stock_summary(tenant.session, tenant.ctx)
+    return costs.mask(service.stock_summary(tenant.session, tenant.ctx), tenant.ctx)
 
 
 @router.get("/movements", response_model=MovementPage)
@@ -95,11 +97,14 @@ def list_movements(
         date_from=date_from,
         date_to=date_to,
     )
-    return MovementPage(
-        items=[MovementRead.model_validate(movement) for movement in rows],
-        page=page,
-        page_size=page_size,
-        total=total,
+    return costs.mask(
+        MovementPage(
+            items=[MovementRead.model_validate(movement) for movement in rows],
+            page=page,
+            page_size=page_size,
+            total=total,
+        ),
+        tenant.ctx,
     )
 
 
@@ -122,7 +127,7 @@ def record_movement(
         idempotency_key=idempotency_key,
         ip_address=client_ip(request),
     )
-    return MovementRead.model_validate(movement)
+    return costs.mask(MovementRead.model_validate(movement), tenant.ctx)
 
 
 @router.get("/products/by-barcode/{code}", response_model=ScannedProduct)
@@ -137,7 +142,7 @@ def find_product_by_code(
     `invalid_barcode`. Rien : 404 `product_not_found`, `deleted_product` vrai si un
     article supprimé le portait.
     """
-    return service.find_by_code(tenant.session, tenant.ctx, code)
+    return costs.mask(service.find_by_code(tenant.session, tenant.ctx, code), tenant.ctx)
 
 
 @router.post("/products", response_model=NewProductRead, status_code=status.HTTP_201_CREATED)
@@ -152,8 +157,11 @@ def create_product_with_stock(
     Sans référence ni code-barres, le serveur attribue `ART-0001` et un EAN-13 interne.
     Une quantité positive exige le prix d'achat, qui valorise le mouvement `initial`.
     """
-    return service.create_product_with_stock(
-        tenant.session, tenant.ctx, payload, ip_address=client_ip(request)
+    return costs.mask(
+        service.create_product_with_stock(
+            tenant.session, tenant.ctx, payload, ip_address=client_ip(request)
+        ),
+        tenant.ctx,
     )
 
 
@@ -192,7 +200,8 @@ def receive_delivery(
         tenant.ctx,
         key=idempotency_key,
         status_code=status.HTTP_201_CREATED,
-        model=delivery,
+        # Masquée avant d'être gardée : le rejeu ne rend pas plus que la première réponse.
+        model=costs.mask(delivery, tenant.ctx),
     )
 
 
@@ -214,4 +223,4 @@ def reverse_movement(
     reversal = service.reverse_movement(
         tenant.session, tenant.ctx, movement_id, ip_address=client_ip(request)
     )
-    return MovementRead.model_validate(reversal)
+    return costs.mask(MovementRead.model_validate(reversal), tenant.ctx)

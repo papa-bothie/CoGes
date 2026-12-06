@@ -23,6 +23,7 @@ import { SecondaryAction, SecondaryLink } from "@/components/kit/secondary-actio
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
+import { COSTS_READ, visibleRanks, type RankMetric } from "@/lib/costs";
 import { useTableParams } from "@/hooks/use-table-params";
 import { withFrom } from "@/lib/back-target";
 import { api, unwrap } from "@/lib/api/client";
@@ -298,9 +299,6 @@ function AdviceCard({ insight, onExplain }: { insight: Insight; onExplain: () =>
   );
 }
 
-type RankMetric = "margin" | "quantity" | "revenue" | "days_since_last_sale";
-const RANKS: readonly RankMetric[] = ["margin", "quantity", "revenue", "days_since_last_sale"];
-
 /** Poids d'une barre : la partie entière de la valeur, pour la largeur seulement. */
 function weight(value: string): number {
   return Math.max(0, Number(value.split(".")[0] ?? "0"));
@@ -308,7 +306,10 @@ function weight(value: string): number {
 
 function BestArticles() {
   const { currency, timeZone } = useCompanyLocale();
-  const [metric, setMetric] = useState<RankMetric>("margin");
+  // « Gagné » classe les articles par leur gain : au gérant seul (ADR 0137).
+  const canSeeCosts = usePermission(COSTS_READ);
+  const ranks = visibleRanks(canSeeCosts);
+  const [metric, setMetric] = useState<RankMetric>(canSeeCosts ? "margin" : "quantity");
   const today = todayIn(timeZone);
   const params = { metric, from: `${today.slice(0, 8)}01`, to: today, limit: 5 };
   const ranking = useQuery({
@@ -327,7 +328,7 @@ function BestArticles() {
   return (
     <KitCard>
       <div role="group" aria-label={t.views.best} className="mb-5 flex flex-wrap gap-2">
-        {RANKS.map((item) => (
+        {ranks.map((item) => (
           <Chip
             key={item}
             rubrique="conseils"

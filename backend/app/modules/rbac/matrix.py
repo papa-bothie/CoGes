@@ -19,7 +19,10 @@ Arbitrages consignés dans l'ADR :
 * le fil d'alertes est **personnel** : chacun lit et marque le sien, donc les trois
   rôles portent `notifications:read` et `notifications:update`. En revanche
   `system:read` — la santé du chemin asynchrone — reste au gérant seul : ce n'est ni
-  une information comptable, ni une information de caisse (ADR 0032).
+  une information comptable, ni une information de caisse (ADR 0032) ;
+* `costs:read` — le prix d'achat et le gain **par article** — est au gérant sans
+  exception (ADR 0137) : dans aucune ligne de la grille, jamais à un rôle sur mesure, pas
+  même à l'accès support. Les bénéfices globaux restent à `analytics:read`.
 """
 
 from __future__ import annotations
@@ -124,7 +127,7 @@ SYSTEM_ROLES: Final[dict[str, frozenset[str] | None]] = {
 
 #: Grille « Qui peut faire quoi » (écran 24c, ADR 0075, regroupée par l'ADR 0099) : une
 #: ligne = un geste du commerçant, cochée pour un rôle quand il porte **toutes** ses
-#: permissions. Tout droit du catalogue, sauf `users:` et `roles:`, appartient à au moins
+#: permissions. Tout droit du catalogue, sauf `roles:` et `costs:read`, appartient à au moins
 #: une ligne (test-registre) ; le vendeur et le comptable par défaut sont exactement une
 #: somme de lignes. Les lignes partagent parfois un droit (`debts:create`, `debts:read`,
 #: `payments:read`) : décocher l'une le garde tant qu'une autre **cochée** le demande, jamais

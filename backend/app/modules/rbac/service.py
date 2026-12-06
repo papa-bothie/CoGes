@@ -120,7 +120,9 @@ def _resolve_permission_ids(session: Session, codes: Sequence[str]) -> list[UUID
 _MANAGER_ONLY_PREFIXES = ("users:", "roles:")
 #: Les réglages de l'entreprise et la santé du système restent eux aussi au gérant
 #: (ADR 0007, 0032) : ligne verrouillée de la grille, refusée à un rôle sur mesure (0099).
-_MANAGER_ONLY_CODES = frozenset({"company:update", "system:read"})
+#: Le prix d'achat et le gain par article (`costs:read`, ADR 0137) : gérant sans exception,
+#: dans aucune ligne de la grille.
+_MANAGER_ONLY_CODES = frozenset({"company:update", "system:read", "costs:read"})
 
 
 def _assert_no_manager_only_rights(codes: Sequence[str]) -> None:

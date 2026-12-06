@@ -25,7 +25,7 @@ import httpx
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import cloudinary, queue
+from app.core import cloudinary, costs, queue
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import CODE_ATTEMPTS, format_code, internal_ean13
 from app.core.config import get_settings
@@ -567,6 +567,14 @@ def change_price(
     `product_prices_no_overlap` le garantit même en concurrence.
     """
     product = get_product(session, ctx, product_id)
+    sees_costs = costs.can_see_costs(ctx)
+    if not sees_costs and "cost_price" in payload.model_fields_set:
+        # Le prix d'achat est au gérant seul (ADR 0137) : qui change le prix de vente sans
+        # lui garde le prix d'achat en cours, sans pouvoir le lire ni le changer.
+        raise PermissionDeniedError(
+            "Le prix d'achat se change par le gérant.",
+            details={"permission": costs.COSTS_READ},
+        )
     prices = ProductPriceRepository(session, ctx)
     # Retenu avant l'écriture : un rejet de `product_prices_no_overlap` annule la
     # transaction, et relire un attribut expiré échouerait à son tour.
@@ -585,7 +593,11 @@ def change_price(
             company_id=ctx.company_id,
             product_id=product.id,
             unit_price=payload.unit_price,
-            cost_price=payload.cost_price,
+            cost_price=(
+                payload.cost_price
+                if sees_costs
+                else (None if previous is None else previous.cost_price)
+            ),
             created_by=ctx.user_id,
         )
     )

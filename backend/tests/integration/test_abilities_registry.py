@@ -24,8 +24,9 @@ from app.modules.rbac.matrix import (
 
 pytestmark = pytest.mark.integration
 
-#: Hors grille : qui gère les rôles peut se donner tout le reste (ADR 0075, 0088).
-OUTSIDE_THE_GRID = ("roles:",)
+#: Hors grille : qui gère les rôles peut se donner tout le reste (ADR 0075, 0088) ; le prix
+#: d'achat et le gain par article sont au gérant sans exception (ADR 0137).
+OUTSIDE_THE_GRID = ("roles:", "costs:read")
 
 
 def _catalogue(session_factory: sessionmaker[Any]) -> set[str]:
@@ -59,6 +60,10 @@ def test_no_line_names_an_unknown_right(session_factory: sessionmaker[Any]) -> N
 def test_each_default_role_is_exactly_a_sum_of_lines(role: str, rights: frozenset[str]) -> None:
     checked = {key for key, (_, needed) in ABILITIES.items() if needed <= rights}
     assert _union(checked) == set(rights), role
+
+
+def test_costs_read_is_in_no_line() -> None:
+    assert all("costs:read" not in needed for _, needed in ABILITIES.values())
 
 
 def test_locked_lines() -> None:

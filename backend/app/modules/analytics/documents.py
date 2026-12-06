@@ -376,7 +376,27 @@ def render_stock(report: StockReport) -> bytes:
     story: list[Flowable] = []
     if not report.lines:
         story.append(_empty("Aucun article."))
+    elif not report.detailed:
+        # Sans `costs:read` : les quantités et la valeur totale seulement (ADR 0137).
+        total = "" if report.total_value is None else amount(report.total_value, cur)
+        story.extend(
+            _table(
+                ["Article", "Rayon", "Quantité"],
+                [
+                    [
+                        line.name,
+                        line.category,
+                        qty_with_unit(line.qty, line.unit) if line.tracked else "non suivi",
+                    ]
+                    for line in report.lines
+                ],
+                [WIDTH - 70 * mm, 40 * mm, 30 * mm],
+                numeric_from=2,
+                total=["Valeur totale du stock", "", total] if total else None,
+            )
+        )
     else:
+        assert report.total_value is not None
         story.extend(
             _table(
                 ["Article", "Rayon", "Quantité", "Coût moyen", "Valeur"],
@@ -385,8 +405,8 @@ def render_stock(report: StockReport) -> bytes:
                         line.name,
                         line.category,
                         qty_with_unit(line.qty, line.unit) if line.tracked else "non suivi",
-                        amount(line.avg_cost, cur),
-                        amount(line.value, cur),
+                        amount(line.avg_cost or Decimal("0"), cur),
+                        amount(line.value or Decimal("0"), cur),
                     ]
                     for line in report.lines
                 ],
