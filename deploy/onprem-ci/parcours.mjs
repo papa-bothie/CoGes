@@ -94,7 +94,7 @@ try {
   await page.getByRole("link", { name: "Nouvel article" }).click();
   await page.getByLabel("Nom de l'article").fill(ARTICLE);
   await page.getByLabel("Prix de vente (F)").fill("500");
-  await page.getByLabel("Prix d'achat (F)").fill("350");
+  await page.getByLabel("Prix d'achat (facultatif)").fill("350");
   for (let i = 0; i < 3; i += 1) {
     await page.getByRole("button", { name: `Ajouter un ${ARTICLE}` }).first().click();
   }
