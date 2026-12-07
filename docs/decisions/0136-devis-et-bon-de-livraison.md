@@ -3,7 +3,8 @@
 - **Date** : 2026-12-02
 - **Phase** : prompt 45 (`docs/prompts/45-devis-et-bon-de-livraison.md`)
 - **Statut** : acceptée. Elle amende la liste « Hors V1 » de `CLAUDE.md` (devis), l'ADR 0109
-  (brouillon d'un devis au-delà du stock) et l'ADR 0132 (droit d'offre `quotes`).
+  (brouillon d'un devis au-delà du stock) et l'ADR 0132 (droit d'offre `quotes`). Amendée par
+  l'ADR 0139 : plusieurs bons par vente, chacun avec ses quantités (bordereau papier).
 - **Décideur** : le propriétaire. Le périmètre vient de sa décision du 02/12/2026 :
   - devis réservé à Business et Premium, bon de livraison pour toutes les offres ;
   - pas de remise globale (levé pour le devis le 04/12/2026, voir « Retouches ») ;

@@ -59,19 +59,35 @@ Un devis ne touche ni au stock, ni à la caisse, ni aux dettes, ni aux chiffres 
 
 Sur la fiche du devis, le **Suivi** montre tout le chemin : Devis → Vente → Bon de livraison.
 
-## Faire un bon de livraison
+## Faire un bon de livraison (en une ou plusieurs fois, ADR 0139)
 
-1. Ouvrez une **vente validée** et touchez **Bon de livraison**. Il n'y a qu'un seul bon
-   en cours par vente : si le bon existe déjà, le bouton l'ouvre. Un bon annulé peut être
-   refait.
-2. Remplissez l'adresse, le quartier, un point de repère (« en face de la mosquée »), la personne qui reçoit et son téléphone
+1. Ouvrez une **vente validée** et touchez **Bon de livraison**. Le bon s'ouvre prérempli
+   avec **tout ce qui reste à livrer**.
+2. Dans le tableau **Articles** (Description, Qté commandée, Qté livrée, Reste à livrer,
+   Observations), changez la **quantité livrée** si tout ne part pas aujourd'hui, ajoutez une
+   observation par article si besoin, puis **Enregistrer les quantités**. Un article à 0 ne
+   s'imprime pas. CoGes refuse plus que le reste à livrer.
+3. Remplissez l'adresse, le quartier, un point de repère (« en face de la mosquée »), la personne qui reçoit et son téléphone
    (c'est le client par défaut), et le livreur si vous voulez.
-3. **Les prix sont masqués par défaut.** Cochez « Afficher les prix sur le bon » pour les
-   montrer.
-4. **Partie en livraison**, puis **Livré** : CoGes demande la date et le nom de la personne
-   qui a reçu. Tant qu'il n'est pas livré, le bon peut être **annulé**.
-5. **Envoyer sur WhatsApp**, **Télécharger le PDF** ou **Imprimer** : le bon A4 a deux
-   cadres de signature, « Livré par » et « Reçu par ».
+4. **Les prix sont masqués par défaut.** Cochez « Afficher les prix sur le bon » pour les
+   montrer (prix unitaire et montant de ce qui est livré).
+5. **Partie en livraison**, puis **Livré** : CoGes demande la date, le nom de la personne
+   qui a reçu et, si le client en signale, les **réserves sur la livraison** (colis abîmé,
+   article manquant…). Tant qu'il n'est pas livré, le bon peut être **annulé** : ses
+   quantités redeviennent à livrer.
+6. **Envoyer sur WhatsApp**, **Télécharger le PDF** ou **Imprimer** : le bon A4 suit le
+   bordereau papier, avec les cadres « Visa du client » (Reçu le, Signature, Réserves : les
+   réserves notées, ou des pointillés pour les écrire à la main) et « Visa du fournisseur »
+   (Livré le, Signature).
+7. S'il reste de la marchandise, la fiche de la vente propose **Livrer le reste** : un
+   nouveau bon, prérempli avec ce qui reste. Quand tout est livré, plus aucun bon ne se fait.
+
+La vente affiche son **état de livraison**, sur sa fiche et dans la liste : « Non livrée »,
+« Partiellement livrée » ou « Livrée » (seuls les bons **livrés** comptent). Un article
+rendu par un retour n'est plus à livrer.
+
+L'**e-mail de la boutique** (Réglages → Ma boutique) s'imprime en haut de la facture, du
+devis et du bon de livraison quand il est rempli.
 
 Le bon ne touche ni au stock ni à la caisse. Si la livraison échoue ou si la marchandise
 revient, utilisez **Faire un retour** depuis le bon : le retour gère déjà le stock, le
