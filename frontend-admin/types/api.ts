@@ -1607,16 +1607,37 @@ export interface paths {
     };
     /**
      * List Delivery Notes
-     * @description « À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon
-     *     d'une vente : le vivant d'abord, puis ses bons annulés.
+     * @description « À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : les bons
+     *     d'une vente, dans le même ordre.
      */
     get: operations["list_delivery_notes_api_v1_delivery_notes_get"];
     put?: never;
     /**
      * Create Delivery Note
-     * @description Bon d'une vente validée, un seul par vente. Ne touche ni au stock ni à la caisse.
+     * @description Bon d'une vente validée, pour tout ou partie du reste à livrer (plusieurs bons par
+     *     vente). Ne touche ni au stock ni à la caisse.
      */
     post: operations["create_delivery_note_api_v1_delivery_notes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/delivery-notes/remaining": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Delivery Remaining
+     * @description Ce qui reste à livrer d'une vente, ligne par ligne : de quoi préremplir un bon.
+     */
+    get: operations["read_delivery_remaining_api_v1_delivery_notes_remaining_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1652,7 +1673,8 @@ export interface paths {
     put?: never;
     /**
      * Change Delivery Status
-     * @description En cours, livré (date et récepteur), annulé (tant que pas livré).
+     * @description En cours, livré (date, récepteur, réserves), annulé (tant que pas livré : son reste
+     *     revient à livrer).
      */
     post: operations["change_delivery_status_api_v1_delivery_notes__note_id__status_post"];
     delete?: never;
@@ -4329,6 +4351,8 @@ export interface components {
       rc: string | null;
       /** Receipt Footer */
       receipt_footer: string | null;
+      /** Email */
+      email: string | null;
       /**
        * Created At
        * Format: date-time
@@ -4425,6 +4449,8 @@ export interface components {
       rc?: string | null;
       /** Receipt Footer */
       receipt_footer?: string | null;
+      /** Email */
+      email?: string | null;
     };
     /**
      * CompanyUser
@@ -4897,6 +4923,20 @@ export interface components {
       qty: components["schemas"]["Quantity-Input"];
       unit_cost?: components["schemas"]["UnitCost-Input"] | null;
     };
+    /**
+     * DeliveryLineInput
+     * @description Ce que le bon livre d'une ligne de la vente (ADR 0139). 0 : la ligne ne
+     *     s'imprime pas ; jamais plus que le reste à livrer.
+     */
+    DeliveryLineInput: {
+      /**
+       * Sale Item Id
+       * Format: uuid
+       */
+      sale_item_id: string;
+      qty_delivered: components["schemas"]["Quantity-Input"];
+      observation?: components["schemas"]["Observation"] | null;
+    };
     /** DeliveryLineRow */
     DeliveryLineRow: {
       /**
@@ -4932,6 +4972,8 @@ export interface components {
        * @default false
        */
       show_prices: boolean;
+      /** Lines */
+      lines?: components["schemas"]["DeliveryLineInput"][] | null;
     };
     /** DeliveryNoteDetail */
     DeliveryNoteDetail: {
@@ -4964,6 +5006,8 @@ export interface components {
       delivered_at: string | null;
       /** Note */
       note: string | null;
+      /** Reservations */
+      reservations: string | null;
       /** Show Prices */
       show_prices: boolean;
       /**
@@ -5019,6 +5063,8 @@ export interface components {
       delivered_at: string | null;
       /** Note */
       note: string | null;
+      /** Reservations */
+      reservations: string | null;
       /** Show Prices */
       show_prices: boolean;
       /**
@@ -5040,6 +5086,8 @@ export interface components {
       note?: components["schemas"]["Note"] | null;
       /** Show Prices */
       show_prices?: boolean | null;
+      /** Lines */
+      lines?: components["schemas"]["DeliveryLineInput"][] | null;
     };
     /** @enum {string} */
     DeliveryPaymentMode: "now" | "part" | "later";
@@ -5065,6 +5113,41 @@ export interface components {
       /** Lines */
       lines: components["schemas"]["app__modules__inventory__schemas__DeliveryLineRead"][];
     };
+    /**
+     * DeliveryRemaining
+     * @description Ce qui reste à livrer d'une vente : de quoi préremplir un nouveau bon.
+     */
+    DeliveryRemaining: {
+      /**
+       * Sale Id
+       * Format: uuid
+       */
+      sale_id: string;
+      /** Lines */
+      lines: components["schemas"]["DeliveryRemainingLine"][];
+      /** Has Remaining */
+      has_remaining: boolean;
+    };
+    /** DeliveryRemainingLine */
+    DeliveryRemainingLine: {
+      /**
+       * Sale Item Id
+       * Format: uuid
+       */
+      sale_item_id: string;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string | null;
+      unit: components["schemas"]["ProductUnit"];
+      qty_ordered: components["schemas"]["Quantity-Output"];
+      qty_remaining: components["schemas"]["Quantity-Output"];
+    };
     /** DeliverySaleLink */
     DeliverySaleLink: {
       /**
@@ -5078,16 +5161,20 @@ export interface components {
       quote_id: string | null;
     };
     /** @enum {string} */
+    DeliveryState: "not_delivered" | "partial" | "delivered";
+    /** @enum {string} */
     DeliveryStatus: "to_deliver" | "in_transit" | "delivered" | "cancelled";
     /**
      * DeliveryStatusChange
-     * @description En cours, livré (date et récepteur exigés, L3) ou annulé (tant que pas livré).
+     * @description En cours, livré (date et récepteur exigés, L3 ; réserves facultatives, ADR 0139)
+     *     ou annulé (tant que pas livré).
      */
     DeliveryStatusChange: {
       status: components["schemas"]["DeliveryTarget"];
       /** Delivered At */
       delivered_at?: string | null;
       recipient_name?: components["schemas"]["PersonName"] | null;
+      reservations?: components["schemas"]["Reservations"] | null;
     };
     /** @enum {string} */
     DeliveryTarget: "in_transit" | "delivered" | "cancelled";
@@ -6330,6 +6417,7 @@ export interface components {
       /** Read */
       read: boolean;
     };
+    Observation: string;
     /**
      * OutboxHealth
      * @description État de l'outbox pour l'entreprise du contexte.
@@ -7492,6 +7580,8 @@ export interface components {
       rc: string | null;
       /** Receipt Footer */
       receipt_footer: string | null;
+      /** Email */
+      email?: string | null;
       /** Logo Updated At */
       logo_updated_at: string | null;
     };
@@ -7799,6 +7889,7 @@ export interface components {
     };
     "ReorderPoint-Input": components["schemas"]["Quantity-Input"];
     "ReorderPoint-Output": components["schemas"]["Quantity-Output"];
+    Reservations: string;
     ReturnReason: string;
     /**
      * RevenuePoint
@@ -8036,6 +8127,7 @@ export interface components {
       returnable: boolean;
       /** Correction Seconds Left */
       correction_seconds_left?: number | null;
+      delivery_state?: components["schemas"]["DeliveryState"] | null;
       /** Quote Id */
       quote_id?: string | null;
       /** Pending Customer Name */
@@ -8191,6 +8283,7 @@ export interface components {
       returnable: boolean;
       /** Correction Seconds Left */
       correction_seconds_left?: number | null;
+      delivery_state?: components["schemas"]["DeliveryState"] | null;
       /** Quote Id */
       quote_id?: string | null;
       /** Pending Customer Name */
@@ -9568,9 +9661,15 @@ export interface components {
     app__modules__deliveries__schemas__Address: string;
     /**
      * DeliveryLineRead
-     * @description Une ligne de la vente, lue telle quelle : jamais recopiée dans le bon.
+     * @description Une ligne du bordereau (ADR 0139) : commandé (vendu − rendu), livré par ce bon,
+     *     reste à livrer après ce bon et ceux d'avant. Nom et prix lus sur la vente.
      */
     app__modules__deliveries__schemas__DeliveryLineRead: {
+      /**
+       * Sale Item Id
+       * Format: uuid
+       */
+      sale_item_id: string;
       /**
        * Product Id
        * Format: uuid
@@ -9581,9 +9680,13 @@ export interface components {
       /** Description */
       description: string | null;
       unit: components["schemas"]["ProductUnit"];
-      qty: components["schemas"]["Quantity-Output"];
+      qty_ordered: components["schemas"]["Quantity-Output"];
+      qty_delivered: components["schemas"]["Quantity-Output"];
+      qty_remaining: components["schemas"]["Quantity-Output"];
+      /** Observation */
+      observation: string | null;
       unit_price: components["schemas"]["Amount-Output"];
-      line_total: components["schemas"]["Amount-Output"];
+      amount: components["schemas"]["Amount-Output"];
     };
     /** DeliveryLineRead */
     app__modules__inventory__schemas__DeliveryLineRead: {
@@ -12743,6 +12846,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DeliveryNoteDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_delivery_remaining_api_v1_delivery_notes_remaining_get: {
+    parameters: {
+      query: {
+        sale_id: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeliveryRemaining"];
         };
       };
       /** @description Validation Error */
