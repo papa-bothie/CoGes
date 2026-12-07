@@ -228,13 +228,13 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
 # --------------------------------------------------------------------- ticket 80 mm
 
 
-def _dash() -> HRFlowable:
+def ticket_dash() -> HRFlowable:
     return HRFlowable(
         width="100%", thickness=0.6, color=pdf.INK, dash=(2, 2), spaceBefore=4, spaceAfter=4
     )
 
 
-def _row(
+def ticket_row(
     left: str,
     right: str,
     *,
@@ -265,7 +265,7 @@ def _row(
     )
 
 
-def _ticket_header(receipt_company: ReceiptCompany, logo_png: bytes | None) -> list[Flowable]:
+def ticket_header(receipt_company: ReceiptCompany, logo_png: bytes | None) -> list[Flowable]:
     center = pdf.style("t-center", size=8.5, mono=True, align="center")
     center_bold = pdf.style("t-center-b", size=8.5, mono=True, bold=True, align="center")
     story: list[Flowable] = []
@@ -290,7 +290,7 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
     cur = receipt.company.currency
     plain = pdf.style("t-plain", size=8.5, mono=True)
     center = pdf.style("t-center", size=8.5, mono=True, align="center")
-    story = _ticket_header(receipt.company, logo_png)
+    story = ticket_header(receipt.company, logo_png)
     if receipt.status == "cancelled":
         story.append(
             pdf.para(
@@ -299,8 +299,8 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
             )
         )
     story += [
-        _dash(),
-        _row(
+        ticket_dash(),
+        ticket_row(
             f"Vente n° {_short_no(receipt.sale_no)}",
             _date_time(receipt.confirmed_at or receipt.sold_at, tz),
             right_width=34 * mm,
@@ -310,44 +310,46 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
         story.append(pdf.para(pdf.text(f"Client : {receipt.customer.name}"), plain))
     if seller := _seller(receipt):
         story.append(pdf.para(pdf.text(f"Servi par : {seller.split()[0]}"), plain))
-    story.append(_dash())
+    story.append(ticket_dash())
     for line in receipt.lines:
         story.append(pdf.para(pdf.text(line.name), plain))
         story.append(
-            _row(
+            ticket_row(
                 f"{qty(line.qty)} x {figure(line.unit_price)}",
                 figure(line.line_total),
                 indent=True,
             )
         )
         if line.discount > 0:
-            story.append(_row("remise", f"-{figure(line.discount)}", indent=True))
-    story.append(_dash())
+            story.append(ticket_row("remise", f"-{figure(line.discount)}", indent=True))
+    story.append(ticket_dash())
     if receipt.discount_total > 0 or receipt.tax_total > 0:
-        story.append(_row("Sous-total", amount(receipt.subtotal, cur)))
+        story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
         if receipt.discount_total > 0:
-            story.append(_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
+            story.append(ticket_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
         if receipt.tax_total > 0:
-            story.append(_row("TVA", amount(receipt.tax_total, cur)))
-    story.append(_row("TOTAL", amount(receipt.total, cur), strong=True))
+            story.append(ticket_row("TVA", amount(receipt.tax_total, cur)))
+    story.append(ticket_row("TOTAL", amount(receipt.total, cur), strong=True))
     methods = _paid_by_method(receipt)
     if methods:
-        story += [_row(f"Payé ({method.lower()})", amount(paid, cur)) for method, paid in methods]
-    else:
-        story.append(_row("Payé", amount(receipt.paid_total, cur)))
-    if receipt.balance > 0 and receipt.status != "cancelled":
-        story.append(_row("RESTE À PAYER", amount(receipt.balance, cur), strong=True))
-    if receipt.returns:
-        story.append(_dash())
         story += [
-            _row(
+            ticket_row(f"Payé ({method.lower()})", amount(paid, cur)) for method, paid in methods
+        ]
+    else:
+        story.append(ticket_row("Payé", amount(receipt.paid_total, cur)))
+    if receipt.balance > 0 and receipt.status != "cancelled":
+        story.append(ticket_row("RESTE À PAYER", amount(receipt.balance, cur), strong=True))
+    if receipt.returns:
+        story.append(ticket_dash())
+        story += [
+            ticket_row(
                 f"Retour n° {_short_no(item.return_no)} du {_local(item.returned_at, tz):%d/%m/%y}",
                 f"-{figure(item.total_refund)}",
                 right_width=16 * mm,
             )
             for item in receipt.returns
         ]
-    story.append(_dash())
+    story.append(ticket_dash())
     if receipt.company.receipt_footer:
         story.append(pdf.para(pdf.text(receipt.company.receipt_footer), center))
     story.append(
@@ -374,13 +376,13 @@ def render_return_slip(
     """Bon de retour, au gabarit du ticket (écran 10) : même en-tête, logo et adresse."""
     cur = receipt.company.currency
     plain = pdf.style("t-plain", size=8.5, mono=True)
-    story = _ticket_header(receipt.company, logo_png)
+    story = ticket_header(receipt.company, logo_png)
     story += [
-        _dash(),
+        ticket_dash(),
         pdf.para(
             "BON DE RETOUR", pdf.style("t-heading", size=9, mono=True, bold=True, align="center")
         ),
-        _row(
+        ticket_row(
             f"Retour n° {_short_no(detail.return_no)}",
             _date_time(detail.returned_at, tz),
             right_width=34 * mm,
@@ -391,26 +393,29 @@ def render_return_slip(
         story.append(pdf.para(pdf.text(f"Client : {receipt.customer.name}"), plain))
     if detail.reason:
         story.append(pdf.para(pdf.text(f"Pourquoi : {detail.reason}"), plain))
-    story.append(_dash())
+    story.append(ticket_dash())
     for line in lines:
         story.append(pdf.para(pdf.text(line.name), plain))
         story.append(
-            _row(
+            ticket_row(
                 f"{qty(line.qty)} x {figure(line.unit_price)}",
                 figure(line.refund_amount),
                 indent=True,
             )
         )
-    story += [_dash(), _row("VALEUR RENDUE", amount(detail.total_refund, cur), strong=True)]
+    story += [
+        ticket_dash(),
+        ticket_row("VALEUR RENDUE", amount(detail.total_refund, cur), strong=True),
+    ]
     for payment in detail.payments:
         if payment.cancelled or payment.reversal_of_payment_id:
             continue
         method = PAYMENT_METHODS.get(payment.method, payment.method)
-        story.append(_row(f"Réglé ({method.lower()})", amount(payment.amount, cur)))
+        story.append(ticket_row(f"Réglé ({method.lower()})", amount(payment.amount, cur)))
     if detail.refund_due > 0:
-        story.append(_row("RESTE À RENDRE", amount(detail.refund_due, cur), strong=True))
+        story.append(ticket_row("RESTE À RENDRE", amount(detail.refund_due, cur), strong=True))
     story += [
-        _dash(),
+        ticket_dash(),
         pdf.para("Reçu édité avec CoGes", pdf.style("t-small", size=7, mono=True, align="center")),
     ]
     return pdf.build_band(

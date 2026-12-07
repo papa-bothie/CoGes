@@ -11,7 +11,7 @@ vendeur : une caisse encaisse, elle n'a pas à lire la marge de l'entreprise.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -20,7 +20,7 @@ from app.core import pdf, queue
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.errors import PermissionDeniedError
 from app.core.repository import MAX_PAGE_SIZE
-from app.modules.analytics import reports, service
+from app.modules.analytics import receipts, reports, service
 from app.modules.analytics.schemas import (
     MAX_RANKING_LIMIT,
     PEOPLE_PAGE_SIZE,
@@ -39,6 +39,8 @@ from app.modules.analytics.schemas import (
     ProductHistory,
     ProductMetric,
     ProductRanking,
+    ReceiptPage,
+    SettlementReceipt,
     SupplierDeliveryPage,
     SupplierSheet,
     Timeseries,
@@ -46,6 +48,8 @@ from app.modules.analytics.schemas import (
 )
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+#: Reçus de règlement (ADR 0142) : servis par Restitution, qui compose Finance et Sales.
+receipts_router = APIRouter(prefix="/settlements", tags=["settlements"])
 
 
 @router.get("/overview", response_model=FinanceOverview)
@@ -229,6 +233,55 @@ def customer_open_invoices(
 ) -> OpenInvoicePage:
     """Factures non soldées du client, à cocher dans « Encaisser » (ADR 0140)."""
     return service.customer_open_invoices(tenant.session, tenant.ctx, customer_id)
+
+
+@router.get("/customers/{customer_id}/receipts", response_model=ReceiptPage)
+def customer_receipts(
+    customer_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+    page: Page = 1,
+    page_size: PageSize = PEOPLE_PAGE_SIZE,
+) -> ReceiptPage:
+    """« Ses reçus » : les reçus de règlement du client, du plus récent au plus ancien."""
+    return receipts.customer_receipts(
+        tenant.session, tenant.ctx, customer_id, page=page, page_size=page_size
+    )
+
+
+@receipts_router.get("/{settlement_id}/receipt", response_model=SettlementReceipt)
+def settlement_receipt(
+    settlement_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+) -> SettlementReceipt:
+    """Reçu de règlement `RG-000001` d'un encaissement client, montants figés (ADR 0142).
+
+    404 pour un paiement fournisseur, qui n'a pas de reçu de règlement, et pour un autre
+    tenant.
+    """
+    return receipts.build_receipt(tenant.session, tenant.ctx, settlement_id)
+
+
+@receipts_router.get(
+    "/{settlement_id}/receipt/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}, "description": "Le reçu, en PDF"}},
+)
+def settlement_receipt_pdf(
+    settlement_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+    format: Annotated[Literal["ticket", "a4"], Query()] = "a4",
+) -> Response:
+    """Ticket 80 mm (noir et blanc) ou A4 (vert), à télécharger ou partager (ADR 0113)."""
+    document = receipts.receipt_pdf(tenant.session, tenant.ctx, settlement_id, format)
+    return Response(
+        content=document.content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": pdf.attachment(document.filename),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/customers/{customer_id}/sales", response_model=CustomerSalePage)

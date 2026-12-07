@@ -26,7 +26,7 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import cache, clock
+from app.core import cache, clock, codes
 from app.core.audit import AuditAction, audit_critical
 from app.core.errors import (
     BusinessRuleError,
@@ -55,12 +55,14 @@ from app.modules.finance.models import (
     PaymentAllocation,
     SaleReturnRefund,
     Settlement,
+    SettlementLine,
 )
 from app.modules.finance.repository import (
     DebtRepository,
     PaymentAllocationRepository,
     PaymentRepository,
     SaleReturnRefundRepository,
+    SettlementLineRepository,
     SettlementRepository,
 )
 from app.modules.finance.schemas import (
@@ -77,6 +79,7 @@ from app.modules.finance.schemas import (
     PaymentRead,
     RefundMethod,
     SettlementCreate,
+    SettlementLineRead,
     SettlementRead,
 )
 from app.modules.suppliers import service as suppliers_service
@@ -1147,11 +1150,14 @@ def record_settlement(
 
     repository = DebtRepository(session, ctx)
     parties: set[tuple[str, UUID | None, UUID | None]] = set()
+    # Ce que chaque facture avait reçu avant ce règlement, lu sous le verrou (ADR 0142).
+    before: dict[UUID, tuple[Decimal, Decimal, UUID | None]] = {}
     for debt_id in sorted(debt_ids):
         debt = repository.get_for_update(debt_id)
         if debt is None:
             raise NotFoundError("Dette introuvable.", details={"debt_id": str(debt_id)})
         parties.add((debt.party_type, debt.customer_id, debt.supplier_id))
+        before[debt_id] = (debt.principal, debt.amount_paid, debt.sale_id)
     if len(parties) != 1:
         raise SettlementMixedPartiesError()
     party_type, customer_id, supplier_id = parties.pop()
@@ -1188,17 +1194,117 @@ def record_settlement(
             payload.parts, _split_over_parts(payload.parts, payload.allocations), strict=True
         )
     ]
+    if customer_id is not None:
+        _write_receipt(session, ctx, settlement, payload.allocations, before, customer_id)
     session.refresh(settlement)
     return settlement, payments
+
+
+def _write_receipt(
+    session: Session,
+    ctx: TenantContext,
+    settlement: Settlement,
+    allocations: Sequence[AllocationInput],
+    before: dict[UUID, tuple[Decimal, Decimal, UUID | None]],
+    customer_id: UUID,
+) -> None:
+    """Numéro `RG-…` et lignes figées du reçu, dans la transaction de l'encaissement.
+
+    Le numéro vient de `document_counters` (ADR 0021) : un ROLLBACK le rend, aucun trou.
+    Les montants sont ceux de ce moment-là ; le reçu ne relira jamais les dettes.
+    """
+    lines = SettlementLineRepository(session, ctx)
+    for position, item in enumerate(allocations):
+        principal, paid_before, _ = before[item.debt_id]
+        lines.add(
+            SettlementLine(
+                company_id=ctx.company_id,
+                settlement_id=settlement.id,
+                debt_id=item.debt_id,
+                position=position,
+                principal=principal,
+                paid_before=paid_before,
+                paid_now=item.amount,
+                balance_after=principal - paid_before - item.amount,
+            )
+        )
+    session.flush()
+    # Lus avant de toucher au règlement : une lecture déclenche l'autoflush, et le numéro
+    # ne s'écrit jamais sans le reste dû (`settlements_receipt_check`).
+    balance_after = DebtRepository(session, ctx).open_balance_of_customer(customer_id)
+    receipt_no = codes.next_document_number(session, ctx, "settlement_receipt")
+    settlement.receipt_no = receipt_no
+    settlement.balance_after = balance_after
+    _flush(session, settlement, details={"settlement_id": str(settlement.id)})
+
+
+_METHOD_ORDER = {
+    method: index
+    for index, method in enumerate(
+        ("cash", "wave", "orange_money", "mobile_money", "bank_transfer", "card", "cheque")
+    )
+}
+
+
+def _sale_of_debt(debts: DebtRepository, debt_id: UUID) -> UUID | None:
+    debt = debts.get(debt_id)
+    return None if debt is None else debt.sale_id
+
+
+def get_settlement(session: Session, ctx: TenantContext, settlement_id: UUID) -> SettlementRead:
+    """Un règlement de l'entreprise et ses parts ; 404 sinon (autre entreprise comprise)."""
+    settlement = SettlementRepository(session, ctx).get(settlement_id)
+    if settlement is None:
+        raise NotFoundError("Règlement introuvable.", details={"settlement_id": str(settlement_id)})
+    return build_settlement_read(session, ctx, settlement)
+
+
+def customer_receipts(
+    session: Session, ctx: TenantContext, customer_id: UUID, *, page: int, page_size: int
+) -> tuple[list[SettlementRead], int]:
+    """Les règlements à reçu d'un client, du plus récent au plus ancien (ADR 0142)."""
+    rows, total = SettlementRepository(session, ctx).receipts_of_customer(
+        customer_id, limit=page_size, offset=(page - 1) * page_size
+    )
+    return [build_settlement_read(session, ctx, row) for row in rows], total
 
 
 def build_settlement_read(
     session: Session, ctx: TenantContext, settlement: Settlement
 ) -> SettlementRead:
     """Le règlement et ses parts, telles qu'elles ont été écrites."""
-    payments = PaymentRepository(session, ctx).of_settlement(settlement.id)
+    payment_repository = PaymentRepository(session, ctx)
+    # Les parts naissent dans la même transaction, à la même heure : l'ordre fixe des
+    # moyens les rend stables d'une lecture à l'autre (écran, reçu, PDF).
+    payments = sorted(
+        payment_repository.of_settlement(settlement.id),
+        key=lambda payment: _METHOD_ORDER.get(payment.method, len(_METHOD_ORDER)),
+    )
     allocations = allocations_of_payments(session, ctx, [payment.id for payment in payments])
+    # Une part annulée (ADR 0038) le dit : le reçu porte alors « annulé » (ADR 0142).
+    reversals = {
+        reversal.reversal_of_payment_id: reversal
+        for reversal in payment_repository.reversals_for([payment.id for payment in payments])
+        if reversal.reversal_of_payment_id is not None
+    }
+    lines = SettlementLineRepository(session, ctx).of_settlement(settlement.id)
+    debts = DebtRepository(session, ctx)
+    sale_of = {line.debt_id: _sale_of_debt(debts, line.debt_id) for line in lines}
     return SettlementRead(
+        receipt_no=settlement.receipt_no,
+        created_by=settlement.created_by,
+        balance_after=settlement.balance_after,
+        lines=[
+            SettlementLineRead(
+                debt_id=line.debt_id,
+                sale_id=sale_of[line.debt_id],
+                principal=line.principal,
+                paid_before=line.paid_before,
+                paid_now=line.paid_now,
+                balance_after=line.balance_after,
+            )
+            for line in lines
+        ],
         id=settlement.id,
         direction=settlement.direction,
         customer_id=settlement.customer_id,
@@ -1206,7 +1312,10 @@ def build_settlement_read(
         amount=sum((payment.amount for payment in payments), Decimal("0")),
         created_at=settlement.created_at,
         payments=[
-            build_payment_detail(payment, allocations.get(payment.id, [])) for payment in payments
+            build_payment_detail(
+                payment, allocations.get(payment.id, []), reversals.get(payment.id)
+            )
+            for payment in payments
         ],
     )
 

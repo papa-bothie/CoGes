@@ -154,7 +154,18 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
         tabs={[
           { id: "sales", label: t.sales, content: <Purchases customerId={customerId} /> },
           ...(canReadPayments
-            ? [{ id: "payments", label: t.payments, content: <Payments customerId={customerId} /> }]
+            ? [
+                {
+                  id: "payments",
+                  label: t.payments,
+                  content: <Payments customerId={customerId} />,
+                },
+                {
+                  id: "receipts",
+                  label: labels.receipt.settlement.list,
+                  content: <Receipts customerId={customerId} />,
+                },
+              ]
             : []),
         ]}
       />
@@ -332,6 +343,54 @@ function Payments({ customerId }: { customerId: string }) {
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** « Ses reçus » : les reçus de règlement du client, à rouvrir et réimprimer (ADR 0142). */
+function Receipts({ customerId }: { customerId: string }) {
+  const { timeZone, currency } = useCompanyLocale();
+  const receipts = useQuery({
+    queryKey: queryKeys.people.history("customer", customerId, "receipts"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/analytics/customers/{customer_id}/receipts", {
+          params: { path: { customer_id: customerId } },
+        }),
+      ),
+  });
+  if (receipts.isError) {
+    return <ErrorState error={receipts.error} onRetry={() => void receipts.refetch()} />;
+  }
+  if (!receipts.data) return <Skeleton className="h-40 w-full" />;
+  if (receipts.data.items.length === 0) {
+    return (
+      <p className="border-t border-filet py-4 text-muted-foreground">
+        {labels.receipt.settlement.none}
+      </p>
+    );
+  }
+  return (
+    <ul>
+      {receipts.data.items.map((row) => (
+        <li key={row.settlement_id}>
+          <Link href={`/finance/receipts/${row.settlement_id}`} className={ROW}>
+            <span className="min-w-0 flex-[1_1_220px]">
+              <span className="block font-bold">
+                {labels.receipt.settlement.title(displayNumber(row.receipt_no))}
+                {row.cancelled ? ` · ${labels.receipt.settlement.cancelled.toLowerCase()}` : ""}
+              </span>
+              <span className="block text-muted-foreground">
+                {historyDay(row.received_at, timeZone)} ·{" "}
+                {row.methods.map((method) => methods[method] ?? "").join(" + ")}
+              </span>
+            </span>
+            <span className="text-lg font-extrabold numeric">
+              {formatAmount(row.amount, currency)}
+            </span>
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }

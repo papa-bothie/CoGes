@@ -1,7 +1,8 @@
 "use client";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Loader2 } from "lucide-react";
+import { Check, CheckCircle2, Loader2, Receipt } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -16,7 +17,7 @@ import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/hooks/use-draft";
-import { useCompanyLocale } from "@/hooks/use-me";
+import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { settlementPlan, splitAcrossDebts } from "@/lib/allocation";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
@@ -24,6 +25,8 @@ import { useIdempotencyKey } from "@/lib/api/idempotency";
 import { MONEY_KEYS, queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { draftOneOf, draftString } from "@/lib/drafts";
+
+import { PdfActions } from "@/app/(app)/sales/pdf-actions";
 
 import { InvoicePicker, type InvoiceRow } from "./invoice-picker";
 import { formatAmount, formatDayMonth } from "@/lib/format";
@@ -39,6 +42,7 @@ import {
 import { todayIn } from "@/lib/period";
 import { initials, shortNames, sinceText } from "@/lib/people";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
+import { pdfFromResponse } from "@/lib/pdf-share";
 import { checkSplit, splitParts, type SplitLine } from "@/lib/payment-split";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -283,6 +287,9 @@ function SettlePanel({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const [done, setDone] = useState<string | null>(null);
+  // Reçu de règlement de l'encaissement qui vient d'être fait (ADR 0142).
+  const [receipt, setReceipt] = useState<{ id: string; no: string } | null>(null);
+  const { data: me } = useMe();
   const [formError, setFormError] = useState<string | null>(null);
   // Client (ADR 0140) : factures cochées (`null` = toutes, l'ordre affiché) et, en mode
   // « Ajuster », le montant tapé pour chacune ; factures soldées par ce versement.
@@ -405,9 +412,10 @@ function SettlePanel({
     meta: { toastError: false },
     mutationFn: (body: Schemas["SettlementCreate"]) =>
       unwrap(api.POST("/api/v1/settlements", { body, headers: idempotency.headers })),
-    onSuccess: (_, body) => {
+    onSuccess: (settlement, body) => {
       draft.clear();
       idempotency.renew();
+      setReceipt(settlement.receipt_no ? { id: settlement.id, no: settlement.receipt_no } : null);
       if (kind === "customer") {
         const paidIds = new Map((body.allocations ?? []).map((a) => [a.debt_id, String(a.amount)]));
         setSettled((rows) => [
@@ -491,6 +499,30 @@ function SettlePanel({
             </span>
           )}
           {done}
+        </div>
+      )}
+      {done && receipt && (
+        <div className="flex flex-wrap gap-3">
+          <Link href={`/finance/receipts/${receipt.id}`} className={RECEIPT_BUTTON}>
+            <Receipt className="size-[22px]" aria-hidden />
+            {labels.receipt.settlement.view}
+          </Link>
+          <PdfActions
+            load={async () =>
+              pdfFromResponse(
+                await api.GET("/api/v1/settlements/{settlement_id}/receipt/pdf", {
+                  params: {
+                    path: { settlement_id: receipt.id },
+                    query: { format: me?.company.receipt_format ?? "ticket" },
+                  },
+                  parseAs: "blob",
+                }),
+                `Recu-${receipt.no}.pdf`,
+              )
+            }
+            title={labels.receipt.settlement.title(displayNumber(receipt.no))}
+            className={RECEIPT_BUTTON}
+          />
         </div>
       )}
 
@@ -713,6 +745,11 @@ function draftAmounts(value: unknown): Record<string, string> | null {
   );
   return Object.fromEntries(entries);
 }
+
+const RECEIPT_BUTTON = cn(
+  "inline-flex min-h-bouton items-center justify-center gap-2.5 rounded-bouton border-2 border-input bg-card px-5 text-[17px] font-bold text-foreground",
+  "outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50",
+);
 
 /** Le refus d'un paiement mixte, en mots (ADR 0141). */
 function splitMessage(

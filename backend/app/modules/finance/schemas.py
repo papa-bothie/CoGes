@@ -232,6 +232,19 @@ class PaymentDetail(BaseModel):
     reversal_of_payment_id: UUID | None = None
 
 
+class SettlementLineRead(BaseModel):
+    """Une facture d'un reçu, telle qu'elle était au moment du règlement (ADR 0142)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    debt_id: UUID
+    sale_id: UUID | None
+    principal: Amount
+    paid_before: Amount
+    paid_now: Amount
+    balance_after: Amount
+
+
 class SettlementRead(BaseModel):
     """Un règlement et ses parts, chacune un paiement complet (ADR 0141)."""
 
@@ -244,6 +257,13 @@ class SettlementRead(BaseModel):
     amount: Amount
     created_at: datetime
     payments: list[PaymentDetail]
+    #: Reçu d'un encaissement client (`RG-000001`, ADR 0142) ; `None` pour un fournisseur.
+    receipt_no: str | None = None
+    created_by: UUID | None = None
+    #: Ce que le client doit encore, toutes factures, juste après ce règlement.
+    balance_after: Amount | None = None
+    #: Factures réglées, montants figés au moment du règlement (ADR 0142).
+    lines: list[SettlementLineRead] = []
 
 
 class PaymentCancel(BaseModel):

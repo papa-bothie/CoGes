@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Computed, Date, DateTime, Numeric, Text
+from sqlalchemy import Computed, Date, DateTime, Numeric, SmallInteger, Text
 from sqlalchemy.dialects.postgresql import ENUM as PG_ENUM
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -76,6 +76,27 @@ class Settlement(IdentifiedTenantBase):
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    #: Reçu de règlement d'un client (révision 0053, ADR 0142) : `RG-000001` et ce que le
+    #: client doit encore juste après. Posés à la création, jamais réécrits (`CG068`).
+    receipt_no: Mapped[str | None] = mapped_column(Text, nullable=True)
+    balance_after: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+
+
+class SettlementLine(IdentifiedTenantBase):
+    """Une facture réglée par un règlement, montants figés au moment du règlement.
+
+    Le reçu réimprimé se lit ici, jamais dans `debts`, qui aura bougé (ADR 0142).
+    """
+
+    __tablename__ = "settlement_lines"
+
+    settlement_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    debt_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    principal: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    paid_before: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    paid_now: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
 
 class Debt(IdentifiedTenantBase):

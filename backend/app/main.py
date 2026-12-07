@@ -34,6 +34,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.observability import init_sentry
 from app.core.readiness import ReadinessRead, readiness
+from app.modules.analytics.router import receipts_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
@@ -180,6 +181,7 @@ api_router.include_router(expenses_router)
 # ne la lit — seul sens que l'ordre des dépendances autorise. Analytics possède la
 # seule table de la bande, `daily_sales_facts`, qui est une projection reconstruisible.
 api_router.include_router(analytics_router)
+api_router.include_router(receipts_router)
 api_router.include_router(notifications_router)
 # CoGes Intelligence : lecture seule de résultats déjà calculés par le worker
 # (décision 11). Aucune route n'infère ; seule `PATCH /insights/{id}` écrit un statut.

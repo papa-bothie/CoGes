@@ -115,6 +115,19 @@ class A4Visa:
 
 
 @dataclass(frozen=True, slots=True)
+class A4Grid:
+    """Un tableau libre à la place des lignes d'articles (reçu de règlement, ADR 0142).
+
+    `columns` : (en-tête, largeur — 0 pour la colonne qui prend le reste, à droite ?).
+    `strong` : index des colonnes écrites en gras.
+    """
+
+    columns: tuple[tuple[str, float, bool], ...]
+    rows: tuple[tuple[str, ...], ...]
+    strong: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class A4Document:
     shop: A4Shop
     logo_png: bytes | None
@@ -146,6 +159,8 @@ class A4Document:
     #: livré / reste / observations, et les signatures par des cadres de visa.
     delivery_lines: tuple[A4DeliveryLine, ...] | None = None
     visas: tuple[A4Visa, ...] = ()
+    #: Tableau libre (reçu de règlement) : remplace `lines`.
+    grid: A4Grid | None = None
 
 
 def initials(name: str) -> str:
@@ -351,7 +366,9 @@ def render_a4(document: A4Document) -> bytes:
         )
     story.append(Spacer(1, 5 * mm))
     story.append(
-        _delivery_table(
+        _grid_table(document.grid, base=base, band=band, band_right=band_right, width=width)
+        if document.grid is not None
+        else _delivery_table(
             document,
             document.delivery_lines,
             base=base,
@@ -511,6 +528,57 @@ def _lines_table(
 
 
 _DOTS = "." * 60
+
+
+def _grid_table(
+    grid: A4Grid,
+    *,
+    base: ParagraphStyle,
+    band: ParagraphStyle,
+    band_right: ParagraphStyle,
+    width: float,
+) -> Table:
+    """Tableau libre, même habillage que les lignes d'une facture (ADR 0130)."""
+    cell = pdf.style("grid-cell", size=9)
+    cell_right = pdf.style("grid-cell-right", size=9, align="right")
+    widths = [column_width for _, column_width, _ in grid.columns]
+    flexible = width - sum(widths)
+    widths = [column_width or flexible for column_width in widths]
+    rows: list[list[Flowable | str]] = [
+        [
+            pdf.para(pdf.text(title), band_right if right else band)
+            for title, _, right in grid.columns
+        ]
+    ]
+    for values in grid.rows:
+        row: list[Flowable | str] = []
+        for index, value in enumerate(values):
+            markup = pdf.text(value)
+            if index in grid.strong:
+                markup = f"<b>{markup}</b>"
+            row.append(pdf.para(markup, cell_right if grid.columns[index][2] else cell))
+        rows.append(row)
+    return Table(
+        rows,
+        colWidths=widths,
+        repeatRows=1,
+        style=TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), pdf.INVOICE_ACCENT_LIGHT),
+                ("LINEABOVE", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
+                ("LINEBELOW", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [pdf.PAPER, pdf.HEAD_FILL]),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.5, pdf.RULE),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+            ]
+        ),
+    )
 
 
 def _delivery_table(

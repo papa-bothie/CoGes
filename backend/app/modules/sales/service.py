@@ -1509,6 +1509,23 @@ def seller_name(session: Session, ctx: TenantContext, sale: Sale) -> str | None:
     return users_service.names_by_id(session, ctx, [sale.created_by]).get(sale.created_by)
 
 
+def receipt_company(session: Session, ctx: TenantContext) -> ReceiptCompany:
+    """L'en-tête de toute pièce de la boutique : ticket, facture, reçu de règlement."""
+    company = companies_service.get_current_company(session, ctx)
+    return ReceiptCompany(
+        name=company.name,
+        currency=company.currency,
+        address=company.address,
+        phone=company.phone,
+        wave_number=company.wave_number,
+        ninea=company.ninea,
+        rc=company.rc,
+        receipt_footer=company.receipt_footer,
+        email=company.email,
+        logo_updated_at=companies_service.logo_updated_at(session, ctx),
+    )
+
+
 def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> ReceiptRead:
     """Reçu d'une vente, en JSON (ADR 0022).
 
@@ -1527,7 +1544,6 @@ def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> Receip
 
     items = get_items(session, ctx, sale.id)
     summaries = products_service.get_summaries(session, ctx, [item.product_id for item in items])
-    company = companies_service.get_current_company(session, ctx)
 
     customer = None
     if sale.customer_id is not None:
@@ -1561,18 +1577,7 @@ def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> Receip
         status=sale.status,
         sold_at=sale.sold_at,
         confirmed_at=sale.confirmed_at,
-        company=ReceiptCompany(
-            name=company.name,
-            currency=company.currency,
-            address=company.address,
-            phone=company.phone,
-            wave_number=company.wave_number,
-            ninea=company.ninea,
-            rc=company.rc,
-            receipt_footer=company.receipt_footer,
-            email=company.email,
-            logo_updated_at=companies_service.logo_updated_at(session, ctx),
-        ),
+        company=receipt_company(session, ctx),
         customer=customer,
         seller_name=seller_name(session, ctx, sale),
         lines=lines,

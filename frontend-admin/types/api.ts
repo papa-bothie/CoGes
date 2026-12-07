@@ -2238,6 +2238,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/analytics/customers/{customer_id}/receipts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Customer Receipts
+     * @description « Ses reçus » : les reçus de règlement du client, du plus récent au plus ancien.
+     */
+    get: operations["customer_receipts_api_v1_analytics_customers__customer_id__receipts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/analytics/customers/{customer_id}/sales": {
     parameters: {
       query?: never;
@@ -2432,6 +2452,49 @@ export interface paths {
      * @description Dettes clients et fournisseurs à ce jour, par ancienneté, en PDF (ADR 0114).
      */
     get: operations["debts_pdf_api_v1_analytics_debts_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/settlements/{settlement_id}/receipt": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Settlement Receipt
+     * @description Reçu de règlement `RG-000001` d'un encaissement client, montants figés (ADR 0142).
+     *
+     *     404 pour un paiement fournisseur, qui n'a pas de reçu de règlement, et pour un autre
+     *     tenant.
+     */
+    get: operations["settlement_receipt_api_v1_settlements__settlement_id__receipt_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/settlements/{settlement_id}/receipt/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Settlement Receipt Pdf
+     * @description Ticket 80 mm (noir et blanc) ou A4 (vert), à télécharger ou partager (ADR 0113).
+     */
+    get: operations["settlement_receipt_pdf_api_v1_settlements__settlement_id__receipt_pdf_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -7725,6 +7788,17 @@ export interface components {
       tax_amount: components["schemas"]["Amount-Output"];
       line_total: components["schemas"]["Amount-Output"];
     };
+    /** ReceiptPage */
+    ReceiptPage: {
+      /** Items */
+      items: components["schemas"]["ReceiptRow"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
     /**
      * ReceiptRead
      * @description Reçu simple d'une vente confirmée.
@@ -7784,6 +7858,29 @@ export interface components {
        */
       returned_at: string;
       total_refund: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * ReceiptRow
+     * @description Un reçu dans la fiche du client.
+     */
+    ReceiptRow: {
+      /**
+       * Settlement Id
+       * Format: uuid
+       */
+      settlement_id: string;
+      /** Receipt No */
+      receipt_no: string;
+      /**
+       * Received At
+       * Format: date-time
+       */
+      received_at: string;
+      amount: components["schemas"]["Amount-Output"];
+      /** Cancelled */
+      cancelled: boolean;
+      /** Methods */
+      methods: components["schemas"]["StoredPaymentMethod"][];
     };
     /** RecentExpense */
     RecentExpense: {
@@ -8637,6 +8734,23 @@ export interface components {
       allocations: components["schemas"]["AllocationInput"][];
     };
     /**
+     * SettlementLineRead
+     * @description Une facture d'un reçu, telle qu'elle était au moment du règlement (ADR 0142).
+     */
+    SettlementLineRead: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /** Sale Id */
+      sale_id: string | null;
+      principal: components["schemas"]["Amount-Output"];
+      paid_before: components["schemas"]["Amount-Output"];
+      paid_now: components["schemas"]["Amount-Output"];
+      balance_after: components["schemas"]["Amount-Output"];
+    };
+    /**
      * SettlementRead
      * @description Un règlement et ses parts, chacune un paiement complet (ADR 0141).
      */
@@ -8659,6 +8773,81 @@ export interface components {
       created_at: string;
       /** Payments */
       payments: components["schemas"]["PaymentDetail"][];
+      /** Receipt No */
+      receipt_no?: string | null;
+      /** Created By */
+      created_by?: string | null;
+      balance_after?: components["schemas"]["Amount-Output"] | null;
+      /**
+       * Lines
+       * @default []
+       */
+      lines: components["schemas"]["SettlementLineRead"][];
+    };
+    /**
+     * SettlementReceipt
+     * @description Reçu de règlement `RG-000001` (prompt 47, bloc R ; ADR 0142).
+     *
+     *     Montants lus dans le règlement et ses lignes figées, jamais dans les dettes : un reçu
+     *     réimprimé dit ce qui était vrai au moment du règlement. Seuls l'en-tête de la boutique
+     *     et l'état « annulé » sont lus au moment de l'affichage.
+     */
+    SettlementReceipt: {
+      /**
+       * Settlement Id
+       * Format: uuid
+       */
+      settlement_id: string;
+      /** Receipt No */
+      receipt_no: string;
+      /**
+       * Received At
+       * Format: date-time
+       */
+      received_at: string;
+      /** Cancelled */
+      cancelled: boolean;
+      company: components["schemas"]["ReceiptCompany"];
+      customer: components["schemas"]["ReceiptCustomer"];
+      /** Received By */
+      received_by: string | null;
+      /** Parts */
+      parts: components["schemas"]["SettlementReceiptPart"][];
+      amount: components["schemas"]["Amount-Output"];
+      /** Lines */
+      lines: components["schemas"]["SettlementReceiptLine"][];
+      balance_after: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * SettlementReceiptLine
+     * @description Une facture du reçu, telle qu'elle était au moment du règlement.
+     */
+    SettlementReceiptLine: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /** Sale Id */
+      sale_id: string | null;
+      /** Sale No */
+      sale_no: string | null;
+      /** Invoice Date */
+      invoice_date: string | null;
+      principal: components["schemas"]["Amount-Output"];
+      paid_before: components["schemas"]["Amount-Output"];
+      paid_now: components["schemas"]["Amount-Output"];
+      balance_after: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * SettlementReceiptPart
+     * @description Un moyen du règlement : « Espèces 5 000 F » ; annulé, il le dit.
+     */
+    SettlementReceiptPart: {
+      method: components["schemas"]["StoredPaymentMethod"];
+      amount: components["schemas"]["Amount-Output"];
+      /** Cancelled */
+      cancelled: boolean;
     };
     /** SignupBucket */
     SignupBucket: {
@@ -14131,6 +14320,40 @@ export interface operations {
       };
     };
   };
+  customer_receipts_api_v1_analytics_customers__customer_id__receipts_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReceiptPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   customer_sales_api_v1_analytics_customers__customer_id__sales_get: {
     parameters: {
       query?: {
@@ -14435,6 +14658,70 @@ export interface operations {
         };
         content: {
           "application/pdf": unknown;
+        };
+      };
+    };
+  };
+  settlement_receipt_api_v1_settlements__settlement_id__receipt_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        settlement_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettlementReceipt"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  settlement_receipt_pdf_api_v1_settlements__settlement_id__receipt_pdf_get: {
+    parameters: {
+      query?: {
+        format?: "ticket" | "a4";
+      };
+      header?: never;
+      path: {
+        settlement_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le reçu, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

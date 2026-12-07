@@ -6935,6 +6935,73 @@
         }
       }
     },
+    "/api/v1/analytics/customers/{customer_id}/receipts": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Customer Receipts",
+        "description": "« Ses reçus » : les reçus de règlement du client, du plus récent au plus ancien.",
+        "operationId": "customer_receipts_api_v1_analytics_customers__customer_id__receipts_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/customers/{customer_id}/sales": {
       "get": {
         "tags": [
@@ -7520,6 +7587,104 @@
             "description": "Le document, en PDF",
             "content": {
               "application/pdf": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settlements/{settlement_id}/receipt": {
+      "get": {
+        "tags": [
+          "settlements"
+        ],
+        "summary": "Settlement Receipt",
+        "description": "Reçu de règlement `RG-000001` d'un encaissement client, montants figés (ADR 0142).\n\n404 pour un paiement fournisseur, qui n'a pas de reçu de règlement, et pour un autre\ntenant.",
+        "operationId": "settlement_receipt_api_v1_settlements__settlement_id__receipt_get",
+        "parameters": [
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Settlement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settlements/{settlement_id}/receipt/pdf": {
+      "get": {
+        "tags": [
+          "settlements"
+        ],
+        "summary": "Settlement Receipt Pdf",
+        "description": "Ticket 80 mm (noir et blanc) ou A4 (vert), à télécharger ou partager (ADR 0113).",
+        "operationId": "settlement_receipt_pdf_api_v1_settlements__settlement_id__receipt_pdf_get",
+        "parameters": [
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Settlement Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ticket",
+                "a4"
+              ],
+              "type": "string",
+              "default": "a4",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le reçu, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
             }
           }
         }
@@ -21922,6 +22087,38 @@
         "title": "ReceiptLine",
         "description": "Ligne du reçu : ce que le client a acheté, au prix qu'il a payé."
       },
+      "ReceiptPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "ReceiptPage"
+      },
       "ReceiptRead": {
         "properties": {
           "sale_id": {
@@ -22070,6 +22267,50 @@
         ],
         "title": "ReceiptReturn",
         "description": "Retour lié à la vente, rappelé sur la facture (ADR 0112)."
+      },
+      "ReceiptRow": {
+        "properties": {
+          "settlement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Settlement Id"
+          },
+          "receipt_no": {
+            "type": "string",
+            "title": "Receipt No"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/StoredPaymentMethod"
+            },
+            "type": "array",
+            "title": "Methods"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settlement_id",
+          "receipt_no",
+          "received_at",
+          "amount",
+          "cancelled",
+          "methods"
+        ],
+        "title": "ReceiptRow",
+        "description": "Un reçu dans la fiche du client."
       },
       "RecentExpense": {
         "properties": {
@@ -24352,6 +24593,51 @@
         "title": "SettlementCreate",
         "description": "Encaisser un client ou payer un fournisseur sur ses factures, en un ou plusieurs\nmoyens (`POST /settlements`, ADR 0141).\n\nLa somme des parts égale la somme des affectations : ni trop-perçu, ni argent qui ne\nva nulle part. Les factures se remplissent part après part, dans l'ordre donné."
       },
+      "SettlementLineRead": {
+        "properties": {
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_before": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_now": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "debt_id",
+          "sale_id",
+          "principal",
+          "paid_before",
+          "paid_now",
+          "balance_after"
+        ],
+        "title": "SettlementLineRead",
+        "description": "Une facture d'un reçu, telle qu'elle était au moment du règlement (ADR 0142)."
+      },
       "SettlementRead": {
         "properties": {
           "id": {
@@ -24400,6 +24686,47 @@
             },
             "type": "array",
             "title": "Payments"
+          },
+          "receipt_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt No"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "balance_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementLineRead"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -24415,6 +24742,175 @@
         ],
         "title": "SettlementRead",
         "description": "Un règlement et ses parts, chacune un paiement complet (ADR 0141)."
+      },
+      "SettlementReceipt": {
+        "properties": {
+          "settlement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Settlement Id"
+          },
+          "receipt_no": {
+            "type": "string",
+            "title": "Receipt No"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          },
+          "company": {
+            "$ref": "#/components/schemas/ReceiptCompany"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ReceiptCustomer"
+          },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementReceiptPart"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementReceiptLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settlement_id",
+          "receipt_no",
+          "received_at",
+          "cancelled",
+          "company",
+          "customer",
+          "received_by",
+          "parts",
+          "amount",
+          "lines",
+          "balance_after"
+        ],
+        "title": "SettlementReceipt",
+        "description": "Reçu de règlement `RG-000001` (prompt 47, bloc R ; ADR 0142).\n\nMontants lus dans le règlement et ses lignes figées, jamais dans les dettes : un reçu\nréimprimé dit ce qui était vrai au moment du règlement. Seuls l'en-tête de la boutique\net l'état « annulé » sont lus au moment de l'affichage."
+      },
+      "SettlementReceiptLine": {
+        "properties": {
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id"
+          },
+          "sale_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale No"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_before": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_now": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "debt_id",
+          "sale_id",
+          "sale_no",
+          "invoice_date",
+          "principal",
+          "paid_before",
+          "paid_now",
+          "balance_after"
+        ],
+        "title": "SettlementReceiptLine",
+        "description": "Une facture du reçu, telle qu'elle était au moment du règlement."
+      },
+      "SettlementReceiptPart": {
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/StoredPaymentMethod"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "amount",
+          "cancelled"
+        ],
+        "title": "SettlementReceiptPart",
+        "description": "Un moyen du règlement : « Espèces 5 000 F » ; annulé, il le dit."
       },
       "SignupBucket": {
         "properties": {
