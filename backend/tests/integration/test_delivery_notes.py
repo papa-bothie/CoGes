@@ -1,7 +1,8 @@
 """Bons de livraison (prompt 45, bloc L, ADR 0136).
 
-Ce qui compte d'abord : un bon ne bouge ni le stock ni la caisse ; un seul bon par vente,
-même en concurrence ; jamais sur un brouillon ; livré exige la date et le récepteur ;
+Ce qui compte d'abord : un bon ne bouge ni le stock ni la caisse ; jamais plus de bons que
+de marchandise, même en concurrence (ADR 0139, `test_delivery_partial.py` pour le reste) ;
+jamais sur un brouillon ; livré exige la date et le récepteur ;
 livré ou annulé, il ne bouge plus ; les prix sont masqués par défaut dans le PDF.
 """
 
@@ -137,7 +138,9 @@ def test_a_note_reads_the_sale_lines_and_moves_nothing(
     # Récepteur omis : le client de la vente.
     assert note["recipient_name"] == note["customer_name"]
     assert note["recipient_phone"] == "77 555 44 33"
-    assert [Decimal(line["qty"]) for line in note["lines"]] == [Decimal("3")]
+    assert [
+        (Decimal(line["qty_ordered"]), Decimal(line["qty_delivered"])) for line in note["lines"]
+    ] == [(Decimal("3"), Decimal("3"))]
     assert note["sale"]["id"] == sale_id
 
     assert _status(api_client, token, note["id"], status="in_transit").status_code == 200
@@ -155,7 +158,7 @@ def test_a_note_reads_the_sale_lines_and_moves_nothing(
     assert_consistent(owner_engine, shop.company_id)
 
 
-def test_one_note_per_sale_even_concurrently(
+def test_one_full_note_per_sale_even_concurrently(
     api_client: TestClient, token: str, shop: DemoCompany, session_factory: sessionmaker[Any]
 ) -> None:
     sale_id = _sale(api_client, token)
@@ -169,7 +172,7 @@ def test_one_note_per_sale_even_concurrently(
     assert codes.count(201) == 1 and set(codes) == {201, 409}
     again = _create(api_client, token, sale_id)
     assert again.status_code == 409
-    assert again.json()["error"]["code"] == "delivery_note_exists"
+    assert again.json()["error"]["code"] == "delivery_nothing_to_deliver"
     count = read_scalar_in_tenant(
         session_factory,
         shop.company_id,
@@ -237,8 +240,8 @@ def test_cancel_while_not_delivered(api_client: TestClient, token: str) -> None:
 def test_a_cancelled_note_is_redone_for_the_same_sale(
     api_client: TestClient, token: str, shop: DemoCompany, session_factory: sessionmaker[Any]
 ) -> None:
-    """L'index unique est partiel : un bon annulé laisse la place à un nouveau bon, jamais
-    à deux bons vivants pour une vente."""
+    """Un bon annulé rend son reste : un nouveau bon le reprend, jamais deux bons pour la
+    même marchandise (ADR 0139)."""
     sale_id = _sale(api_client, token)
     first = _create(api_client, token, sale_id).json()
     assert _status(api_client, token, first["id"], status="cancelled").status_code == 200
@@ -248,25 +251,34 @@ def test_a_cancelled_note_is_redone_for_the_same_sale(
     assert second.json()["delivery_no"] != first["delivery_no"]
     third = _create(api_client, token, sale_id)
     assert third.status_code == 409
-    assert third.json()["error"]["code"] == "delivery_note_exists"
+    assert third.json()["error"]["code"] == "delivery_nothing_to_deliver"
 
     by_sale = api_client.get(
         "/api/v1/delivery-notes", params={"sale_id": sale_id}, headers=auth_headers(token)
     ).json()["items"]
     assert [item["id"] for item in by_sale] == [second.json()["id"], first["id"]]
-    # La base, pas le service : un second bon vivant est refusé par l'index.
+    # La base, pas le service : un second bon vivant peut naître, mais pas une quantité de
+    # plus que le reste (`CG065`).
     ctx = TenantContext.bootstrap(shop.company_id)
     with (
-        pytest.raises(Exception, match="delivery_notes_sale_uq"),
+        pytest.raises(Exception, match="exceeds what remains"),
         tenant_transaction(ctx, session_factory=session_factory) as session,
     ):
-        session.execute(
+        extra = session.execute(
             text(
                 "INSERT INTO delivery_notes (company_id, delivery_no, sale_id, created_by) "
                 "SELECT company_id, 'BL-888888', sale_id, created_by FROM delivery_notes "
-                "WHERE id = :id"
+                "WHERE id = :id RETURNING id"
             ),
             {"id": second.json()["id"]},
+        ).scalar_one()
+        session.execute(
+            text(
+                "INSERT INTO delivery_note_lines "
+                "(company_id, delivery_note_id, sale_item_id, qty_delivered) "
+                "SELECT company_id, :note, id, 1 FROM sale_items WHERE sale_id = :sale"
+            ),
+            {"note": extra, "sale": sale_id},
         )
 
 
@@ -311,7 +323,7 @@ def test_the_pdf_hides_prices_by_default(api_client: TestClient, token: str) -> 
     content = _pdf_text(response.content)
     assert "BON DE LIVRAISON" in content
     assert "Fer à béton 12" in content and "Plateau" in content
-    assert "Livré par" in content and "Reçu par" in content
+    assert "Visa du client" in content and "Visa du fournisseur" in content
     assert "7777" not in content.replace(" ", "").replace(" ", "").replace(" ", "")
 
     shown = api_client.patch(

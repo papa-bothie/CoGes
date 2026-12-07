@@ -66,6 +66,10 @@ IMAGE = "image"
 #: PDF du comptable (ADR 0114) : un document, pas du JSON ; les textes de A et de B sont
 #: comparés par `test_a_pdf_holds_nothing_of_the_other_company`.
 PDF = "pdf"
+#: Lecture qui exige l'identifiant d'une ressource en paramètre de requête (le reste à
+#: livrer d'une vente, ADR 0139) : l'identifiant de B donne 404 (`HOSTILE_FILTERS`), celui
+#: de A ne montre rien de B (`test_a_read_by_id_of_a_shows_nothing_of_b`).
+BY_ID = "by_id"
 READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/platform/auth/me": (PLATFORM, {}),
     "/api/v1/platform/companies": (PLATFORM, {}),
@@ -153,6 +157,7 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     # Devis (ADR 0136) : A et B sont au palier qui les donne, chacune a le sien.
     "/api/v1/quotes": (TENANT, {}),
     "/api/v1/delivery-notes": (TENANT, {}),
+    "/api/v1/delivery-notes/remaining": (BY_ID, {}),
     "/api/v1/roles": (TENANT, {}),
     "/api/v1/roles/abilities": (TENANT, {}),
     "/api/v1/sales": (TENANT, {"include_drafts": "true"}),
@@ -501,7 +506,28 @@ HOSTILE_FILTERS: list[tuple[str, str, str]] = [
     ("/api/v1/audit-logs", "actor_user_id", "manager"),
     ("/api/v1/audit-logs", "entity_id", "sale"),
     ("/api/v1/analytics/history", "actor_user_id", "manager"),
+    ("/api/v1/delivery-notes/remaining", "sale_id", "sale"),
 ]
+
+#: Lectures `BY_ID` : (chemin, paramètre, ressource de A à passer).
+BY_ID_READS: list[tuple[str, str, str]] = [
+    ("/api/v1/delivery-notes/remaining", "sale_id", "sale"),
+]
+
+
+def test_every_by_id_read_is_exercised() -> None:
+    declared = sorted(path for path, (kind, _) in READ_ROUTES.items() if kind == BY_ID)
+    assert declared == sorted(path for path, _, _ in BY_ID_READS)
+
+
+@pytest.mark.parametrize(("path", "param", "source"), BY_ID_READS)
+def test_a_read_by_id_of_a_shows_nothing_of_b(
+    path: str, param: str, source: str, client: TestClient, shops: tuple[Shop, Shop]
+) -> None:
+    a, b = shops
+    response = client.get(path, headers=auth_headers(a.token), params={param: a.ids[source]})
+    assert response.status_code == 200, response.text
+    assert _leaks(response.json(), _b_markers(b)) == []
 
 
 @pytest.mark.parametrize(("path", "param", "source"), HOSTILE_FILTERS)

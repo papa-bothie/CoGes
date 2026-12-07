@@ -30,6 +30,8 @@ class A4Shop:
     ninea: str | None
     rc: str | None
     receipt_footer: str | None
+    #: Adresse e-mail de la boutique (ADR 0139) : en tête quand elle est remplie.
+    email: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +87,34 @@ class A4Signature:
 
 
 @dataclass(frozen=True, slots=True)
+class A4DeliveryLine:
+    """Une ligne du bordereau de livraison (ADR 0139) : commandé, livré, reste."""
+
+    name: str
+    description: str | None
+    unit: str
+    ordered: Decimal
+    delivered: Decimal
+    remaining: Decimal
+    observation: str | None = None
+    #: `None` : le bon ne montre pas les prix.
+    unit_price: Decimal | None = None
+    amount: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class A4Visa:
+    """Cadre de visa du bordereau : « Visa du client », « Visa du fournisseur ».
+
+    `fields` : (libellé, valeur) ; une valeur absente laisse des pointillés à remplir.
+    `notes` : un bloc libre (« Réserves ») ; vide, des lignes en pointillé."""
+
+    label: str
+    fields: tuple[tuple[str, str | None], ...] = ()
+    notes: tuple[str, str | None] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class A4Document:
     shop: A4Shop
     logo_png: bytes | None
@@ -112,6 +142,10 @@ class A4Document:
     signatures: tuple[A4Signature, ...] = field(
         default_factory=lambda: (A4Signature("Signature et cachet"),)
     )
+    #: Bordereau de livraison (ADR 0139) : remplace `lines` par le tableau commandé /
+    #: livré / reste / observations, et les signatures par des cadres de visa.
+    delivery_lines: tuple[A4DeliveryLine, ...] | None = None
+    visas: tuple[A4Visa, ...] = ()
 
 
 def initials(name: str) -> str:
@@ -187,8 +221,29 @@ def render_a4(document: A4Document) -> bytes:
             ]
             widths += [7.5 * mm, room]
     right_room = sum(widths)
+    blocks: list[Flowable] = []
+    if contacts:
+        blocks.append(Table([contacts], colWidths=widths, style=TableStyle(_FLAT), hAlign="LEFT"))
+    if shop.email:
+        # L'e-mail sous le téléphone et l'adresse (ADR 0139) : la ligne resterait trop large.
+        right_room = max(right_room, 60 * mm)
+        if blocks:
+            blocks.append(Spacer(1, 1.5 * mm))
+        blocks.append(
+            Table(
+                [
+                    [
+                        pdf.Pastille("mail"),
+                        pdf.para(pdf.text(shop.email), pdf.style("contact", size=8.5)),
+                    ]
+                ],
+                colWidths=[7.5 * mm, right_room - 7.5 * mm],
+                style=TableStyle(_FLAT),
+                hAlign="LEFT",
+            )
+        )
     header = Table(
-        [[brand, Table([contacts], colWidths=widths, style=TableStyle(_FLAT)) if contacts else ""]],
+        [[brand, blocks or ""]],
         colWidths=[width - right_room, right_room],
         style=TableStyle(
             [
@@ -208,6 +263,8 @@ def render_a4(document: A4Document) -> bytes:
         sender.append(pdf.para(pdf.text(shop.address), base))
     if shop.phone:
         sender.append(pdf.para(pdf.text(f"Tél. {shop.phone}"), base))
+    if shop.email:
+        sender.append(pdf.para(pdf.text(shop.email), base))
     if ids := _ids(shop):
         sender.append(pdf.para(pdf.text(ids), grey))
     facts = Table(
@@ -294,7 +351,19 @@ def render_a4(document: A4Document) -> bytes:
         )
     story.append(Spacer(1, 5 * mm))
     story.append(
-        _lines_table(
+        _delivery_table(
+            document,
+            document.delivery_lines,
+            base=base,
+            grey=grey,
+            right=right,
+            band=band,
+            band_right=band_right,
+            grey_hex=grey_hex,
+            width=width,
+        )
+        if document.delivery_lines is not None
+        else _lines_table(
             document,
             base=base,
             grey=grey,
@@ -441,6 +510,123 @@ def _lines_table(
     )
 
 
+_DOTS = "." * 60
+
+
+def _delivery_table(
+    document: A4Document,
+    lines: tuple[A4DeliveryLine, ...],
+    *,
+    base: ParagraphStyle,
+    grey: ParagraphStyle,
+    right: ParagraphStyle,
+    band: ParagraphStyle,
+    band_right: ParagraphStyle,
+    grey_hex: str,
+    width: float,
+) -> Table:
+    """Bordereau (ADR 0139) : N°, description, quantité commandée, livrée, reste à livrer,
+    observations ; prix unitaire et montant livrés si le bon montre les prix."""
+    cur = document.shop.currency
+    small = pdf.style("cell-small", size=8.5)
+    small_right = pdf.style("cell-small-right", size=8.5, align="right")
+    head: list[Flowable | str] = [
+        pdf.para("N°", band),
+        pdf.para("DESCRIPTION", band),
+        pdf.para("QTÉ COMMANDÉE", band_right),
+        pdf.para("QTÉ LIVRÉE", band_right),
+        pdf.para("RESTE À LIVRER", band_right),
+    ]
+    if document.show_prices:
+        head += [pdf.para("PRIX UNITAIRE", band_right), pdf.para("MONTANT", band_right)]
+        widths = [8 * mm, 0.0, 18 * mm, 18 * mm, 18 * mm, 22 * mm, 24 * mm, 28 * mm]
+    else:
+        widths = [10 * mm, 0.0, 24 * mm, 24 * mm, 24 * mm, 36 * mm]
+    head.append(pdf.para("OBSERVATIONS", band))
+    widths[1] = width - sum(widths)
+    rows: list[list[Flowable | str]] = [head]
+    for index, line in enumerate(lines):
+        designation = f"<b>{pdf.text(line.name)}</b>"
+        if line.description:
+            designation += (
+                f'<br/><font size="8" color="{grey_hex}">{pdf.text(line.description)}</font>'
+            )
+        row: list[Flowable | str] = [
+            pdf.para(_line_no(index), grey),
+            pdf.para(designation, base),
+            pdf.para(pdf.text(qty_with_unit(line.ordered, line.unit)), small_right),
+            pdf.para(f"<b>{pdf.text(qty_with_unit(line.delivered, line.unit))}</b>", small_right),
+            pdf.para(pdf.text(qty_with_unit(line.remaining, line.unit)), small_right),
+        ]
+        if document.show_prices:
+            row += [
+                pdf.para(pdf.text(amount(line.unit_price or Decimal(0), cur)), small_right),
+                pdf.para(pdf.text(amount(line.amount or Decimal(0), cur)), small_right),
+            ]
+        row.append(pdf.para(pdf.text(line.observation or ""), small))
+        rows.append(row)
+    return Table(
+        rows,
+        colWidths=widths,
+        repeatRows=1,
+        style=TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), pdf.INVOICE_ACCENT_LIGHT),
+                ("LINEABOVE", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
+                ("LINEBELOW", (0, 0), (-1, 0), 1, pdf.INVOICE_RULE),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [pdf.PAPER, pdf.HEAD_FILL]),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.5, pdf.RULE),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, 0), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+            ]
+        ),
+    )
+
+
+def _visa_box(visa: A4Visa, box_width: float, *, base: ParagraphStyle) -> Table:
+    """Un cadre de visa : libellé, champs (valeur ou pointillés), bloc libre."""
+    content: list[Flowable] = [
+        pdf.para(pdf.text(visa.label), pdf.style("visa", size=10, bold=True)),
+        Spacer(1, 2 * mm),
+    ]
+    for key, value in visa.fields:
+        if key == "Signature":
+            content += [pdf.para(pdf.text(f"{key} :"), base), Spacer(1, 14 * mm)]
+            continue
+        shown = pdf.text(value) if value else _DOTS[:30]
+        content.append(pdf.para(f"{pdf.text(key)} : {shown}", base))
+        content.append(Spacer(1, 1.5 * mm))
+    if visa.notes is not None:
+        key, value = visa.notes
+        content.append(pdf.para(f"{pdf.text(key)} :", base))
+        if value:
+            content.append(pdf.para(pdf.text(value), base))
+        else:
+            content += [
+                pdf.para(_DOTS, pdf.style("dots", size=10, color=pdf.GREY)) for _ in range(3)
+            ]
+    return Table(
+        [[content]],
+        colWidths=[box_width],
+        style=TableStyle(
+            [
+                ("BOX", (0, 0), (-1, -1), 1.5, pdf.RULE),
+                ("ROUNDEDCORNERS", [6, 6, 6, 6]),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ]
+        ),
+    )
+
+
 def _signature_box(signature: A4Signature, box_width: float) -> Table:
     content: list[Flowable] = [
         pdf.para(
@@ -494,6 +680,17 @@ def _closing(
         Spacer(1, 2 * mm),
         pdf.para(pdf.text(document.edited_with), pdf.style("small", size=7.5, color=pdf.GREY)),
     ]
+    if document.visas:
+        # Bordereau : les cadres de visa côte à côte, le texte au-dessus (ADR 0139).
+        count = len(document.visas)
+        gap = 6 * mm
+        box_width = (width - gap * (count - 1)) / count
+        boxes = Table(
+            [[_visa_box(visa, box_width, base=base) for visa in document.visas]],
+            colWidths=[box_width + gap] * (count - 1) + [box_width],
+            style=TableStyle([*_FLAT, ("VALIGN", (0, 0), (-1, -1), "TOP")]),
+        )
+        return KeepTogether([*thanks, Spacer(1, 5 * mm), boxes])
     count = len(document.signatures)
     if count >= 2:
         # Deux cadres côte à côte, sous le texte : « Livré par » et « Reçu par ».

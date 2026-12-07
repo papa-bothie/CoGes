@@ -163,9 +163,10 @@ def logo(
 
 class Pastille(Flowable):
     """Pastille ronde claire cerclée de filet, icône d'accent, devant une coordonnée de
-    l'en-tête de la facture : `phone` (combiné) ou `pin` (repère d'adresse), au trait."""
+    l'en-tête de la facture : `phone` (combiné), `pin` (repère d'adresse) ou `mail`
+    (enveloppe), au trait."""
 
-    def __init__(self, icon: Literal["phone", "pin"], size: float = 5.5 * mm) -> None:
+    def __init__(self, icon: Literal["phone", "pin", "mail"], size: float = 5.5 * mm) -> None:
         super().__init__()
         self.icon = icon
         self.size = size
@@ -187,6 +188,11 @@ class Pastille(Flowable):
             c.roundRect(r - 0.32 * r, r - 0.5 * r, 0.64 * r, r, 0.12 * r, stroke=1, fill=0)
             # La touche au trait : aucune surface foncée remplie, même minuscule.
             c.circle(r, r - 0.32 * r, 0.05 * r, stroke=1, fill=0)
+        elif self.icon == "mail":
+            # Une enveloppe : rectangle et rabat.
+            c.rect(r - 0.5 * r, r - 0.34 * r, r, 0.68 * r, stroke=1, fill=0)
+            c.line(r - 0.5 * r, r + 0.34 * r, r, r - 0.04 * r)
+            c.line(r + 0.5 * r, r + 0.34 * r, r, r - 0.04 * r)
         else:
             # Un repère : cercle et pointe.
             c.circle(r, r + 0.12 * r, 0.3 * r, stroke=1, fill=0)

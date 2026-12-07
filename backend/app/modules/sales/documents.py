@@ -114,6 +114,7 @@ def a4_shop(company: ReceiptCompany) -> pdf_a4.A4Shop:
         ninea=company.ninea,
         rc=company.rc,
         receipt_footer=company.receipt_footer,
+        email=company.email,
     )
 
 

@@ -455,6 +455,10 @@ def test_only_the_manager_reads_the_subscription(
 # ------------------------------------------------------------- la migration
 
 
+#: Colonnes de `companies` connues de l'ORM et ajoutées après la révision 0042.
+NEWER_COMPANY_COLUMNS = ("email",)
+
+
 @pytest.fixture
 def alembic_config(migrated_database: str) -> Config:
     config = Config(str(BACKEND_ROOT / "alembic.ini"))
@@ -472,6 +476,12 @@ def test_existing_shops_move_to_pro_with_acquired_rights(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     command.downgrade(alembic_config, "0042")
+    # Les colonnes que l'ORM d'aujourd'hui écrit et lit sur `companies`, nées après 0042
+    # (`email`, révision 0051) : posées le temps de créer les boutiques « d'avant », retirées
+    # avant de remonter. Elles ne touchent pas à ce que la migration 0043 éprouve.
+    with owner_engine.begin() as connection:
+        for column in NEWER_COMPANY_COLUMNS:
+            connection.execute(text(f"ALTER TABLE companies ADD COLUMN {column} text"))
     # En 0042, les droits des devis et des livraisons (révisions 0046, 0047) n'existent pas :
     # les boutiques « d'avant » naissent avec la matrice de leur époque.
     monkeypatch.setattr(
@@ -519,6 +529,9 @@ def test_existing_shops_move_to_pro_with_acquired_rights(
             for shop in (trial, paid, suspended, licensed)
         }
     finally:
+        with owner_engine.begin() as connection:
+            for column in NEWER_COMPANY_COLUMNS:
+                connection.execute(text(f"ALTER TABLE companies DROP COLUMN IF EXISTS {column}"))
         command.upgrade(alembic_config, "head")
         monkeypatch.undo()
 

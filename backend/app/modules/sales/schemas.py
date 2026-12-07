@@ -204,6 +204,9 @@ class SaleLink(BaseModel):
     status: SaleStatus
 
 
+type DeliveryState = Literal["not_delivered", "partial", "delivered"]
+
+
 class SaleRead(BaseModel):
     """Vente en liste : l'en-tête, sans ses lignes."""
 
@@ -244,6 +247,9 @@ class SaleRead(BaseModel):
     #: si elle ne se corrige pas (délai passé, retour, dette réglée, déjà corrigée). Le
     #: droit de vendre reste à vérifier : ce champ ne dit rien de la personne (ADR 0119).
     correction_seconds_left: int | None = None
+    #: État de livraison (ADR 0139), tenu par la base d'après les bons livrés : `None`
+    #: si la vente n'a aucun bon vivant.
+    delivery_state: DeliveryState | None = None
     #: Le devis d'où vient la vente (ADR 0136), ou `None`.
     quote_id: UUID | None = None
     #: Client rapide du devis, sans fiche jusqu'à la confirmation (brouillon seulement).
@@ -337,6 +343,8 @@ class ReceiptCompany(BaseModel):
     ninea: str | None
     rc: str | None
     receipt_footer: str | None
+    #: Adresse e-mail de la boutique (ADR 0139), en tête des documents A4.
+    email: str | None = None
     #: Date du logo présent, ou `None` (ADR 0111) : le front lit l'image s'il y en a une.
     logo_updated_at: datetime | None
 

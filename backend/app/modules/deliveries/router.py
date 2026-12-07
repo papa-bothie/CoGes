@@ -20,6 +20,7 @@ from app.modules.deliveries.schemas import (
     DeliveryNoteDetail,
     DeliveryNotePage,
     DeliveryNoteUpdate,
+    DeliveryRemaining,
     DeliveryStatus,
     DeliveryStatusChange,
 )
@@ -40,8 +41,8 @@ def list_delivery_notes(
     search: Annotated[str | None, Query(max_length=120)] = None,
     sale_id: Annotated[UUID | None, Query()] = None,
 ) -> DeliveryNotePage:
-    """« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon
-    d'une vente : le vivant d'abord, puis ses bons annulés."""
+    """« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : les bons
+    d'une vente, dans le même ordre."""
     notes, total = service.list_notes(
         tenant.session,
         tenant.ctx,
@@ -59,12 +60,22 @@ def list_delivery_notes(
     )
 
 
+@router.get("/remaining", response_model=DeliveryRemaining)
+def read_delivery_remaining(
+    sale_id: Annotated[UUID, Query()],
+    tenant: Annotated[TenantSession, Depends(require_permission("deliveries:read"))],
+) -> DeliveryRemaining:
+    """Ce qui reste à livrer d'une vente, ligne par ligne : de quoi préremplir un bon."""
+    return service.remaining(tenant.session, tenant.ctx, sale_id)
+
+
 @router.post("", response_model=DeliveryNoteDetail, status_code=status.HTTP_201_CREATED)
 def create_delivery_note(
     payload: DeliveryNoteCreate,
     tenant: Annotated[TenantSession, Depends(require_permission("deliveries:create"))],
 ) -> DeliveryNoteDetail:
-    """Bon d'une vente validée, un seul par vente. Ne touche ni au stock ni à la caisse."""
+    """Bon d'une vente validée, pour tout ou partie du reste à livrer (plusieurs bons par
+    vente). Ne touche ni au stock ni à la caisse."""
     note = service.create_note(tenant.session, tenant.ctx, payload)
     return service.build_detail(tenant.session, tenant.ctx, note)
 
@@ -95,7 +106,8 @@ def change_delivery_status(
     request: Request,
     tenant: Annotated[TenantSession, Depends(require_permission("deliveries:update"))],
 ) -> DeliveryNoteDetail:
-    """En cours, livré (date et récepteur), annulé (tant que pas livré)."""
+    """En cours, livré (date, récepteur, réserves), annulé (tant que pas livré : son reste
+    revient à livrer)."""
     note = service.change_status(
         tenant.session, tenant.ctx, note_id, payload, ip_address=client_ip(request)
     )

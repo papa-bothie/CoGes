@@ -34,6 +34,7 @@ FEATURE_ROUTES: dict[tuple[str, str], str] = {
     # Bons de livraison (ADR 0136) : toutes les offres, sous le droit commun `documents`.
     ("GET", "/api/v1/delivery-notes"): "documents",
     ("POST", "/api/v1/delivery-notes"): "documents",
+    ("GET", "/api/v1/delivery-notes/remaining"): "documents",
     ("GET", "/api/v1/delivery-notes/{note_id}"): "documents",
     ("PATCH", "/api/v1/delivery-notes/{note_id}"): "documents",
     ("POST", "/api/v1/delivery-notes/{note_id}/status"): "documents",

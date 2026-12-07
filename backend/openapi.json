@@ -4835,7 +4835,7 @@
           "delivery_notes"
         ],
         "summary": "List Delivery Notes",
-        "description": "« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : le bon\nd'une vente : le vivant d'abord, puis ses bons annulés.",
+        "description": "« À livrer » d'abord, puis en cours, puis livrés et annulés. `sale_id` : les bons\nd'une vente, dans le même ordre.",
         "operationId": "list_delivery_notes_api_v1_delivery_notes_get",
         "parameters": [
           {
@@ -4943,7 +4943,7 @@
           "delivery_notes"
         ],
         "summary": "Create Delivery Note",
-        "description": "Bon d'une vente validée, un seul par vente. Ne touche ni au stock ni à la caisse.",
+        "description": "Bon d'une vente validée, pour tout ou partie du reste à livrer (plusieurs bons par\nvente). Ne touche ni au stock ni à la caisse.",
         "operationId": "create_delivery_note_api_v1_delivery_notes_post",
         "requestBody": {
           "required": true,
@@ -4962,6 +4962,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeliveryNoteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/delivery-notes/remaining": {
+      "get": {
+        "tags": [
+          "delivery_notes"
+        ],
+        "summary": "Read Delivery Remaining",
+        "description": "Ce qui reste à livrer d'une vente, ligne par ligne : de quoi préremplir un bon.",
+        "operationId": "read_delivery_remaining_api_v1_delivery_notes_remaining_get",
+        "parameters": [
+          {
+            "name": "sale_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sale Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryRemaining"
                 }
               }
             }
@@ -5079,7 +5123,7 @@
           "delivery_notes"
         ],
         "summary": "Change Delivery Status",
-        "description": "En cours, livré (date et récepteur), annulé (tant que pas livré).",
+        "description": "En cours, livré (date, récepteur, réserves), annulé (tant que pas livré : son reste\nrevient à livrer).",
         "operationId": "change_delivery_status_api_v1_delivery_notes__note_id__status_post",
         "parameters": [
           {
@@ -12270,6 +12314,17 @@
             ],
             "title": "Receipt Footer"
           },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12308,6 +12363,7 @@
           "ninea",
           "rc",
           "receipt_footer",
+          "email",
           "created_at",
           "updated_at"
         ],
@@ -12553,6 +12609,18 @@
               }
             ],
             "title": "Receipt Footer"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           }
         },
         "additionalProperties": false,
@@ -13923,6 +13991,36 @@
         "title": "DeliveryLineCreate",
         "description": "Un article livré : quantité et prix d'achat unitaire, tous deux tapés librement.\n\nPrix absent : inconnu, hors de la dette du fournisseur, à renseigner par le gérant\n(ADR 0138). 0 reste un vrai prix (don, échantillon)."
       },
+      "DeliveryLineInput": {
+        "properties": {
+          "sale_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Item Id"
+          },
+          "qty_delivered": {
+            "$ref": "#/components/schemas/Quantity-Input"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Observation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sale_item_id",
+          "qty_delivered"
+        ],
+        "title": "DeliveryLineInput",
+        "description": "Ce que le bon livre d'une ligne de la vente (ADR 0139). 0 : la ligne ne\ns'imprime pas ; jamais plus que le reste à livrer."
+      },
       "DeliveryLineRow": {
         "properties": {
           "product_id": {
@@ -14033,6 +14131,21 @@
             "type": "boolean",
             "title": "Show Prices",
             "default": false
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DeliveryLineInput"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
           }
         },
         "additionalProperties": false,
@@ -14171,6 +14284,17 @@
             ],
             "title": "Note"
           },
+          "reservations": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservations"
+          },
           "show_prices": {
             "type": "boolean",
             "title": "Show Prices"
@@ -14212,6 +14336,7 @@
           "courier",
           "delivered_at",
           "note",
+          "reservations",
           "show_prices",
           "created_at",
           "editable",
@@ -14380,6 +14505,17 @@
             ],
             "title": "Note"
           },
+          "reservations": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservations"
+          },
           "show_prices": {
             "type": "boolean",
             "title": "Show Prices"
@@ -14411,6 +14547,7 @@
           "courier",
           "delivered_at",
           "note",
+          "reservations",
           "show_prices",
           "created_at",
           "editable"
@@ -14499,6 +14636,21 @@
               }
             ],
             "title": "Show Prices"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DeliveryLineInput"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
           }
         },
         "additionalProperties": false,
@@ -14588,6 +14740,85 @@
         "title": "DeliveryRead",
         "description": "Ce que la livraison a écrit : la dette qui la porte, ce qui est payé et ce qui reste."
       },
+      "DeliveryRemaining": {
+        "properties": {
+          "sale_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryRemainingLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "has_remaining": {
+            "type": "boolean",
+            "title": "Has Remaining"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sale_id",
+          "lines",
+          "has_remaining"
+        ],
+        "title": "DeliveryRemaining",
+        "description": "Ce qui reste à livrer d'une vente : de quoi préremplir un nouveau bon."
+      },
+      "DeliveryRemainingLine": {
+        "properties": {
+          "sale_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Item Id"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "qty_ordered": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "qty_remaining": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sale_item_id",
+          "product_id",
+          "name",
+          "description",
+          "unit",
+          "qty_ordered",
+          "qty_remaining"
+        ],
+        "title": "DeliveryRemainingLine"
+      },
       "DeliverySaleLink": {
         "properties": {
           "id": {
@@ -14620,6 +14851,14 @@
           "quote_id"
         ],
         "title": "DeliverySaleLink"
+      },
+      "DeliveryState": {
+        "type": "string",
+        "enum": [
+          "not_delivered",
+          "partial",
+          "delivered"
+        ]
       },
       "DeliveryStatus": {
         "type": "string",
@@ -14656,6 +14895,16 @@
                 "type": "null"
               }
             ]
+          },
+          "reservations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reservations"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -14664,7 +14913,7 @@
           "status"
         ],
         "title": "DeliveryStatusChange",
-        "description": "En cours, livré (date et récepteur exigés, L3) ou annulé (tant que pas livré)."
+        "description": "En cours, livré (date et récepteur exigés, L3 ; réserves facultatives, ADR 0139)\nou annulé (tant que pas livré)."
       },
       "DeliveryTarget": {
         "type": "string",
@@ -17901,6 +18150,10 @@
         ],
         "title": "NotificationUpdate",
         "description": "Marquer comme lue, ou revenir en non lu.\n\n`read` est un booléen explicite plutôt qu'une action implicite : rendre une alerte\nà l'état non lu est un besoin réel — on ouvre par erreur, on veut y revenir."
+      },
+      "Observation": {
+        "type": "string",
+        "maxLength": 300
       },
       "OutboxHealth": {
         "properties": {
@@ -21278,6 +21531,17 @@
             ],
             "title": "Receipt Footer"
           },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "logo_updated_at": {
             "anyOf": [
               {
@@ -22023,6 +22287,10 @@
         "$ref": "#/components/schemas/Quantity-Output",
         "ge": "0"
       },
+      "Reservations": {
+        "type": "string",
+        "maxLength": 500
+      },
       "ReturnReason": {
         "type": "string",
         "maxLength": 500,
@@ -22603,6 +22871,16 @@
             ],
             "title": "Correction Seconds Left"
           },
+          "delivery_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quote_id": {
             "anyOf": [
               {
@@ -23143,6 +23421,16 @@
               }
             ],
             "title": "Correction Seconds Left"
+          },
+          "delivery_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quote_id": {
             "anyOf": [
@@ -26872,6 +27160,11 @@
       },
       "app__modules__deliveries__schemas__DeliveryLineRead": {
         "properties": {
+          "sale_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sale Item Id"
+          },
           "product_id": {
             "type": "string",
             "format": "uuid",
@@ -26895,29 +27188,50 @@
           "unit": {
             "$ref": "#/components/schemas/ProductUnit"
           },
-          "qty": {
+          "qty_ordered": {
             "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "qty_delivered": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "qty_remaining": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation"
           },
           "unit_price": {
             "$ref": "#/components/schemas/Amount-Output"
           },
-          "line_total": {
+          "amount": {
             "$ref": "#/components/schemas/Amount-Output"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "sale_item_id",
           "product_id",
           "name",
           "description",
           "unit",
-          "qty",
+          "qty_ordered",
+          "qty_delivered",
+          "qty_remaining",
+          "observation",
           "unit_price",
-          "line_total"
+          "amount"
         ],
         "title": "DeliveryLineRead",
-        "description": "Une ligne de la vente, lue telle quelle : jamais recopiée dans le bon."
+        "description": "Une ligne du bordereau (ADR 0139) : commandé (vendu − rendu), livré par ce bon,\nreste à livrer après ce bon et ceux d'avant. Nom et prix lus sur la vente."
       },
       "app__modules__inventory__schemas__DeliveryLineRead": {
         "properties": {

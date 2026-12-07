@@ -36,6 +36,8 @@ class Company(Base):
     ninea: Mapped[str | None] = mapped_column(Text, nullable=True)
     rc: Mapped[str | None] = mapped_column(Text, nullable=True)
     receipt_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Adresse e-mail de la boutique, en tête des documents A4 (révision 0051, ADR 0139).
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)
     # `trial`, `active` ou `suspended` (révision 0026, ADR 0089). Lu ici, jamais écrit :
     # seule l'administration de la plateforme le change (trigger `companies_status_guard`).
     status: Mapped[str] = mapped_column(
