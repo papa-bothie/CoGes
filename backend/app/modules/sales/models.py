@@ -53,6 +53,9 @@ class Sale(IdentifiedTenantBase):
     #: retrouvée par le téléphone) à la confirmation seulement (ADR 0136).
     pending_customer_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     pending_customer_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: État de livraison tenu par la base (révision 0051, ADR 0139) : `not_delivered`,
+    #: `partial`, `delivered`, ou `NULL` sans bon de livraison vivant. Jamais écrit ici.
+    delivery_state: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

@@ -11,6 +11,7 @@ import { Chip } from "@/components/kit/chip";
 import { Avatar } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { StatusPill } from "@/components/kit/status-pill";
+import { SaleDeliveryPill } from "@/components/sales/delivery-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
@@ -101,6 +102,7 @@ function SaleRow({ sale, timeZone, currency }: { sale: Sale; timeZone: string; c
           {formatAmount(sale.total, currency)}
         </span>
         {pill && <StatusPill status={pill.status} amount={pill.amount} className="min-w-[140px]" />}
+        {!cancelled && <SaleDeliveryPill state={sale.delivery_state} />}
       </Link>
       {/* Les mêmes ventes que leur fiche : confirmées, avec quelque chose à rendre. */}
       {sale.returnable && (

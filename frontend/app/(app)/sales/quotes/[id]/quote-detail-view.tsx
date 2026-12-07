@@ -21,7 +21,7 @@ import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
 import { ProductSquare } from "@/components/kit/list-row";
-import { useSaleDeliveryNote } from "@/components/sales/delivery-note-button";
+import { useSaleDeliveryNotes } from "@/components/sales/delivery-note-button";
 import { QuoteStatusPill } from "@/components/sales/quote-status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
@@ -376,19 +376,23 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
   );
 }
 
-/** Le bon de livraison de la vente née du devis, s'il y en a un : DEV → Vente → BL. */
+/** Les bons de livraison de la vente née du devis : DEV → Vente → BL (un ou plusieurs). */
 function DeliveryLink({ saleId }: { saleId: string }) {
-  const note = useSaleDeliveryNote(saleId);
-  if (!note.data) return null;
+  const notes = useSaleDeliveryNotes(saleId);
+  if (!notes.data?.length) return null;
   return (
-    <li>
-      <Link
-        href={`/sales/deliveries/${note.data.id}`}
-        className="font-bold text-ventes-encre underline-offset-4 hover:underline"
-      >
-        → {t.historyDelivery(displayNumber(note.data.delivery_no))}
-      </Link>
-    </li>
+    <>
+      {[...notes.data].reverse().map((note) => (
+        <li key={note.id}>
+          <Link
+            href={`/sales/deliveries/${note.id}`}
+            className="font-bold text-ventes-encre underline-offset-4 hover:underline"
+          >
+            → {t.historyDelivery(displayNumber(note.delivery_no))}
+          </Link>
+        </li>
+      ))}
+    </>
   );
 }
 

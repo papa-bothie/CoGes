@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, Self
@@ -72,7 +73,11 @@ SHOP_FIELDS: dict[str, int] = {
     "ninea": 30,
     "rc": 40,
     "receipt_footer": 300,
+    "email": 254,
 }
+
+#: Une adresse e-mail plausible, comme `companies_email_format` en base (ADR 0139).
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class CompanyRead(BaseModel):
@@ -92,6 +97,7 @@ class CompanyRead(BaseModel):
     ninea: str | None
     rc: str | None
     receipt_footer: str | None
+    email: str | None
     created_at: datetime
     updated_at: datetime
     #: Date du logo présent, ou `None` sans logo (ADR 0111). Le front s'en sert pour
@@ -127,6 +133,8 @@ class CompanyUpdate(BaseModel):
     ninea: str | None = Field(default=None, max_length=SHOP_FIELDS["ninea"])
     rc: str | None = Field(default=None, max_length=SHOP_FIELDS["rc"])
     receipt_footer: str | None = Field(default=None, max_length=SHOP_FIELDS["receipt_footer"])
+    #: Imprimée en tête de la facture, du devis et du bon de livraison (ADR 0139).
+    email: str | None = Field(default=None, max_length=SHOP_FIELDS["email"])
 
     @field_validator(*SHOP_FIELDS, mode="before")
     @classmethod
@@ -135,6 +143,13 @@ class CompanyUpdate(BaseModel):
         if isinstance(value, str):
             value = value.strip()
             return value or None
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def _plausible_email(cls, value: str | None) -> str | None:
+        if value is not None and not EMAIL_PATTERN.match(value):
+            raise ValueError("Adresse e-mail invalide : par exemple boutique@exemple.sn.")
         return value
 
     @model_validator(mode="after")

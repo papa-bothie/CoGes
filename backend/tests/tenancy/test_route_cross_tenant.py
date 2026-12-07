@@ -328,7 +328,8 @@ def _beta_returned_sale(client: TestClient, beta_token: str, product_id: str) ->
     item = client.post(
         f"/api/v1/sales/{sale_id}/items",
         headers=headers,
-        json={"product_id": product_id, "qty": "1"},
+        # Deux : un rendu, l'autre reste à livrer (le bon de livraison en a besoin).
+        json={"product_id": product_id, "qty": "2"},
     )
     assert item.status_code == 201, item.text
     sale_item_id = str(item.json()["id"])

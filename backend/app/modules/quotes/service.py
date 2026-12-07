@@ -651,6 +651,7 @@ def shop_header(session: Session, ctx: TenantContext) -> pdf_a4.A4Shop:
         ninea=company.ninea,
         rc=company.rc,
         receipt_footer=None,
+        email=company.email,
     )
 
 

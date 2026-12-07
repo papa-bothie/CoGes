@@ -15,10 +15,10 @@ import { displayNumber } from "@/lib/units";
 const t = labels.deliveries;
 
 /**
- * Le bon de livraison vivant d'une vente (`null` s'il n'y en a pas, ou seulement des bons
- * annulés : un bon annulé se refait) ; `undefined` sans le droit.
+ * Les bons non annulés d'une vente (une vente se livre en plusieurs fois, ADR 0139), du
+ * plus récent au plus ancien ; `undefined` sans le droit.
  */
-export function useSaleDeliveryNote(saleId: string, enabled = true) {
+export function useSaleDeliveryNotes(saleId: string, enabled = true) {
   const canRead = usePermission("deliveries:read");
   return useQuery({
     queryKey: queryKeys.deliveries.list({ sale_id: saleId }),
@@ -26,59 +26,79 @@ export function useSaleDeliveryNote(saleId: string, enabled = true) {
       const page = await unwrap(
         api.GET("/api/v1/delivery-notes", { params: { query: { sale_id: saleId } } }),
       );
-      return page.items.find((item) => item.status !== "cancelled") ?? null;
+      return page.items.filter((item) => item.status !== "cancelled");
     },
     enabled: canRead && enabled,
   });
 }
 
+/** Ce qui reste à livrer de la vente : le bouton « Livrer le reste » en dépend. */
+export function useDeliveryRemaining(saleId: string, enabled = true) {
+  const canRead = usePermission("deliveries:read");
+  return useQuery({
+    queryKey: queryKeys.deliveries.remaining(saleId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/delivery-notes/remaining", { params: { query: { sale_id: saleId } } }),
+      ),
+    enabled: canRead && enabled,
+  });
+}
+
 /**
- * « Bon de livraison » sur la fiche d'une vente validée (ADR 0136) : ouvre le bon s'il
- * existe, sinon le crée (un seul par vente) puis l'ouvre pour l'adresse.
+ * Bons de livraison sur la fiche d'une vente validée (ADR 0136, 0139) : une tuile par bon
+ * vivant, puis « Bon de livraison » (aucun bon) ou « Livrer le reste » (des bons, et
+ * encore de la marchandise à livrer). Le bon créé est prérempli avec le reste à livrer ;
+ * ses quantités se changent sur sa fiche.
  */
 export function DeliveryNoteButton({ saleId, className }: { saleId: string; className: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const canCreate = usePermission("deliveries:create");
-  const note = useSaleDeliveryNote(saleId);
+  const notes = useSaleDeliveryNotes(saleId);
+  const remaining = useDeliveryRemaining(saleId);
   const create = useMutation({
     meta: { toastError: false },
     mutationFn: () =>
       unwrap(api.POST("/api/v1/delivery-notes", { body: { sale_id: saleId, show_prices: false } })),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.deliveries.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sales.all });
       router.push(`/sales/deliveries/${created.id}`);
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-  if (note.data === undefined) return null;
-  if (note.data) {
-    return (
-      <button
-        type="button"
-        onClick={() => router.push(`/sales/deliveries/${note.data!.id}`)}
-        className={className}
-      >
-        <Truck className="size-7" aria-hidden />
-        {t.openNote(displayNumber(note.data.delivery_no))}
-      </button>
-    );
-  }
-  if (!canCreate) return null;
+  if (notes.data === undefined) return null;
+  const more = canCreate && remaining.data?.has_remaining === true;
   return (
-    <button
-      type="button"
-      disabled={create.isPending}
-      onClick={() => create.mutate()}
-      className={className}
-    >
-      {create.isPending ? (
-        <Loader2 className="size-7 animate-spin" aria-hidden />
-      ) : (
-        <Truck className="size-7" aria-hidden />
+    <>
+      {notes.data.map((note) => (
+        <button
+          key={note.id}
+          type="button"
+          onClick={() => router.push(`/sales/deliveries/${note.id}`)}
+          className={className}
+        >
+          <Truck className="size-7" aria-hidden />
+          {t.openNote(displayNumber(note.delivery_no))}
+        </button>
+      ))}
+      {more && (
+        <button
+          type="button"
+          disabled={create.isPending}
+          onClick={() => create.mutate()}
+          className={className}
+        >
+          {create.isPending ? (
+            <Loader2 className="size-7 animate-spin" aria-hidden />
+          ) : (
+            <Truck className="size-7" aria-hidden />
+          )}
+          {notes.data.length > 0 ? t.deliverRest : t.fromSale}
+        </button>
       )}
-      {t.fromSale}
-    </button>
+    </>
   );
 }

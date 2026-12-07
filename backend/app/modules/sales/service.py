@@ -457,6 +457,58 @@ def get_items(session: Session, ctx: TenantContext, sale_id: UUID) -> Sequence[S
     return SaleItemRepository(session, ctx).for_sale(sale_id)
 
 
+def lock_sale(session: Session, ctx: TenantContext, sale_id: UUID) -> Sale:
+    """Verrouille la vente (`FOR UPDATE`) : les bons de livraison d'une même vente passent
+    l'un après l'autre (ADR 0139). Celle d'une autre entreprise donne 404."""
+    sale = SaleRepository(session, ctx).get_for_update(sale_id)
+    if sale is None:
+        raise NotFoundError("Vente introuvable.")
+    return sale
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveryItem:
+    """Une ligne de vente vue par le bon de livraison (ADR 0139) : ce qui a été vendu,
+    ce qui a été rendu, et les montants figés de la ligne."""
+
+    id: UUID
+    product_id: UUID
+    name: str
+    description: str | None
+    unit: str
+    qty: Decimal
+    returned_qty: Decimal
+    unit_price: Decimal
+    line_total: Decimal
+
+
+def delivery_items(session: Session, ctx: TenantContext, sale_id: UUID) -> list[DeliveryItem]:
+    """Lignes de la vente pour le bon, dans l'ordre de saisie. Libellés relus comme sur
+    le reçu ; quantités rendues en une requête."""
+    items = get_items(session, ctx, sale_id)
+    summaries = products_service.get_summaries(session, ctx, [item.product_id for item in items])
+    returned = SaleReturnItemRepository(session, ctx).returned_qty_by_item(
+        [item.id for item in items]
+    )
+    result: list[DeliveryItem] = []
+    for item in items:
+        summary = summaries.get(item.product_id)
+        result.append(
+            DeliveryItem(
+                id=item.id,
+                product_id=item.product_id,
+                name="Produit supprimé" if summary is None else summary.name,
+                description=None if summary is None else summary.description,
+                unit="piece" if summary is None else summary.unit,
+                qty=item.qty,
+                returned_qty=returned.get(item.id, Decimal("0")),
+                unit_price=item.unit_price,
+                line_total=item.line_total,
+            )
+        )
+    return result
+
+
 def has_returns(session: Session, ctx: TenantContext, sale_id: UUID) -> bool:
     """La vente porte-t-elle au moins un retour ? Information dérivée, pas un statut."""
     return sale_id in SaleRepository(session, ctx).with_returns([sale_id])
@@ -1348,6 +1400,7 @@ def build_read(
         corrects_sale=_link(corrects),
         corrected_by_sale=_link(corrected_by),
         quote_id=sale.quote_id,
+        delivery_state=sale.delivery_state,
         pending_customer_name=sale.pending_customer_name,
         pending_customer_phone=sale.pending_customer_phone,
     )
@@ -1516,6 +1569,7 @@ def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> Receip
             ninea=company.ninea,
             rc=company.rc,
             receipt_footer=company.receipt_footer,
+            email=company.email,
             logo_updated_at=companies_service.logo_updated_at(session, ctx),
         ),
         customer=customer,

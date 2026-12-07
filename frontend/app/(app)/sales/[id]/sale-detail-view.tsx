@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { receiptText, whatsappLink } from "@/lib/whatsapp";
 
 import { DeliveryNoteButton } from "@/components/sales/delivery-note-button";
+import { SaleDeliveryPill } from "@/components/sales/delivery-status";
 
 import { CorrectSale } from "../correct-sale";
 
@@ -131,13 +132,18 @@ export function SaleDetailView({ saleId }: { saleId: string }) {
             {seller && ` · ${t.servedBy(seller)}`}
           </p>
         </div>
-        {pill && (
-          <StatusPill
-            status={pill.status}
-            amount={pill.amount}
-            className="px-[18px] py-2.5 text-lg"
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {pill && (
+            <StatusPill
+              status={pill.status}
+              amount={pill.amount}
+              className="px-[18px] py-2.5 text-lg"
+            />
+          )}
+          {!cancelled && (
+            <SaleDeliveryPill state={data.delivery_state} className="px-[18px] py-2.5 text-lg" />
+          )}
+        </div>
       </div>
 
       {cancelled && !data.corrected_by_sale && (

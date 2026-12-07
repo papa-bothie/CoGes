@@ -1,8 +1,11 @@
 """Bon de livraison en PDF A4 (prompt 45, L4, ADR 0136). Fonctions pures.
 
 Même gabarit que la facture (`app.core.pdf_a4`) : en-tête de la boutique, numéro, vente et
-facture liées, client, adresse, quartier, point de repère, récepteur et téléphone, articles et
-quantités ; prix **masqués** par défaut ; deux cadres « Livré par » et « Reçu par ».
+facture liées, client, adresse, quartier, point de repère, récepteur et téléphone. Le tableau
+suit le bordereau papier (ADR 0139) : Description, Qté commandée, Qté livrée, Reste à livrer,
+Observations ; les lignes à 0 ne s'impriment pas ; prix **masqués** par défaut. En bas,
+« Visa du client » (Reçu le, Signature, Réserves : écrites, ou des pointillés à remplir) et
+« Visa du fournisseur » (Livré le, Signature).
 """
 
 from __future__ import annotations
@@ -84,6 +87,7 @@ def render_delivery_note(
     ]
     if note.delivered_at is not None:
         facts.append(("Livré le", date_long(note.delivered_at, tz)))
+    delivered_on = date_long(note.delivered_at, tz) if note.delivered_at is not None else None
     statements: list[pdf_a4.A4Statement] = []
     if note.courier:
         statements.append(pdf_a4.A4Statement(pdf.text(f"Livreur : {note.courier}")))
@@ -110,27 +114,40 @@ def render_delivery_note(
                     "LIVRER À", note.recipient_name or note.customer_name or "—", tuple(place)
                 ),
             ),
-            lines=tuple(
-                pdf_a4.A4Line(
+            lines=(),
+            delivery_lines=tuple(
+                pdf_a4.A4DeliveryLine(
                     name=line.name,
                     description=line.description,
                     unit=line.unit,
-                    qty=line.qty,
+                    ordered=line.qty_ordered,
+                    delivered=line.qty_delivered,
+                    remaining=line.qty_remaining,
+                    observation=line.observation,
                     unit_price=line.unit_price if note.show_prices else None,
-                    line_total=line.line_total if note.show_prices else None,
+                    amount=line.amount if note.show_prices else None,
                 )
                 for line in note.lines
+                if line.qty_delivered > 0
             ),
             show_prices=note.show_prices,
-            total=pdf_a4.A4Row("Total", amount(note.total, shop.currency))
+            total=pdf_a4.A4Row("Total livré", amount(note.total, shop.currency))
             if note.show_prices
             else None,
             statements=tuple(statements),
             closing_title="Merci pour votre confiance",
             edited_with="Bon de livraison édité avec CoGes",
-            signatures=(
-                pdf_a4.A4Signature("Livré par", "Nom, date et signature"),
-                pdf_a4.A4Signature("Reçu par", "Nom, date et signature"),
+            signatures=(),
+            visas=(
+                pdf_a4.A4Visa(
+                    "Visa du client",
+                    fields=(("Reçu le", delivered_on), ("Signature", None)),
+                    notes=("Réserves", note.reservations),
+                ),
+                pdf_a4.A4Visa(
+                    "Visa du fournisseur",
+                    fields=(("Livré le", delivered_on), ("Signature", None)),
+                ),
             ),
         )
     )
