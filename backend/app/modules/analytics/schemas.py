@@ -269,6 +269,9 @@ class PersonRow(BaseModel):
     due_date: date | None
     #: Client : sa dernière vente confirmée ; fournisseur : sa dernière livraison.
     last_seen_at: datetime | None
+    #: Le plus grand retard, en jours du fuseau de la boutique (« 12 jours de retard ») :
+    #: `null` sans retard ou sans le droit de lire les dettes (ADR 0140).
+    overdue_days: int | None = None
 
 
 class PeoplePage(BaseModel):
@@ -286,6 +289,37 @@ class PeoplePage(BaseModel):
     supplier_count: int
 
 
+class OpenInvoiceRow(BaseModel):
+    """Une facture non soldée d'un client, telle qu'« Encaisser » la propose (ADR 0140).
+
+    `sale_id` et `sale_no` sont `null` pour une dette saisie à la main. `overdue_days`
+    compte les jours depuis la date promise, dans le fuseau de la boutique : `null` le
+    jour promis, avant, ou sans date promise.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    debt_id: UUID
+    sale_id: UUID | None
+    sale_no: str | None
+    invoice_date: datetime
+    principal: Amount
+    amount_paid: Amount
+    balance: Amount
+    due_date: date | None
+    overdue_days: int | None
+
+
+class OpenInvoicePage(BaseModel):
+    """Les factures non soldées, les plus en retard d'abord, puis de la plus ancienne à la
+    plus récente ; toutes, sans pagination (une boutique en compte quelques dizaines)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OpenInvoiceRow]
+    balance_total: Amount
+
+
 class CustomerSheet(BaseModel):
     """Les tuiles de la fiche client (écran 14)."""
 
@@ -297,6 +331,8 @@ class CustomerSheet(BaseModel):
     created_at: datetime
     owed: Amount | None
     owed_since: datetime | None
+    #: Le plus grand retard de ses factures, comme dans la liste (ADR 0140).
+    overdue_days: int | None = None
     #: Ventes confirmées depuis le 1er du mois, dans le fuseau de l'entreprise.
     month_total: Amount
     month_visits: int

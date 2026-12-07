@@ -1506,6 +1506,22 @@ class OpenDebt(NamedTuple):
     due_date: date | None
 
 
+def open_debts_of_party(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    customer_id: UUID | None = None,
+    supplier_id: UUID | None = None,
+) -> Sequence[Debt]:
+    """Dettes non soldées d'un client (ou d'un fournisseur), la plus ancienne d'abord :
+    les factures qu'« Encaisser » propose de régler (ADR 0140)."""
+    if (customer_id is None) == (supplier_id is None):
+        raise ValueError("Exactement un client ou un fournisseur.")
+    return DebtRepository(session, ctx).open_of_party(
+        customer_id=customer_id, supplier_id=supplier_id
+    )
+
+
 def open_debts(session: Session, ctx: TenantContext) -> list[OpenDebt]:
     """Toutes les dettes ouvertes (clients et fournisseurs), la plus ancienne d'abord."""
     return [

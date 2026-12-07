@@ -527,6 +527,28 @@ class DebtRepository(TenantRepository[Debt]):
             if customer_id is not None
         }
 
+    def open_of_party(
+        self, *, customer_id: UUID | None = None, supplier_id: UUID | None = None
+    ) -> Sequence[Debt]:
+        """Dettes ouvertes (ou en partie payées) au solde positif d'un client ou d'un
+        fournisseur, la plus ancienne d'abord (ADR 0140)."""
+        column, party_id = (
+            (Debt.customer_id, customer_id)
+            if customer_id is not None
+            else (Debt.supplier_id, supplier_id)
+        )
+        stmt = (
+            select(Debt)
+            .where(
+                Debt.company_id == self.ctx.company_id,
+                column == party_id,
+                Debt.status.in_(OPEN_STATUSES),
+                Debt.balance > 0,
+            )
+            .order_by(Debt.created_at, Debt.id)
+        )
+        return self.session.execute(stmt).scalars().all()
+
     def open_debts(self) -> Sequence[Debt]:
         """Dettes ouvertes (ou en partie payées) au solde positif, la plus ancienne d'abord."""
         stmt = (

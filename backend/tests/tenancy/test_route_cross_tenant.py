@@ -139,6 +139,9 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/analytics/customers/{customer_id}": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),
+    "/api/v1/analytics/customers/{customer_id}/open-invoices": CrossTenantCase(
+        parameters={"customer_id": "customer"}
+    ),
     "/api/v1/analytics/customers/{customer_id}/sales": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),

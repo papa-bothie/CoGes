@@ -2273,6 +2273,25 @@ def sale_numbers(session: Session, ctx: TenantContext, sale_ids: Sequence[UUID])
     return {sale.id: sale.sale_no for sale in SaleRepository(session, ctx).by_ids(sale_ids)}
 
 
+class InvoiceHead(NamedTuple):
+    """Ce qu'une facture non soldée montre de sa vente : son numéro et sa date."""
+
+    sale_no: str
+    sold_at: datetime
+
+
+def invoice_heads(
+    session: Session, ctx: TenantContext, sale_ids: Sequence[UUID]
+) -> dict[UUID, InvoiceHead]:
+    """Numéro et date de chaque vente du lot, pour la liste des factures (ADR 0140)."""
+    if not sale_ids:
+        return {}
+    return {
+        sale.id: InvoiceHead(sale.sale_no, sale.sold_at)
+        for sale in SaleRepository(session, ctx).by_ids(sale_ids)
+    }
+
+
 class SaleHead(NamedTuple):
     """Ce qu'une ligne de caisse dit d'une vente : son numéro et son client.
 

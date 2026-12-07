@@ -2449,6 +2449,33 @@ export const labels = {
       empty: "Personne ne vous doit rien.",
       pick: "Choisissez un client dans la liste.",
       list: "Clients qui vous doivent",
+      /** Factures à cocher (prompt 47, bloc S ; ADR 0140). */
+      invoices: {
+        title: "Ses factures non payées",
+        hint: "Décochez une facture pour ne pas la régler maintenant.",
+        number: (no: string) => `Facture n° ${no}`,
+        manual: "Dette saisie à la main",
+        check: (what: string) => `Régler ${what}`,
+        line: (date: string, total: string) => `${date} · facture de ${total}`,
+        paidAlready: (amount: string) => `déjà payé ${amount}`,
+        rest: "Reste",
+        late: (days: number) => `en retard de ${days} jour${days > 1 ? "s" : ""}`,
+        dueOn: (day: string) => `à payer le ${day}`,
+        noDue: "sans date promise",
+        gets: (amount: string) => `reçoit ${amount}`,
+        notNow: "pas maintenant",
+        settled: "Payé",
+        adjust: "Ajuster facture par facture",
+        stopAdjust: "Répartir tout seul",
+        lineAmount: (what: string) => `Montant pour ${what}`,
+        noneChecked: "Cochez au moins une facture",
+        tooMuch: (total: string) => `C’est plus que les factures cochées (${total})`,
+        lineTooMuch: (what: string, max: string) => `${what} : au plus ${max}`,
+        sumMismatch: (sum: string, amount: string) =>
+          `Les factures font ${sum}, pas ${amount}. Corrigez un montant.`,
+      },
+      /** Le plus grand retard d'un client, dans la liste et sur sa fiche. */
+      lateDays: (days: number) => `${days} jour${days > 1 ? "s" : ""} de retard`,
     },
     pay: {
       title: "Payer un fournisseur",

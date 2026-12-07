@@ -229,14 +229,17 @@ function cardText(row: Row, kind: PersonKind, currency: string, timeZone: string
           ? t.owesNothing
           : t.nothingToPay;
   let sub: string;
-  if (owes && kind === "customer" && row.owed_since) sub = sinceText(row.owed_since, timeZone);
+  // Le plus grand retard d'abord (ADR 0140), en mots et en couleur.
+  const late = owes && kind === "customer" && row.overdue_days ? row.overdue_days : null;
+  if (late) sub = labels.moneyScreens.collect.lateDays(late);
+  else if (owes && kind === "customer" && row.owed_since) sub = sinceText(row.owed_since, timeZone);
   else if (owes && kind === "supplier")
     sub = row.due_date ? t.before(dueDay(row.due_date)) : t.noDueDate;
   else if (kind === "customer")
     sub = row.last_seen_at ? t.lastBuy(agoText(row.last_seen_at, timeZone)) : t.noBuy;
   else
     sub = row.last_seen_at ? t.lastDelivery(dueDay(row.last_seen_at.slice(0, 10))) : t.noDelivery;
-  return { owes, amount, sub };
+  return { owes, amount, sub, late };
 }
 
 function PersonCard({
@@ -251,7 +254,7 @@ function PersonCard({
   timeZone: string;
 }) {
   const rubrique = PERSON_RUBRIQUE[kind];
-  const { owes, amount, sub } = cardText(row, kind, currency, timeZone);
+  const { owes, amount, sub, late } = cardText(row, kind, currency, timeZone);
   return (
     <Link
       href={`${PATH[kind]}/${row.id}`}
@@ -285,7 +288,14 @@ function PersonCard({
             {amount}
           </span>
         )}
-        <span className="block text-[15px] text-muted-foreground">{sub}</span>
+        <span
+          className={cn(
+            "block text-[15px]",
+            late ? "font-semibold text-depenses-encre" : "text-muted-foreground",
+          )}
+        >
+          {sub}
+        </span>
       </span>
     </Link>
   );
