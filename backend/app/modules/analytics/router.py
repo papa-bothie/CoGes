@@ -20,13 +20,14 @@ from app.core import pdf, queue
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.errors import PermissionDeniedError
 from app.core.repository import MAX_PAGE_SIZE
-from app.modules.analytics import receipts, reports, service
+from app.modules.analytics import receipts, reports, service, statements
 from app.modules.analytics.schemas import (
     MAX_RANKING_LIMIT,
     PEOPLE_PAGE_SIZE,
     CashJournal,
     CustomerSalePage,
     CustomerSheet,
+    CustomerStatement,
     ExpensesSummary,
     FinanceOverview,
     HistoryPage,
@@ -273,6 +274,49 @@ def settlement_receipt_pdf(
 ) -> Response:
     """Ticket 80 mm (noir et blanc) ou A4 (vert), à télécharger ou partager (ADR 0113)."""
     document = receipts.receipt_pdf(tenant.session, tenant.ctx, settlement_id, format)
+    return Response(
+        content=document.content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": pdf.attachment(document.filename),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/customers/{customer_id}/statement", response_model=CustomerStatement)
+def customer_statement(
+    customer_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+    period_from: Annotated[date | None, Query(alias="from")] = None,
+    period_to: Annotated[date | None, Query(alias="to")] = None,
+) -> CustomerStatement:
+    """Relevé de compte (ADR 0143) : solde au début, chaque mouvement daté, solde à la fin.
+
+    Par défaut, depuis la plus ancienne facture non soldée jusqu'à aujourd'hui, dans le
+    fuseau de la boutique.
+    """
+    return statements.build_statement(
+        tenant.session, tenant.ctx, customer_id, period_from=period_from, period_to=period_to
+    )
+
+
+@router.get(
+    "/customers/{customer_id}/statement/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}, "description": "Le relevé, en PDF"}},
+)
+def customer_statement_pdf(
+    customer_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+    period_from: Annotated[date | None, Query(alias="from")] = None,
+    period_to: Annotated[date | None, Query(alias="to")] = None,
+) -> Response:
+    """Le relevé en A4 vert, mêmes chiffres que l'écran (ADR 0143)."""
+    document = statements.statement_pdf(
+        tenant.session, tenant.ctx, customer_id, period_from=period_from, period_to=period_to
+    )
     return Response(
         content=document.content,
         media_type="application/pdf",

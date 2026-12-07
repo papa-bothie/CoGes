@@ -50,6 +50,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/customers/new": "customers:create",
   "/customers/[id]": "customers:read",
   "/customers/[id]/edit": "customers:update",
+  "/customers/[id]/statement": "debts:read",
   "/suppliers": "suppliers:read",
   "/suppliers/new": "suppliers:create",
   "/suppliers/[id]": "suppliers:read",

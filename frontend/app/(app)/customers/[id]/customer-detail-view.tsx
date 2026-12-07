@@ -1,8 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, FileText, MessageCircle } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
@@ -16,9 +17,10 @@ import { withFrom } from "@/lib/back-target";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
 import { compareDecimal } from "@/lib/decimal";
-import { formatAmount, formatClock } from "@/lib/format";
+import { formatAmount, formatClock, formatDayMonth } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { firstName, monthYear, shortNames, sinceText, visitDay } from "@/lib/people";
+import { monthYear, shortNames, sinceText, visitDay } from "@/lib/people";
+import { reminderMessage } from "@/lib/reminder";
 import { salePill } from "@/lib/sale-status";
 import { displayNumber } from "@/lib/units";
 import { whatsappLink } from "@/lib/whatsapp";
@@ -38,10 +40,11 @@ const ACTION = cn(
  * dette » ouvre l'écran 18, la personne choisie (ADR 0073).
  */
 export function CustomerDetailView({ customerId }: { customerId: string }) {
+  const params = useSearchParams();
   const { timeZone, currency } = useCompanyLocale();
   const money = usePermission("debts:read");
   const canReadPayments = usePermission("payments:read");
-  const [reminding, setReminding] = useState(false);
+  const [reminding, setReminding] = useState(() => params.get("relancer") === "1");
   const canPay = usePermission("payments:create");
   const sheet = useQuery({
     queryKey: queryKeys.people.sheet("customer", customerId),
@@ -126,6 +129,15 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
         >
           {t.sell}
         </Link>
+        {money && (
+          <Link
+            href={`/customers/${customerId}/statement`}
+            className={cn(ACTION, "border-2 border-input bg-card text-foreground hover:bg-voile")}
+          >
+            <FileText className="size-[22px]" aria-hidden />
+            {t.statement}
+          </Link>
+        )}
         {money && owes && (
           <button
             type="button"
@@ -139,11 +151,18 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
         )}
       </div>
 
-      {reminding && data.owed && (
+      {money && data.last_reminded_at && (
+        <p className="text-muted-foreground">
+          {t.remindedOn(formatDayMonth(data.last_reminded_at, timeZone))}
+        </p>
+      )}
+
+      {reminding && data.owed && owes && (
         <Reminder
+          customerId={customerId}
           name={data.name}
           phone={data.phone}
-          amount={formatAmount(data.owed, currency)}
+          owed={data.owed}
           onClose={() => setReminding(false)}
         />
       )}
@@ -173,18 +192,27 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
   );
 }
 
-/** Le rappel WhatsApp (écran 14b) : un message prêt, modifiable, puis `wa.me`. */
+/**
+ * La relance WhatsApp (écran 14b ; prompt 47, bloc A ; ADR 0143) : un message prêt, qui
+ * détaille chaque facture et son retard, modifiable, puis `wa.me`. Toucher « Ouvrir
+ * WhatsApp » note la relance sur la fiche (CoGes ne sait pas si le message est parti).
+ * Sans téléphone, pas de bouton : une phrase le dit.
+ */
 function Reminder({
+  customerId,
   name,
   phone,
-  amount,
+  owed,
   onClose,
 }: {
+  customerId: string;
   name: string;
   phone: string | null;
-  amount: string;
+  owed: string;
   onClose: () => void;
 }) {
+  const { currency } = useCompanyLocale();
+  const queryClient = useQueryClient();
   const me = useMe();
   const canReadShop = usePermission("company:read");
   const shop = useQuery({
@@ -192,15 +220,35 @@ function Reminder({
     enabled: canReadShop,
     queryFn: () => unwrap(api.GET("/api/v1/companies/me")),
   });
-  const ready = me.data && (!canReadShop || shop.data || shop.isError);
+  const invoices = useQuery({
+    queryKey: queryKeys.people.history("customer", customerId, "open-invoices"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/analytics/customers/{customer_id}/open-invoices", {
+          params: { path: { customer_id: customerId } },
+        }),
+      ),
+  });
+  const noted = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/v1/customers/{customer_id}/reminders", {
+          params: { path: { customer_id: customerId } },
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.people.sheet("customer", customerId) }),
+  });
+  const ready =
+    me.data && (!canReadShop || shop.data || shop.isError) && (invoices.data || invoices.isError);
   const initial = ready
-    ? t.reminder(
-        firstName(name),
-        firstName(me.data!.user.full_name),
-        shop.data?.name ?? me.data!.company.name,
-        amount,
-        shop.data?.wave_number ?? null,
-      )
+    ? reminderMessage({
+        customer: name,
+        shop: shop.data?.name ?? me.data!.company.name,
+        total: invoices.data?.balance_total ?? owed,
+        invoices: invoices.data?.items ?? [],
+        currency,
+      })
     : null;
   const [edited, setEdited] = useState<string | null>(null);
   const text = edited ?? initial ?? "";
@@ -216,15 +264,19 @@ function Reminder({
         onChange={(event) => setEdited(event.target.value)}
         className="min-h-[120px] w-full resize-y rounded-champ border-2 border-input bg-card p-3.5 text-[17px] text-foreground outline-none focus-visible:border-clients focus-visible:outline-3 focus-visible:outline-clients-anneau"
       />
+      {!phone && <p className="font-semibold text-depenses-encre">{t.noPhone}</p>}
       <div className="flex flex-wrap gap-2.5">
-        <a
-          href={whatsappLink(text, phone)}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(ACTION, RUBRIQUE_CLASSES.ventes.solid)}
-        >
-          {t.openWhatsapp}
-        </a>
+        {phone && (
+          <a
+            href={whatsappLink(text, phone)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => noted.mutate()}
+            className={cn(ACTION, RUBRIQUE_CLASSES.ventes.solid)}
+          >
+            {t.openWhatsapp}
+          </a>
+        )}
         <button
           type="button"
           onClick={onClose}

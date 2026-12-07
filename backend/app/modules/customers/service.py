@@ -210,6 +210,36 @@ def update_customer(
     return customer
 
 
+def record_reminder(
+    session: Session,
+    ctx: TenantContext,
+    customer_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> Customer:
+    """Note une relance WhatsApp (ADR 0143) : date et personne, plus le journal.
+
+    Appelé quand on touche « Ouvrir WhatsApp » : CoGes ne sait pas si le message est
+    parti. Rien d'autre ne change, et aucune tâche ne relit ces colonnes.
+    """
+    customer = get_customer(session, ctx, customer_id)
+    before = {"last_reminded_at": customer.last_reminded_at}
+    customer.last_reminded_at = datetime.now(UTC)
+    customer.last_reminded_by = ctx.user_id
+    session.flush()
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="customers",
+        entity_id=customer.id,
+        before=before,
+        after={"last_reminded_at": customer.last_reminded_at, "reminder": "whatsapp"},
+        ip_address=ip_address,
+    )
+    return customer
+
+
 class CustomerHasOpenDebtsError(BusinessRuleError):
     """`CG005` (révision 0025, ADR 0088) : la créance resterait sans débiteur visible."""
 

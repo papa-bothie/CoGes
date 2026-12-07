@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.core.deps import TenantSession, client_ip, require_permission
+from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.repository import MAX_PAGE_SIZE
 from app.modules.customers import service
 from app.modules.customers.schemas import (
@@ -78,6 +78,21 @@ def delete_customer(
 ) -> CustomerRead:
     """Suppression **logique**, auditée : la ligne reste en base."""
     customer = service.delete_customer(
+        tenant.session, tenant.ctx, customer_id, ip_address=client_ip(request)
+    )
+    return CustomerRead.model_validate(customer)
+
+
+@router.post(
+    "/{customer_id}/reminders", response_model=CustomerRead, status_code=status.HTTP_201_CREATED
+)
+def record_reminder(
+    customer_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permissions("customers:read", "debts:read"))],
+) -> CustomerRead:
+    """Note la relance WhatsApp qu'on vient d'ouvrir (ADR 0143) : aucun envoi par CoGes."""
+    customer = service.record_reminder(
         tenant.session, tenant.ctx, customer_id, ip_address=client_ip(request)
     )
     return CustomerRead.model_validate(customer)

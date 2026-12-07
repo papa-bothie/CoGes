@@ -1,13 +1,14 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Loader2, Plus, Search } from "lucide-react";
+import { Loader2, MessageCircle, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
+import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
@@ -17,7 +18,7 @@ import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal } from "@/lib/decimal";
-import { formatAmount } from "@/lib/format";
+import { formatAmount, formatDayMonth } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { agoText, dueDay, initials, sinceText } from "@/lib/people";
 import { cn } from "@/lib/utils";
@@ -200,8 +201,9 @@ export function PeopleListView({ kind }: { kind: PersonKind }) {
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3">
           {rows.map((row) => (
-            <li key={row.id}>
+            <li key={row.id} className="flex flex-col gap-1.5">
               <PersonCard row={row} kind={kind} currency={currency} timeZone={timeZone} />
+              {owing && kind === "customer" && <ReminderLine row={row} timeZone={timeZone} />}
             </li>
           ))}
         </ul>
@@ -212,6 +214,35 @@ export function PeopleListView({ kind }: { kind: PersonKind }) {
           <Loader2 className="size-4 animate-spin" aria-hidden />
           {labels.table.loading}
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Sous un client qui doit, dans « Qui me doit » (ADR 0143) : « Relancer sur WhatsApp »
+ * ouvre sa fiche avec le message prêt ; sans téléphone, une phrase le dit. La dernière
+ * relance est rappelée.
+ */
+function ReminderLine({ row, timeZone }: { row: Row; timeZone: string }) {
+  const r = labels.peopleScreens.customer;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[15px]">
+      {row.phone ? (
+        <SecondaryLink
+          href={`/customers/${row.id}?relancer=1`}
+          aria-label={`${r.remind} : ${row.name}`}
+        >
+          <MessageCircle className="size-5" aria-hidden />
+          {r.remind}
+        </SecondaryLink>
+      ) : (
+        <span className="text-muted-foreground">{r.noPhoneShort}</span>
+      )}
+      {row.last_reminded_at && (
+        <span className="text-muted-foreground">
+          {r.remindedOn(formatDayMonth(row.last_reminded_at, timeZone))}
+        </span>
       )}
     </div>
   );

@@ -854,6 +854,26 @@ export interface paths {
     patch: operations["update_customer_api_v1_customers__customer_id__patch"];
     trace?: never;
   };
+  "/api/v1/customers/{customer_id}/reminders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Reminder
+     * @description Note la relance WhatsApp qu'on vient d'ouvrir (ADR 0143) : aucun envoi par CoGes.
+     */
+    post: operations["record_reminder_api_v1_customers__customer_id__reminders_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/suppliers": {
     parameters: {
       query?: never;
@@ -2250,6 +2270,49 @@ export interface paths {
      * @description « Ses reçus » : les reçus de règlement du client, du plus récent au plus ancien.
      */
     get: operations["customer_receipts_api_v1_analytics_customers__customer_id__receipts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/customers/{customer_id}/statement": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Customer Statement
+     * @description Relevé de compte (ADR 0143) : solde au début, chaque mouvement daté, solde à la fin.
+     *
+     *     Par défaut, depuis la plus ancienne facture non soldée jusqu'à aujourd'hui, dans le
+     *     fuseau de la boutique.
+     */
+    get: operations["customer_statement_api_v1_analytics_customers__customer_id__statement_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/customers/{customer_id}/statement/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Customer Statement Pdf
+     * @description Le relevé en A4 vert, mêmes chiffres que l'écran (ADR 0143).
+     */
+    get: operations["customer_statement_pdf_api_v1_analytics_customers__customer_id__statement_pdf_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -4711,6 +4774,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Last Reminded At */
+      last_reminded_at?: string | null;
     };
     /** CustomerSalePage */
     CustomerSalePage: {
@@ -4786,6 +4851,35 @@ export interface components {
       month_visits: number;
       /** Last Visit At */
       last_visit_at: string | null;
+      /** Last Reminded At */
+      last_reminded_at?: string | null;
+    };
+    /**
+     * CustomerStatement
+     * @description Relevé de compte d'un client sur une période (prompt 47, bloc A ; ADR 0143).
+     *
+     *     `closing_balance` = `opening_balance` + `total_debit` − `total_credit`, et, quand la
+     *     période va jusqu'à aujourd'hui, ce que doivent ses dettes ouvertes (testé).
+     */
+    CustomerStatement: {
+      company: components["schemas"]["ReceiptCompany"];
+      customer: components["schemas"]["ReceiptCustomer"];
+      /**
+       * Period From
+       * Format: date
+       */
+      period_from: string;
+      /**
+       * Period To
+       * Format: date
+       */
+      period_to: string;
+      opening_balance: components["schemas"]["Amount-Output"];
+      total_debit: components["schemas"]["Amount-Output"];
+      total_credit: components["schemas"]["Amount-Output"];
+      closing_balance: components["schemas"]["Amount-Output"];
+      /** Lines */
+      lines: components["schemas"]["StatementLine"][];
     };
     /** CustomerUpdate */
     CustomerUpdate: {
@@ -6920,6 +7014,8 @@ export interface components {
       last_seen_at: string | null;
       /** Overdue Days */
       overdue_days?: number | null;
+      /** Last Reminded At */
+      last_reminded_at?: string | null;
     };
     Phone: string;
     /**
@@ -9089,6 +9185,45 @@ export interface components {
       total: number;
     };
     Sku: string;
+    /** @enum {string} */
+    StatementKind:
+      "invoice" | "payment" | "offset" | "payment_cancelled" | "write_off" | "sale_cancelled";
+    /**
+     * StatementLine
+     * @description Un mouvement du relevé de compte (ADR 0143), dans l'ordre du temps.
+     *
+     *     `debit` : ce que le client doit en plus (facture, règlement annulé) ; `credit` : ce
+     *     qui le diminue (règlement, retour déduit, dette abandonnée, vente annulée) ; l'un des
+     *     deux est à zéro. `balance` : ce qu'il doit juste après. `label` : la ligne en mots,
+     *     la même à l'écran et dans le PDF.
+     */
+    StatementLine: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      kind: components["schemas"]["StatementKind"];
+      /** Label */
+      label: string;
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /** Sale Id */
+      sale_id: string | null;
+      /** Sale No */
+      sale_no: string | null;
+      /** Settlement Id */
+      settlement_id: string | null;
+      /** Receipt No */
+      receipt_no: string | null;
+      method: components["schemas"]["StoredPaymentMethod"] | null;
+      debit: components["schemas"]["Amount-Output"];
+      credit: components["schemas"]["Amount-Output"];
+      balance: components["schemas"]["Amount-Output"];
+    };
     /** StatsOverview */
     StatsOverview: {
       /**
@@ -11732,6 +11867,37 @@ export interface operations {
       };
     };
   };
+  record_reminder_api_v1_customers__customer_id__reminders_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CustomerRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_suppliers_api_v1_suppliers_get: {
     parameters: {
       query?: {
@@ -14341,6 +14507,74 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReceiptPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  customer_statement_api_v1_analytics_customers__customer_id__statement_get: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CustomerStatement"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  customer_statement_pdf_api_v1_analytics_customers__customer_id__statement_pdf_get: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le relevé, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
         };
       };
       /** @description Validation Error */

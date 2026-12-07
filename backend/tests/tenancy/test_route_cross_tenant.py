@@ -148,6 +148,15 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/analytics/customers/{customer_id}/receipts": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),
+    "/api/v1/analytics/customers/{customer_id}/statement": CrossTenantCase(
+        parameters={"customer_id": "customer"}
+    ),
+    "/api/v1/analytics/customers/{customer_id}/statement/pdf": CrossTenantCase(
+        parameters={"customer_id": "customer"}
+    ),
+    "/api/v1/customers/{customer_id}/reminders": CrossTenantCase(
+        parameters={"customer_id": "customer"}
+    ),
     "/api/v1/settlements/{settlement_id}/receipt": CrossTenantCase(
         parameters={"settlement_id": "settlement"}
     ),

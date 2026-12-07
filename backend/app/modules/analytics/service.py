@@ -789,6 +789,7 @@ def list_people(
             due_date=summary.nearest_due if money and summary else None,
             last_seen_at=last_seen.get(person.id),
             overdue_days=late(person.id),
+            last_reminded_at=getattr(person, "last_reminded_at", None) if money else None,
         )
 
     return PeoplePage(
@@ -826,6 +827,7 @@ def customer_sheet(session: Session, ctx: TenantContext, customer_id: UUID) -> C
         month_total=to_amount(month_total),
         month_visits=visits,
         last_visit_at=last_visit,
+        last_reminded_at=customer.last_reminded_at if money else None,
     )
 
 

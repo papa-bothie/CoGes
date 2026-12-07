@@ -472,6 +472,17 @@ class SettlementRepository(TenantRepository[Settlement]):
 
     model = Settlement
 
+    def receipt_nos(self, settlement_ids: Sequence[UUID]) -> dict[UUID, str]:
+        """Numéro de reçu de chaque règlement du lot qui en a un (ADR 0142)."""
+        if not settlement_ids:
+            return {}
+        stmt = select(Settlement.id, Settlement.receipt_no).where(
+            Settlement.company_id == self.ctx.company_id,
+            Settlement.id.in_(settlement_ids),
+            Settlement.receipt_no.is_not(None),
+        )
+        return {row.id: row.receipt_no for row in self.session.execute(stmt)}
+
     def receipts_of_customer(
         self, customer_id: UUID, *, limit: int, offset: int
     ) -> tuple[Sequence[Settlement], int]:
@@ -609,6 +620,16 @@ class DebtRepository(TenantRepository[Debt]):
                 Debt.status.in_(OPEN_STATUSES),
                 Debt.balance > 0,
             )
+            .order_by(Debt.created_at, Debt.id)
+        )
+        return self.session.execute(stmt).scalars().all()
+
+    def all_of_customer(self, customer_id: UUID) -> Sequence[Debt]:
+        """Toutes les dettes d'un client, quel que soit leur état, la plus ancienne
+        d'abord : la matière du relevé de compte (ADR 0143)."""
+        stmt = (
+            select(Debt)
+            .where(Debt.company_id == self.ctx.company_id, Debt.customer_id == customer_id)
             .order_by(Debt.created_at, Debt.id)
         )
         return self.session.execute(stmt).scalars().all()

@@ -46,6 +46,8 @@ class CustomerRead(BaseModel):
     #: `null` = aucun plafond ; `0` = vente à crédit interdite.
     credit_limit: CreditLimit | None
     created_at: datetime
+    #: Dernière relance WhatsApp (ADR 0143) ; `null` = jamais relancé.
+    last_reminded_at: datetime | None = None
 
 
 class CustomerCreate(BaseModel):

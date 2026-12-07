@@ -62,6 +62,8 @@ export const queryKeys = {
   },
   /** Écrans 13 à 16 (ADR 0072) : listes et fiches composées par Analytics. */
   people: {
+    statement: (id: string, from?: string, to?: string) =>
+      ["people", "statement", id, from ?? null, to ?? null] as const,
     all: ["people"] as const,
     list: (kind: string, params: Record<string, unknown>) =>
       ["people", kind, "list", params] as const,
