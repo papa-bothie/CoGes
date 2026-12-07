@@ -5504,6 +5504,48 @@
         }
       }
     },
+    "/api/v1/settlements": {
+      "post": {
+        "tags": [
+          "settlements"
+        ],
+        "summary": "Create Settlement",
+        "description": "Encaisse un client ou paie un fournisseur sur ses factures, en un à quatre moyens.\n\nChaque part est un vrai paiement ; le règlement les regroupe (un seul reçu, bloc R).\nLa somme des parts égale celle des factures réglées (422 sinon), chaque moyen sert\nune fois, une seule personne par règlement. Payer un fournisseur demande\n`payments:update` (403, ADR 0103).",
+        "operationId": "create_settlement_api_v1_settlements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/debts": {
       "get": {
         "tags": [
@@ -18851,6 +18893,32 @@
         ],
         "title": "PaymentPage"
       },
+      "PaymentPart": {
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveAmount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "amount"
+        ],
+        "title": "PaymentPart",
+        "description": "Une part d'un règlement en plusieurs moyens : un moyen, un montant (ADR 0141)."
+      },
+      "PaymentParts": {
+        "items": {
+          "$ref": "#/components/schemas/PaymentPart"
+        },
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 1
+      },
       "PaymentRead": {
         "properties": {
           "id": {
@@ -22807,6 +22875,16 @@
             "$ref": "#/components/schemas/PaymentMethod",
             "default": "cash"
           },
+          "payments": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "due_date": {
             "anyOf": [
               {
@@ -24245,6 +24323,98 @@
       "SellingPrice-Output": {
         "$ref": "#/components/schemas/Amount-Output",
         "gt": "0"
+      },
+      "SettlementCreate": {
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/CashDirection"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/PaymentParts"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationInput"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allocations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "direction",
+          "parts",
+          "allocations"
+        ],
+        "title": "SettlementCreate",
+        "description": "Encaisser un client ou payer un fournisseur sur ses factures, en un ou plusieurs\nmoyens (`POST /settlements`, ADR 0141).\n\nLa somme des parts égale la somme des affectations : ni trop-perçu, ni argent qui ne\nva nulle part. Les factures se remplissent part après part, dans l'ordre donné."
+      },
+      "SettlementRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/CashDirection"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentDetail"
+            },
+            "type": "array",
+            "title": "Payments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "direction",
+          "customer_id",
+          "supplier_id",
+          "amount",
+          "created_at",
+          "payments"
+        ],
+        "title": "SettlementRead",
+        "description": "Un règlement et ses parts, chacune un paiement complet (ADR 0141)."
       },
       "SignupBucket": {
         "properties": {

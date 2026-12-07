@@ -41,6 +41,8 @@ from app.modules.finance.schemas import (
     PaymentDetail,
     PaymentPage,
     RefundLinkRead,
+    SettlementCreate,
+    SettlementRead,
 )
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -49,10 +51,14 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 #: pas celui d'un versement. D'où un second préfixe.
 debts_router = APIRouter(prefix="/debts", tags=["debts"])
 
+#: Un règlement en un ou plusieurs moyens (ADR 0141) : un geste, plusieurs paiements.
+settlements_router = APIRouter(prefix="/settlements", tags=["settlements"])
+
 #: Identifient l'écriture dans `idempotency_keys` : une même clé sur deux endpoints
 #: différents est un abus visible, pas un rejeu.
 CREATE_PAYMENT_ENDPOINT = "POST /api/v1/payments"
 CREATE_DEBT_ENDPOINT = "POST /api/v1/debts"
+CREATE_SETTLEMENT_ENDPOINT = "POST /api/v1/settlements"
 #: Gabarit : l'identifiant du paiement fait partie de l'endpoint enregistré, pour
 #: qu'une même clé présentée pour annuler un **autre** paiement soit refusée au lieu
 #: de rejouer la réponse du premier.
@@ -118,6 +124,42 @@ def create_payment(
         key=idempotency_key,
         status_code=status.HTTP_201_CREATED,
         model=service.build_payment_detail(payment, allocations.get(payment.id, [])),
+    )
+
+
+@settlements_router.post("", response_model=SettlementRead, status_code=status.HTTP_201_CREATED)
+def create_settlement(
+    payload: SettlementCreate,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:create"))],
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """Encaisse un client ou paie un fournisseur sur ses factures, en un à quatre moyens.
+
+    Chaque part est un vrai paiement ; le règlement les regroupe (un seul reçu, bloc R).
+    La somme des parts égale celle des factures réglées (422 sinon), chaque moyen sert
+    une fois, une seule personne par règlement. Payer un fournisseur demande
+    `payments:update` (403, ADR 0103).
+    """
+    replay = idempotency.reserve(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        endpoint=CREATE_SETTLEMENT_ENDPOINT,
+        payload=payload,
+    )
+    if replay is not None:
+        return idempotency.replay_response(replay)
+
+    settlement, _ = service.record_settlement(
+        tenant.session, tenant.ctx, payload, ip_address=client_ip(request)
+    )
+    return idempotency.completed(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        status_code=status.HTTP_201_CREATED,
+        model=service.build_settlement_read(tenant.session, tenant.ctx, settlement),
     )
 
 

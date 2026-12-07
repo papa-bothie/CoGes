@@ -1804,6 +1804,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/settlements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Settlement
+     * @description Encaisse un client ou paie un fournisseur sur ses factures, en un à quatre moyens.
+     *
+     *     Chaque part est un vrai paiement ; le règlement les regroupe (un seul reçu, bloc R).
+     *     La somme des parts égale celle des factures réglées (422 sinon), chaque moyen sert
+     *     une fois, une seule personne par règlement. Payer un fournisseur demande
+     *     `payments:update` (403, ADR 0103).
+     */
+    post: operations["create_settlement_api_v1_settlements_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/debts": {
     parameters: {
       query?: never;
@@ -2185,6 +2210,26 @@ export interface paths {
      * @description Tuiles de la fiche client : sa dette, ses achats du mois, sa dernière visite.
      */
     get: operations["customer_sheet_api_v1_analytics_customers__customer_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/customers/{customer_id}/open-invoices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Customer Open Invoices
+     * @description Factures non soldées du client, à cocher dans « Encaisser » (ADR 0140).
+     */
+    get: operations["customer_open_invoices_api_v1_analytics_customers__customer_id__open_invoices_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -4671,6 +4716,8 @@ export interface components {
       owed: components["schemas"]["Amount-Output"] | null;
       /** Owed Since */
       owed_since: string | null;
+      /** Overdue Days */
+      overdue_days?: number | null;
       month_total: components["schemas"]["Amount-Output"];
       /** Month Visits */
       month_visits: number;
@@ -6419,6 +6466,47 @@ export interface components {
     };
     Observation: string;
     /**
+     * OpenInvoicePage
+     * @description Les factures non soldées, les plus en retard d'abord, puis de la plus ancienne à la
+     *     plus récente ; toutes, sans pagination (une boutique en compte quelques dizaines).
+     */
+    OpenInvoicePage: {
+      /** Items */
+      items: components["schemas"]["OpenInvoiceRow"][];
+      balance_total: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * OpenInvoiceRow
+     * @description Une facture non soldée d'un client, telle qu'« Encaisser » la propose (ADR 0140).
+     *
+     *     `sale_id` et `sale_no` sont `null` pour une dette saisie à la main. `overdue_days`
+     *     compte les jours depuis la date promise, dans le fuseau de la boutique : `null` le
+     *     jour promis, avant, ou sans date promise.
+     */
+    OpenInvoiceRow: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /** Sale Id */
+      sale_id: string | null;
+      /** Sale No */
+      sale_no: string | null;
+      /**
+       * Invoice Date
+       * Format: date-time
+       */
+      invoice_date: string;
+      principal: components["schemas"]["Amount-Output"];
+      amount_paid: components["schemas"]["Amount-Output"];
+      balance: components["schemas"]["Amount-Output"];
+      /** Due Date */
+      due_date: string | null;
+      /** Overdue Days */
+      overdue_days: number | null;
+    };
+    /**
      * OutboxHealth
      * @description État de l'outbox pour l'entreprise du contexte.
      *
@@ -6605,6 +6693,15 @@ export interface components {
       total: number;
     };
     /**
+     * PaymentPart
+     * @description Une part d'un règlement en plusieurs moyens : un moyen, un montant (ADR 0141).
+     */
+    PaymentPart: {
+      method: components["schemas"]["PaymentMethod"];
+      amount: components["schemas"]["PositiveAmount"];
+    };
+    PaymentParts: components["schemas"]["PaymentPart"][];
+    /**
      * PaymentRead
      * @description Encaissement ou décaissement, tel qu'il apparaît sur une vente.
      */
@@ -6758,6 +6855,8 @@ export interface components {
       due_date: string | null;
       /** Last Seen At */
       last_seen_at: string | null;
+      /** Overdue Days */
+      overdue_days?: number | null;
     };
     Phone: string;
     /**
@@ -8037,6 +8136,7 @@ export interface components {
       paid_amount: components["schemas"]["PaidAmount"];
       /** @default cash */
       method: components["schemas"]["PaymentMethod"];
+      payments?: components["schemas"]["PaymentParts"] | null;
       /** Due Date */
       due_date?: string | null;
     };
@@ -8522,6 +8622,44 @@ export interface components {
     };
     "SellingPrice-Input": components["schemas"]["Amount-Input"];
     "SellingPrice-Output": components["schemas"]["Amount-Output"];
+    /**
+     * SettlementCreate
+     * @description Encaisser un client ou payer un fournisseur sur ses factures, en un ou plusieurs
+     *     moyens (`POST /settlements`, ADR 0141).
+     *
+     *     La somme des parts égale la somme des affectations : ni trop-perçu, ni argent qui ne
+     *     va nulle part. Les factures se remplissent part après part, dans l'ordre donné.
+     */
+    SettlementCreate: {
+      direction: components["schemas"]["CashDirection"];
+      parts: components["schemas"]["PaymentParts"];
+      /** Allocations */
+      allocations: components["schemas"]["AllocationInput"][];
+    };
+    /**
+     * SettlementRead
+     * @description Un règlement et ses parts, chacune un paiement complet (ADR 0141).
+     */
+    SettlementRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      direction: components["schemas"]["CashDirection"];
+      /** Customer Id */
+      customer_id: string | null;
+      /** Supplier Id */
+      supplier_id: string | null;
+      amount: components["schemas"]["Amount-Output"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Payments */
+      payments: components["schemas"]["PaymentDetail"][];
+    };
     /** SignupBucket */
     SignupBucket: {
       /**
@@ -13187,6 +13325,39 @@ export interface operations {
       };
     };
   };
+  create_settlement_api_v1_settlements_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SettlementCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettlementRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_debts_api_v1_debts_get: {
     parameters: {
       query?: {
@@ -13916,6 +14087,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CustomerSheet"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  customer_open_invoices_api_v1_analytics_customers__customer_id__open_invoices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenInvoicePage"];
         };
       };
       /** @description Validation Error */

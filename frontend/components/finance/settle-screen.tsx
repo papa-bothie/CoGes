@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
 import { PaymentAmount } from "@/components/kit/payment-amount";
 import { PaymentMethodChips } from "@/components/kit/payment-method-chips";
+import { PaymentSplit } from "@/components/kit/payment-split";
 import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,6 +39,7 @@ import {
 import { todayIn } from "@/lib/period";
 import { initials, shortNames, sinceText } from "@/lib/people";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
+import { checkSplit, splitParts, type SplitLine } from "@/lib/payment-split";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -287,6 +289,8 @@ function SettlePanel({
   const [checked, setChecked] = useState<string[] | null>(null);
   const [adjusted, setAdjusted] = useState<Record<string, string> | null>(null);
   const [settled, setSettled] = useState<OpenInvoice[]>([]);
+  // Paiement mixte (ADR 0141) : `null` = un seul moyen, sinon une ligne par moyen.
+  const [split, setSplit] = useState<SplitLine[] | null>(null);
   // Brouillon d'un encaissement ou d'un paiement (ADR 0101), un par personne ; la clé
   // d'idempotence voyage avec lui : un versement interrompu puis repris n'est jamais doublé.
   const saveKey = ["settle", kind, person.id];
@@ -295,8 +299,8 @@ function SettlePanel({
     {
       formId: `settle-${kind}`,
       version: 2,
-      fields: ["amount", "method", "checked", "adjusted", "idem"],
-      meaningful: ["amount", "adjusted"],
+      fields: ["amount", "method", "checked", "adjusted", "split", "idem"],
+      meaningful: ["amount", "adjusted", "split"],
       keys: ["idem"],
       objectId: person.id,
       busy: saving,
@@ -306,6 +310,7 @@ function SettlePanel({
       method,
       checked: checked ?? undefined,
       adjusted: adjusted ?? undefined,
+      split: split ?? undefined,
       idem: idempotency.key,
     },
     (fields) => {
@@ -313,6 +318,7 @@ function SettlePanel({
       setMethod(draftOneOf(fields.method, PAYMENT_METHODS) ?? "cash");
       setChecked(draftIds(fields.checked));
       setAdjusted(draftAmounts(fields.adjusted));
+      setSplit(draftSplit(fields.split));
       idempotency.restore(fields.idem);
     },
   );
@@ -370,6 +376,13 @@ function SettlePanel({
       .map((row) => ({ ...toRow(row, names), settled: true })),
   ];
 
+  const splitCheck = split ? checkSplit(split, typedAmount(amount), { exact: true }) : null;
+  const splitError =
+    splitCheck?.error && typedAmount(amount) > 0n
+      ? splitMessage(splitCheck.error, splitCheck.total, typedAmount(amount), currency)
+      : null;
+  const ready = check.ok && !splitError;
+
   const toggle = (id: string) => {
     const next = checkedIds.includes(id)
       ? checkedIds.filter((other) => other !== id)
@@ -390,8 +403,8 @@ function SettlePanel({
   const settle = useMutation({
     mutationKey: saveKey,
     meta: { toastError: false },
-    mutationFn: (body: Schemas["PaymentCreate"]) =>
-      unwrap(api.POST("/api/v1/payments", { body, headers: idempotency.headers })),
+    mutationFn: (body: Schemas["SettlementCreate"]) =>
+      unwrap(api.POST("/api/v1/settlements", { body, headers: idempotency.headers })),
     onSuccess: (_, body) => {
       draft.clear();
       idempotency.renew();
@@ -406,7 +419,8 @@ function SettlePanel({
         setChecked(null);
         setAdjusted(null);
       }
-      const paid = wholeUnits(String(body.amount));
+      const paid = body.parts.reduce((sum, part) => sum + wholeUnits(String(part.amount)), 0n);
+      setSplit(null);
       const rest = due - paid;
       setDone(
         rest === 0n
@@ -424,7 +438,7 @@ function SettlePanel({
   });
 
   const submit = () => {
-    if (!check.ok || settle.isPending) return;
+    if (!ready || settle.isPending) return;
     // Client : les factures cochées, dans l'ordre affiché (ADR 0140) ; fournisseur : les
     // plus anciennes d'abord, jusqu'au bloc E. Le serveur refait chaque contrôle.
     const allocations =
@@ -440,8 +454,7 @@ function SettlePanel({
     setDone(null);
     settle.mutate({
       direction: kind === "customer" ? "inflow" : "outflow",
-      method,
-      amount,
+      parts: split ? splitParts(split) : [{ method, amount }],
       allocations,
     });
   };
@@ -457,6 +470,7 @@ function SettlePanel({
           onClear={() => {
             setAmount("");
             setMethod("cash");
+            setSplit(null);
             setChecked(null);
             setAdjusted(null);
             draft.clear();
@@ -570,17 +584,42 @@ function SettlePanel({
             shortcutsClassName={kind === "customer" ? "sm:grid-cols-3" : undefined}
             padClassName="max-w-[420px]"
           />
-          <PaymentMethodChips
-            value={method}
-            onChange={setMethod}
-            rubrique={setup.rubrique}
-            tone="teinte"
-            stretch
-          />
+          {split && splitCheck ? (
+            <PaymentSplit
+              lines={split}
+              onChange={(lines) => {
+                setSplit(lines);
+                setFormError(null);
+              }}
+              check={splitCheck}
+              restText={labels.payment.split.restToCover}
+              errorText={splitError}
+              currency={currency}
+              rubrique={setup.rubrique}
+            />
+          ) : (
+            <PaymentMethodChips
+              value={method}
+              onChange={setMethod}
+              rubrique={setup.rubrique}
+              tone="teinte"
+              stretch
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSplit(split ? null : [{ method, amount: typedAmount(amount) > 0n ? amount : "" }]);
+              setFormError(null);
+            }}
+            className="min-h-11 self-start font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {split ? labels.payment.split.close : labels.payment.split.open}
+          </button>
           <FieldError message={formError} />
           <button
             type="submit"
-            disabled={!check.ok || settle.isPending}
+            disabled={!ready || settle.isPending}
             className={cn(
               "flex min-h-[68px] items-center justify-center gap-2.5 rounded-bouton text-[21px] font-bold",
               "outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45",
@@ -592,7 +631,7 @@ function SettlePanel({
             ) : (
               kind === "customer" && <Check className="size-6" aria-hidden />
             )}
-            {setup.copy.submit(formatAmount(check.ok ? amount : "0", currency))}
+            {setup.copy.submit(formatAmount(ready ? amount : "0", currency))}
           </button>
         </form>
       ) : null}
@@ -673,4 +712,37 @@ function draftAmounts(value: unknown): Record<string, string> | null {
     (entry): entry is [string, string] => typeof entry[1] === "string" && /^\d*$/.test(entry[1]),
   );
   return Object.fromEntries(entries);
+}
+
+/** Le refus d'un paiement mixte, en mots (ADR 0141). */
+function splitMessage(
+  error: NonNullable<ReturnType<typeof checkSplit>["error"]>,
+  total: bigint,
+  amount: bigint,
+  currency: string,
+): string {
+  const t = labels.payment.split.errors;
+  const money = (value: bigint) => formatAmount(value.toString(), currency);
+  switch (error) {
+    case "empty_line":
+      return t.empty_line;
+    case "duplicate":
+      return t.duplicate;
+    case "too_much":
+    case "not_equal":
+      return t.not_equal(money(total), money(amount));
+  }
+}
+
+function draftSplit(value: unknown): SplitLine[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const lines = value.filter(
+    (line): line is SplitLine =>
+      !!line &&
+      typeof line === "object" &&
+      PAYMENT_METHODS.includes((line as SplitLine).method) &&
+      typeof (line as SplitLine).amount === "string" &&
+      /^\d*$/.test((line as SplitLine).amount),
+  );
+  return lines.length ? lines.slice(0, 4) : null;
 }

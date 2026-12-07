@@ -14,10 +14,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.clock import ZonedDatetime
 from app.core.costs import ARTICLE_COST
@@ -26,6 +33,8 @@ from app.modules.finance.schemas import (
     DebtRead,
     DebtStatus,
     PaymentMethod,
+    PaymentPart,
+    PaymentParts,
     PaymentRead,
     RefundLinkRead,
     RefundMethod,
@@ -133,8 +142,27 @@ class SaleConfirm(BaseModel):
 
     paid_amount: PaidAmount = Decimal("0")
     method: PaymentMethod = "cash"
+    #: Paiement mixte (ADR 0141) : de une à quatre parts, chacune un vrai paiement. À la
+    #: place de `paid_amount` + `method`, jamais avec ; la somme des parts tient leur rôle.
+    payments: PaymentParts | None = None
     #: Échéance de la dette éventuelle. Sans échéance, la dette reste exigible.
     due_date: datetime | None = None
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        if self.payments is not None and {"paid_amount", "method"} & self.model_fields_set:
+            raise ValueError(
+                "Donnez soit « payments », soit « paid_amount » et « method », pas les deux."
+            )
+        return self
+
+    def parts(self) -> list[PaymentPart]:
+        """Ce qui est encaissé à la confirmation, part par part (vide : tout à crédit)."""
+        if self.payments is not None:
+            return list(self.payments)
+        if self.paid_amount > 0:
+            return [PaymentPart(method=self.method, amount=self.paid_amount)]
+        return []
 
 
 class SaleCancel(BaseModel):

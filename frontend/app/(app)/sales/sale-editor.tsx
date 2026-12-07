@@ -11,6 +11,7 @@ import { FieldError } from "@/components/field-error";
 import { AmountField, cleanAmount } from "@/components/kit/amount-field";
 import { PaymentAmount } from "@/components/kit/payment-amount";
 import { PaymentMethodChips } from "@/components/kit/payment-method-chips";
+import { PaymentSplit } from "@/components/kit/payment-split";
 import { CustomerPicker, type PickedCustomer } from "@/components/sales/customer-picker";
 import { RecentSales } from "@/components/sales/recent-sales";
 import { DraftBanner } from "@/components/draft-banner";
@@ -43,6 +44,13 @@ import {
 } from "@/lib/payment-amount";
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { PAYMENT_METHODS } from "@/lib/payment-methods";
+import {
+  cashChange,
+  checkSplit,
+  splitParts,
+  splitTotal,
+  type SplitLine,
+} from "@/lib/payment-split";
 import { todayIn } from "@/lib/period";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -63,12 +71,15 @@ type Mode = "full" | "partial" | "credit";
  */
 const DRAFT = {
   formId: "sale-payment",
-  version: 1,
-  fields: ["mode", "paidInput", "given", "method", "dueDate", "customer", "idem"],
-  meaningful: ["mode", "paidInput", "given", "dueDate", "customer"],
+  // v2 : lignes du paiement mixte (ADR 0141).
+  version: 2,
+  fields: ["mode", "paidInput", "given", "method", "split", "dueDate", "customer", "idem"],
+  meaningful: ["mode", "paidInput", "given", "split", "dueDate", "customer"],
   keys: ["idem"],
 } as const;
 const CONFIRM_KEY = ["sale-editor", "confirm"];
+type ConfirmBody = Omit<Schemas["SaleConfirm"], "paid_amount" | "method"> &
+  Partial<Pick<Schemas["SaleConfirm"], "paid_amount" | "method">>;
 type Done = { sale: SaleDetail; line: string; phone: string | null };
 
 const MODES: readonly Mode[] = ["full", "partial", "credit"];
@@ -118,6 +129,8 @@ export function SaleEditor({
   const [paidInput, setPaidInput] = useState("");
   const [given, setGiven] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("cash");
+  // Paiement mixte (ADR 0141) : `null` = un seul moyen.
+  const [split, setSplit] = useState<SplitLine[] | null>(null);
   const [dueDate, setDueDate] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const idempotency = useIdempotencyKey();
@@ -175,6 +188,7 @@ export function SaleEditor({
       paidInput,
       given,
       method,
+      split: split ?? undefined,
       dueDate,
       customer: pendingCustomer ? { id: pendingCustomer.id, name: pendingCustomer.name } : null,
       idem: idempotency.key,
@@ -184,6 +198,7 @@ export function SaleEditor({
       setPaidInput(draftString(fields.paidInput) ?? "");
       setGiven(draftString(fields.given) ?? "");
       setMethod(draftOneOf(fields.method, PAYMENT_METHODS) ?? "cash");
+      setSplit(draftSplit(fields.split));
       setDueDate(draftString(fields.dueDate) ?? "");
       const customer = fields.customer as { id?: unknown; name?: unknown } | null;
       if (
@@ -363,6 +378,12 @@ export function SaleEditor({
   const quickCustomer = saleId ? (data?.pending_customer_name ?? null) : null;
   const customerName = saleId ? (data?.customer_name ?? quickCustomer) : pendingCustomer?.name;
   const customerId = saleId ? data?.customer_id : pendingCustomer?.id;
+  // Plusieurs moyens : tout payé exige la somme exacte, « une partie » laisse une dette.
+  const splitOn = split !== null && mode !== "credit";
+  const splitCheck = splitOn ? checkSplit(split, total, { exact: mode === "full" }) : null;
+  const splitSum = split ? splitTotal(split) : 0n;
+  const splitError = splitCheck?.error ? splitMessage(splitCheck, total, currency) : null;
+  const splitChange = splitOn && mode === "full" ? cashChange(split, given) : null;
   const needCustomer = mode !== "full" && !customerId && !quickCustomer;
 
   const paidAmount = (): string | null => {
@@ -374,6 +395,10 @@ export function SaleEditor({
 
   const successLine = (confirmed: SaleDetail): string => {
     const name = confirmed.customer_name ?? "";
+    if (mode === "full" && splitOn && split.length > 1) {
+      const names = split.map((line) => labels.paymentMethods[line.method].toLowerCase());
+      return t.success.paid.mixed(`${names.slice(0, -1).join(", ")} et ${names.at(-1)}`);
+    }
     if (mode === "full") {
       return method === "cash" || method === "wave" || method === "orange_money"
         ? t.success.paid[method]
@@ -386,11 +411,14 @@ export function SaleEditor({
   const confirm = useMutation({
     mutationKey: CONFIRM_KEY,
     meta: { toastError: false },
-    mutationFn: (body: Schemas["SaleConfirm"]) =>
+    // `paid_amount` et `method` ont une valeur par défaut côté serveur : le paiement mixte
+    // les omet (les deux formes ensemble sont refusées, ADR 0141).
+    mutationFn: (body: ConfirmBody) =>
       unwrap(
         api.POST("/api/v1/sales/{sale_id}/confirm", {
           params: { path: { sale_id: saleId! } },
-          body,
+          // Le contrat déclare requis ce que le serveur remplit par défaut.
+          body: body as Schemas["SaleConfirm"],
           headers: idempotency.headers,
         }),
       ),
@@ -432,6 +460,14 @@ export function SaleEditor({
   });
 
   const submitConfirm = () => {
+    if (splitOn) {
+      if (splitError || splitSum === 0n) return;
+      confirm.mutate({
+        payments: splitParts(split),
+        due_date: mode !== "full" && dueDate ? dayEndIso(dueDate, timeZone) : null,
+      });
+      return;
+    }
     const paid = paidAmount();
     if (paid === null) {
       setSettlementError(labels.sales.invalidNumber);
@@ -451,6 +487,7 @@ export function SaleEditor({
     setCustomerPhone(null);
     setMode("full");
     setMethod("cash");
+    setSplit(null);
     setPaidInput("");
     setGiven("");
     setDueDate("");
@@ -483,12 +520,19 @@ export function SaleEditor({
     items.length === 0 ||
     shortProducts.size > 0 ||
     needCustomer ||
-    (mode === "partial" && !partCheck.ok);
+    (splitOn ? Boolean(splitError) || splitSum === 0n : mode === "partial" && !partCheck.ok);
   const ctaLabel =
     mode === "credit"
       ? t.saveCredit
       : t.encash(
-          formatAmount(mode === "partial" ? paidInput || "0" : (data?.total ?? "0"), currency),
+          formatAmount(
+            splitOn
+              ? splitSum.toString()
+              : mode === "partial"
+                ? paidInput || "0"
+                : (data?.total ?? "0"),
+            currency,
+          ),
         );
 
   return (
@@ -667,18 +711,79 @@ export function SaleEditor({
             </div>
           </div>
 
-          {mode !== "credit" && (
-            <PaymentMethodChips
-              value={method}
-              onChange={setMethod}
-              label={t.methods}
-              hideLabel
-              stretch
-              tone="teinte"
+          {splitOn && splitCheck ? (
+            <PaymentSplit
+              lines={split}
+              onChange={(lines) => {
+                setSplit(lines);
+                setSettlementError(null);
+              }}
+              check={splitCheck}
+              restText={
+                mode === "full" ? labels.payment.split.restToCover : labels.payment.split.restCredit
+              }
+              errorText={splitError}
+              currency={currency}
             />
+          ) : (
+            mode !== "credit" && (
+              <PaymentMethodChips
+                value={method}
+                onChange={setMethod}
+                label={t.methods}
+                hideLabel
+                stretch
+                tone="teinte"
+              />
+            )
+          )}
+          {mode !== "credit" && total > 0n && (
+            <button
+              type="button"
+              onClick={() => {
+                setSplit(
+                  split
+                    ? null
+                    : [
+                        {
+                          method,
+                          amount:
+                            mode === "full" ? total.toString() : partCheck.ok ? paidInput : "",
+                        },
+                      ],
+                );
+                setGiven("");
+                setSettlementError(null);
+              }}
+              className="min-h-11 self-start font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {split ? labels.payment.split.close : labels.payment.split.open}
+            </button>
           )}
 
-          {mode === "full" && method === "cash" && total > 0n && (
+          {splitOn && mode === "full" && split.some((line) => line.method === "cash") && (
+            <div>
+              <AmountField
+                label={labels.payment.split.cashGives}
+                size="rendu"
+                value={given}
+                onChange={setGiven}
+              />
+              {splitChange !== null && (
+                <p
+                  role="status"
+                  className="mt-2.5 flex items-baseline justify-between rounded-champ bg-argent-teinte px-4 py-3"
+                >
+                  <span className="font-bold">{labels.payment.change}</span>
+                  <span className="text-[26px] font-extrabold numeric text-argent-encre">
+                    {formatAmount(splitChange.toString(), currency)}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
+          {!splitOn && mode === "full" && method === "cash" && total > 0n && (
             <div>
               <p id="donne" className="mb-2 text-libelle">
                 {labels.payment.customerGives}
@@ -730,7 +835,7 @@ export function SaleEditor({
             </div>
           )}
 
-          {mode === "partial" && total > 0n && (
+          {!splitOn && mode === "partial" && total > 0n && (
             <PaymentAmount
               id="paid-amount"
               label={labels.payment.givesNow}
@@ -870,4 +975,39 @@ function without(record: Record<string, string>, key: string): Record<string, st
   const next = { ...record };
   delete next[key];
   return next;
+}
+
+/** Le refus d'un paiement mixte à la caisse, en mots (ADR 0141). */
+function splitMessage(
+  check: ReturnType<typeof checkSplit>,
+  total: bigint,
+  currency: string,
+): string | null {
+  const t = labels.payment.split.errors;
+  const money = (value: bigint) => formatAmount(value.toString(), currency);
+  switch (check.error) {
+    case "empty_line":
+      return t.empty_line;
+    case "duplicate":
+      return t.duplicate;
+    case "too_much":
+      return t.too_much(money(total));
+    case "not_equal":
+      return t.not_equal(money(check.total), money(total));
+    default:
+      return null;
+  }
+}
+
+function draftSplit(value: unknown): SplitLine[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const lines = value.filter(
+    (line): line is SplitLine =>
+      !!line &&
+      typeof line === "object" &&
+      PAYMENT_METHODS.includes((line as SplitLine).method) &&
+      typeof (line as SplitLine).amount === "string" &&
+      /^\d*$/.test((line as SplitLine).amount),
+  );
+  return lines.length ? lines.slice(0, 4) : null;
 }

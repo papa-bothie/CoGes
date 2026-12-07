@@ -1804,6 +1804,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/settlements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Settlement
+     * @description Encaisse un client ou paie un fournisseur sur ses factures, en un à quatre moyens.
+     *
+     *     Chaque part est un vrai paiement ; le règlement les regroupe (un seul reçu, bloc R).
+     *     La somme des parts égale celle des factures réglées (422 sinon), chaque moyen sert
+     *     une fois, une seule personne par règlement. Payer un fournisseur demande
+     *     `payments:update` (403, ADR 0103).
+     */
+    post: operations["create_settlement_api_v1_settlements_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/debts": {
     parameters: {
       query?: never;
@@ -6668,6 +6693,15 @@ export interface components {
       total: number;
     };
     /**
+     * PaymentPart
+     * @description Une part d'un règlement en plusieurs moyens : un moyen, un montant (ADR 0141).
+     */
+    PaymentPart: {
+      method: components["schemas"]["PaymentMethod"];
+      amount: components["schemas"]["PositiveAmount"];
+    };
+    PaymentParts: components["schemas"]["PaymentPart"][];
+    /**
      * PaymentRead
      * @description Encaissement ou décaissement, tel qu'il apparaît sur une vente.
      */
@@ -8102,6 +8136,7 @@ export interface components {
       paid_amount: components["schemas"]["PaidAmount"];
       /** @default cash */
       method: components["schemas"]["PaymentMethod"];
+      payments?: components["schemas"]["PaymentParts"] | null;
       /** Due Date */
       due_date?: string | null;
     };
@@ -8587,6 +8622,44 @@ export interface components {
     };
     "SellingPrice-Input": components["schemas"]["Amount-Input"];
     "SellingPrice-Output": components["schemas"]["Amount-Output"];
+    /**
+     * SettlementCreate
+     * @description Encaisser un client ou payer un fournisseur sur ses factures, en un ou plusieurs
+     *     moyens (`POST /settlements`, ADR 0141).
+     *
+     *     La somme des parts égale la somme des affectations : ni trop-perçu, ni argent qui ne
+     *     va nulle part. Les factures se remplissent part après part, dans l'ordre donné.
+     */
+    SettlementCreate: {
+      direction: components["schemas"]["CashDirection"];
+      parts: components["schemas"]["PaymentParts"];
+      /** Allocations */
+      allocations: components["schemas"]["AllocationInput"][];
+    };
+    /**
+     * SettlementRead
+     * @description Un règlement et ses parts, chacune un paiement complet (ADR 0141).
+     */
+    SettlementRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      direction: components["schemas"]["CashDirection"];
+      /** Customer Id */
+      customer_id: string | null;
+      /** Supplier Id */
+      supplier_id: string | null;
+      amount: components["schemas"]["Amount-Output"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Payments */
+      payments: components["schemas"]["PaymentDetail"][];
+    };
     /** SignupBucket */
     SignupBucket: {
       /**
@@ -13239,6 +13312,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PaymentDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_settlement_api_v1_settlements_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SettlementCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SettlementRead"];
         };
       };
       /** @description Validation Error */

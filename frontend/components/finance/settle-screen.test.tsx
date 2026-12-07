@@ -160,12 +160,11 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
     expect(screen.getByText("Il restera 7 500 F à payer")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Encaisser 17\s500\sF$/ }));
     expect(api.POST).toHaveBeenCalledWith(
-      "/api/v1/payments",
+      "/api/v1/settlements",
       expect.objectContaining({
         body: {
           direction: "inflow",
-          method: "wave",
-          amount: "17500",
+          parts: [{ method: "wave", amount: "17500" }],
           allocations: [
             { debt_id: "d1", amount: "15000" },
             { debt_id: "d2", amount: "2500" },
@@ -221,10 +220,10 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
     expect(screen.getByText("reçoit 4 000 F")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Encaisser 4\s000\sF$/ }));
     expect(api.POST).toHaveBeenCalledWith(
-      "/api/v1/payments",
+      "/api/v1/settlements",
       expect.objectContaining({
         body: expect.objectContaining({
-          amount: "4000",
+          parts: [{ method: "cash", amount: "4000" }],
           allocations: [{ debt_id: "d2", amount: "4000" }],
         }),
       }),
@@ -269,10 +268,10 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
     await userEvent.type(second, "6000");
     await userEvent.click(screen.getByRole("button", { name: /^Encaisser 9\s000\sF$/ }));
     expect(api.POST).toHaveBeenCalledWith(
-      "/api/v1/payments",
+      "/api/v1/settlements",
       expect.objectContaining({
         body: expect.objectContaining({
-          amount: "9000",
+          parts: [{ method: "cash", amount: "9000" }],
           allocations: [
             { debt_id: "d1", amount: "3000" },
             { debt_id: "d2", amount: "6000" },
@@ -303,11 +302,41 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
     expect(screen.getByLabelText(AMOUNT)).toHaveValue("7000");
     await userEvent.click(screen.getByRole("button", { name: /^Encaisser 7\s000\sF$/ }));
     expect(api.POST).toHaveBeenCalledWith(
-      "/api/v1/payments",
+      "/api/v1/settlements",
       expect.objectContaining({
         body: expect.objectContaining({ allocations: [{ debt_id: "d2", amount: "7000" }] }),
         headers: expect.objectContaining({
           "Idempotency-Key": DRAFT_IDEM,
+        }),
+      }),
+    );
+  });
+
+  it("encaisse en plusieurs moyens : un seul règlement, la somme exacte exigée", async () => {
+    renderWithClient(<SettleScreen kind="customer" />);
+    await screen.findByRole("heading", { name: "Moussa Fall" });
+    await userEvent.type(await screen.findByLabelText(AMOUNT), "17500");
+    await userEvent.click(screen.getByRole("button", { name: "Payer avec plusieurs moyens" }));
+    const first = screen.getByLabelText("Montant en Espèces");
+    expect(first).toHaveValue("17500");
+    await userEvent.clear(first);
+    await userEvent.type(first, "5000");
+    expect(screen.getByText("Les moyens font 5 000 F, pas 17 500 F")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Encaisser/ })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Ajouter un moyen" }));
+    await userEvent.selectOptions(screen.getByLabelText("Moyen 2"), "wave");
+    await userEvent.type(screen.getByLabelText("Montant en Wave"), "12500");
+    expect(screen.getByText("Tout est couvert")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Encaisser 17\s500\sF$/ }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/settlements",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          parts: [
+            { method: "cash", amount: "5000" },
+            { method: "wave", amount: "12500" },
+          ],
         }),
       }),
     );

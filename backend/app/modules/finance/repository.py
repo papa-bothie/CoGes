@@ -12,7 +12,13 @@ from sqlalchemy import ColumnElement, Row, case, exists, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.core.repository import TenantRepository
-from app.modules.finance.models import Debt, Payment, PaymentAllocation, SaleReturnRefund
+from app.modules.finance.models import (
+    Debt,
+    Payment,
+    PaymentAllocation,
+    SaleReturnRefund,
+    Settlement,
+)
 from app.modules.finance.schemas import OFFSET_METHOD
 
 #: Statuts d'une dette encore vivante, au sens du plafond de crédit (§ 8.7).
@@ -53,6 +59,15 @@ class PaymentRepository(TenantRepository[Payment]):
             self._select()
             .where(Payment.sale_id == sale_id)
             .order_by(Payment.paid_at.asc(), Payment.id.asc())
+        )
+        return self.session.execute(stmt).scalars().all()
+
+    def of_settlement(self, settlement_id: UUID) -> Sequence[Payment]:
+        """Les parts d'un règlement, dans l'ordre où elles ont été écrites."""
+        stmt = (
+            self._select()
+            .where(Payment.settlement_id == settlement_id)
+            .order_by(Payment.created_at.asc(), Payment.id.asc())
         )
         return self.session.execute(stmt).scalars().all()
 
@@ -449,6 +464,12 @@ class PaymentRepository(TenantRepository[Payment]):
             .offset((page - 1) * page_size)
         )
         return self.session.execute(stmt).scalars().all(), int(total)
+
+
+class SettlementRepository(TenantRepository[Settlement]):
+    """Règlements en un ou plusieurs moyens (révision 0052, ADR 0141)."""
+
+    model = Settlement
 
 
 class DebtRepository(TenantRepository[Debt]):
