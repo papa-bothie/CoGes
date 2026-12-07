@@ -26,10 +26,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { api, unwrap } from "@/lib/api/client";
-import { errorMessage } from "@/lib/api/errors";
+import { ApiError, errorMessage } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { saveBlob } from "@/lib/files";
+import { parseDecimalInput, toInputDecimal } from "@/lib/decimal";
 import { formatAmount, formatDate, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
@@ -80,6 +81,8 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
   const refresh = (updated: Note) => {
     queryClient.setQueryData(queryKeys.deliveries.detail(noteId), updated);
     void queryClient.invalidateQueries({ queryKey: queryKeys.deliveries.all });
+    // L'état de livraison de la vente suit les bons (ADR 0139).
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sales.all });
   };
   const status = useMutation({
     meta: { toastError: false },
@@ -262,11 +265,12 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
           today={todayIn(timeZone)}
           busy={status.isPending}
           onCancel={() => setDelivering(false)}
-          onConfirm={(name, day) =>
+          onConfirm={(name, day, reservations) =>
             status.mutate({
               status: "delivered",
               recipient_name: name,
               delivered_at: new Date(`${day}T12:00:00`).toISOString(),
+              reservations: reservations || null,
             })
           }
         />
@@ -274,28 +278,204 @@ export function DeliveryDetailView({ noteId }: { noteId: string }) {
 
       <div className="flex flex-wrap items-start gap-5">
         <NoteForm note={data} disabled={!canUpdate || !data.editable} onSaved={refresh} />
-        <section className="min-w-0 flex-[2_1_320px] rounded-carte border border-border bg-card p-carte">
-          <h2 className="text-lg font-extrabold">{t.detail.articles}</h2>
-          {data.lines.map((line) => (
-            <div
-              key={line.product_id}
-              className="mt-3 flex items-center gap-3 border-t border-filet pt-3"
-            >
-              <ProductSquare name={line.name} size="petit" />
-              <div className="min-w-0 flex-1">
-                <p className="font-bold">{line.name}</p>
-                <p className="numeric text-muted-foreground">{t.detail.qty(formatQty(line.qty))}</p>
-              </div>
-              {data.show_prices && (
-                <span className="font-extrabold numeric">
-                  {formatAmount(line.line_total, currency)}
-                </span>
-              )}
-            </div>
-          ))}
-        </section>
       </div>
+      <LinesForm
+        key={`${data.id}-${data.status}`}
+        note={data}
+        currency={currency}
+        disabled={!canUpdate || !data.editable}
+        onSaved={refresh}
+      />
+      {data.reservations && (
+        <section className="rounded-carte border border-border bg-card p-carte">
+          <h2 className="text-lg font-extrabold">{t.detail.reservationsShown}</h2>
+          <p className="mt-2 whitespace-pre-line">{data.reservations}</p>
+        </section>
+      )}
     </div>
+  );
+}
+
+/**
+ * Les lignes du bordereau (ADR 0139) : description, commandé, livré (modifiable tant que le
+ * bon est ouvert), reste à livrer, observations. Le serveur garde le dernier mot : une
+ * quantité au-delà du reste revient avec le reste permis.
+ */
+function LinesForm({
+  note,
+  currency,
+  disabled,
+  onSaved,
+}: {
+  note: Note;
+  currency: string;
+  disabled: boolean;
+  onSaved: (note: Note) => void;
+}) {
+  const [values, setValues] = useState<Record<string, { qty: string; observation: string }>>(() =>
+    Object.fromEntries(
+      note.lines.map((line) => [
+        line.sale_item_id,
+        { qty: toInputDecimal(line.qty_delivered), observation: line.observation ?? "" },
+      ]),
+    ),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    meta: { toastError: false },
+    mutationFn: (lines: Schemas["DeliveryLineInput"][]) =>
+      unwrap(
+        api.PATCH("/api/v1/delivery-notes/{note_id}", {
+          params: { path: { note_id: note.id } },
+          body: { lines },
+        }),
+      ),
+    onSuccess: (updated) => {
+      setError(null);
+      setSaved(true);
+      onSaved(updated);
+    },
+    onError: (failure) => {
+      setSaved(false);
+      const remaining = failure instanceof ApiError ? failure.details?.remaining : undefined;
+      setError(
+        typeof remaining === "string"
+          ? t.detail.tooMuch(formatQty(remaining))
+          : errorMessage(failure),
+      );
+    },
+  });
+  const set = (id: string, key: "qty" | "observation", value: string) => {
+    setSaved(false);
+    setValues((current) => ({
+      ...current,
+      [id]: {
+        qty: current[id]?.qty ?? "",
+        observation: current[id]?.observation ?? "",
+        [key]: value,
+      },
+    }));
+  };
+  const submit = () => {
+    const lines: Schemas["DeliveryLineInput"][] = [];
+    for (const line of note.lines) {
+      const qty = parseDecimalInput(values[line.sale_item_id]?.qty ?? "");
+      if (qty === null) {
+        setError(t.detail.badQty(line.name));
+        return;
+      }
+      lines.push({
+        sale_item_id: line.sale_item_id,
+        qty_delivered: qty,
+        observation: values[line.sale_item_id]?.observation.trim() || null,
+      });
+    }
+    save.mutate(lines);
+  };
+  const head = "px-2 py-2.5 text-left text-sm font-bold text-muted-foreground";
+  const cell = "px-2 py-3 align-top";
+  const number = cn(cell, "numeric text-right whitespace-nowrap");
+  return (
+    <section className="flex min-w-0 flex-col gap-3 rounded-carte border border-border bg-card p-carte">
+      <h2 className="text-lg font-extrabold">{t.detail.articles}</h2>
+      {!disabled && <p className="text-muted-foreground">{t.detail.linesHint}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse">
+          <thead>
+            <tr className="border-b border-filet">
+              <th scope="col" className={head}>
+                {t.detail.columns.description}
+              </th>
+              <th scope="col" className={cn(head, "text-right")}>
+                {t.detail.columns.ordered}
+              </th>
+              <th scope="col" className={cn(head, "text-right")}>
+                {t.detail.columns.delivered}
+              </th>
+              <th scope="col" className={cn(head, "text-right")}>
+                {t.detail.columns.remaining}
+              </th>
+              {note.show_prices && (
+                <th scope="col" className={cn(head, "text-right")}>
+                  {t.detail.columns.amount}
+                </th>
+              )}
+              <th scope="col" className={head}>
+                {t.detail.columns.observation}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {note.lines.map((line) => (
+              <tr key={line.sale_item_id} className="border-b border-filet last:border-b-0">
+                <td className={cell}>
+                  <div className="flex items-center gap-3">
+                    <ProductSquare name={line.name} size="petit" />
+                    <div className="min-w-0">
+                      <p className="font-bold">{line.name}</p>
+                      {line.description && (
+                        <p className="text-sm text-muted-foreground">{line.description}</p>
+                      )}
+                    </div>
+                  </div>
+                </td>
+                <td className={number}>{formatQty(line.qty_ordered)}</td>
+                <td className={number}>
+                  {disabled ? (
+                    <span className="font-extrabold">{formatQty(line.qty_delivered)}</span>
+                  ) : (
+                    <input
+                      inputMode="decimal"
+                      aria-label={t.detail.deliveredOf(line.name)}
+                      value={values[line.sale_item_id]?.qty ?? ""}
+                      onChange={(event) => set(line.sale_item_id, "qty", event.target.value)}
+                      className={cn(
+                        fieldClasses("ventes"),
+                        "min-h-12 w-24 px-3 text-right font-bold numeric",
+                      )}
+                    />
+                  )}
+                </td>
+                <td className={number}>{formatQty(line.qty_remaining)}</td>
+                {note.show_prices && (
+                  <td className={number}>{formatAmount(line.amount, currency)}</td>
+                )}
+                <td className={cell}>
+                  {disabled ? (
+                    (line.observation ?? "")
+                  ) : (
+                    <input
+                      aria-label={t.detail.observationOf(line.name)}
+                      maxLength={300}
+                      value={values[line.sale_item_id]?.observation ?? ""}
+                      onChange={(event) =>
+                        set(line.sale_item_id, "observation", event.target.value)
+                      }
+                      className={cn(fieldClasses("ventes"), "min-h-12 w-full min-w-40 px-3")}
+                    />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <FieldError message={error} />
+      <p role="status" className="font-bold text-ventes-encre">
+        {saved && !save.isPending ? t.detail.linesSaved : ""}
+      </p>
+      {!disabled && (
+        <Button
+          type="button"
+          disabled={save.isPending}
+          onClick={submit}
+          className="min-h-12 self-start bg-ventes px-6 text-[19px] font-bold hover:bg-ventes/90"
+        >
+          {save.isPending ? t.form.saving : t.detail.saveLines}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -310,10 +490,11 @@ function DeliverForm({
   today: string;
   busy: boolean;
   onCancel: () => void;
-  onConfirm: (name: string, day: string) => void;
+  onConfirm: (name: string, day: string, reservations: string) => void;
 }) {
   const [name, setName] = useState(defaultName);
   const [day, setDay] = useState(today);
+  const [reservations, setReservations] = useState("");
   return (
     <section className="flex flex-col gap-3 rounded-carte border-2 border-ventes bg-card p-carte">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -343,11 +524,25 @@ function DeliverForm({
           />
         </label>
       </div>
+      <label className="flex flex-col gap-1.5 font-bold">
+        {t.detail.reservations}
+        <textarea
+          value={reservations}
+          maxLength={500}
+          rows={3}
+          aria-describedby="reservations-hint"
+          onChange={(event) => setReservations(event.target.value)}
+          className={cn(fieldClasses("ventes"), "px-4 py-3 font-normal")}
+        />
+      </label>
+      <p id="reservations-hint" className="-mt-1.5 text-muted-foreground">
+        {t.detail.reservationsHint}
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           disabled={busy || !name.trim() || !day}
-          onClick={() => onConfirm(name.trim(), day)}
+          onClick={() => onConfirm(name.trim(), day, reservations.trim())}
           className="min-h-12 bg-ventes text-[19px] font-bold hover:bg-ventes/90"
         >
           {t.detail.confirmDelivered}

@@ -86,9 +86,9 @@ test("devis → envoi → vente → bon de livraison → livré", async ({ page,
   await expect(page.getByRole("heading", { name: /Bon de livraison n° \d+/ })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("À livrer")).toBeVisible();
+  await expect(page.getByText("À livrer", { exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Quartier" }).fill("Médina");
-  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await noHorizontalScroll(page);
   await axe(page);
   await page.getByRole("button", { name: "Partie en livraison" }).click();

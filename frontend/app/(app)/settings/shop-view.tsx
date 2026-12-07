@@ -38,6 +38,7 @@ const FIELDS = [
   ["name", t.name, 200],
   ["phone", t.phone, 30],
   ["address", t.address, 200],
+  ["email", t.email, 254],
   ["wave_number", t.wave, 30],
   ["ninea", t.ninea, 30],
   ["rc", t.rc, 40],
@@ -60,6 +61,7 @@ function draftOf(company: Company): Draft {
     name: company.name,
     phone: company.phone ?? "",
     address: company.address ?? "",
+    email: company.email ?? "",
     wave_number: company.wave_number ?? "",
     ninea: company.ninea ?? "",
     rc: company.rc ?? "",
@@ -100,6 +102,7 @@ function ShopForm({ company }: { company: Company }) {
   const [more, setMore] = useState(false);
   const [errors, setErrors] = useState<{
     name?: string;
+    email?: string;
     reorder?: string;
     tax?: string;
     form?: string;
@@ -132,6 +135,9 @@ function ShopForm({ company }: { company: Company }) {
   const submit = () => {
     const next: typeof errors = {};
     if (!draft.name.trim()) next.name = labels.validation.required;
+    // Même règle que le serveur (ADR 0139) : vide, ou une adresse plausible.
+    if (draft.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.email.trim()))
+      next.email = t.invalidEmail;
     if (draft.reorderPoint.trim() && (reorder === null || !/^\d+(\.\d{1,3})?$/.test(reorder)))
       next.reorder = t.invalidThreshold;
     if (
@@ -148,6 +154,7 @@ function ShopForm({ company }: { company: Company }) {
       name: draft.name.trim(),
       phone: draft.phone,
       address: draft.address,
+      email: draft.email.trim(),
       wave_number: draft.wave_number,
       ninea: draft.ninea,
       rc: draft.rc,
@@ -195,10 +202,22 @@ function ShopForm({ company }: { company: Company }) {
                 className={input}
                 value={draft[key]}
                 maxLength={max}
-                aria-invalid={key === "name" && Boolean(errors.name)}
+                type={key === "email" ? "email" : "text"}
+                autoComplete={key === "email" ? "email" : undefined}
+                aria-describedby={key === "email" ? `${id}-email-hint` : undefined}
+                aria-invalid={
+                  (key === "name" && Boolean(errors.name)) ||
+                  (key === "email" && Boolean(errors.email))
+                }
                 onChange={(event) => set(key, event.target.value)}
               />
+              {key === "email" && (
+                <p id={`${id}-email-hint`} className="mt-1 text-muted-foreground">
+                  {t.emailHint}
+                </p>
+              )}
               {key === "name" && <FieldError message={errors.name} />}
+              {key === "email" && <FieldError message={errors.email} />}
             </div>
           ))}
         </div>

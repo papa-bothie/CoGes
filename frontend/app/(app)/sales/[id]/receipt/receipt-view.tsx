@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, MapPin, MessageCircle, Phone, Printer } from "lucide-react";
+import { ArrowLeft, Mail, MapPin, MessageCircle, Phone, Printer } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -436,7 +436,7 @@ function Invoice({
           )}
           <div className="text-xl font-extrabold text-facture-accent">{company.name}</div>
         </div>
-        {(company.phone || company.address) && (
+        {(company.phone || company.address || company.email) && (
           <ul aria-label={t.contacts} className="flex flex-wrap gap-x-7 gap-y-2 text-[14px]">
             {company.phone && (
               <li className="flex items-center gap-2">
@@ -448,6 +448,12 @@ function Invoice({
               <li className="flex max-w-64 items-center gap-2">
                 <Pastille icon={MapPin} />
                 {company.address}
+              </li>
+            )}
+            {company.email && (
+              <li className="flex items-center gap-2 break-all">
+                <Pastille icon={Mail} />
+                {company.email}
               </li>
             )}
           </ul>
@@ -462,6 +468,7 @@ function Invoice({
           <div className="text-lg font-extrabold">{company.name}</div>
           {company.address && <div>{company.address}</div>}
           {company.phone && <div>{t.phone(company.phone)}</div>}
+          {company.email && <div className="break-all">{company.email}</div>}
           {ids && <div className="text-[13px] text-recu-gris">{ids}</div>}
         </section>
         <div className="text-right">

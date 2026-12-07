@@ -25,6 +25,7 @@ export const queryKeys = {
     all: ["delivery-notes"] as const,
     list: (params: Record<string, unknown>) => ["delivery-notes", "list", params] as const,
     detail: (id: string) => ["delivery-notes", "detail", id] as const,
+    remaining: (saleId: string) => ["delivery-notes", "remaining", saleId] as const,
   },
   saleReturns: {
     all: ["sale-returns"] as const,
