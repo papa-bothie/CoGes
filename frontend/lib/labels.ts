@@ -1019,6 +1019,15 @@ export const labels = {
       none: "Aucun reçu pour l’instant.",
       share: (shop: string, no: string, amount: string, rest: string) =>
         `Reçu n° ${no} de ${shop} : ${amount} reçus. Reste dû : ${rest}. Merci.`,
+      a4Title: "REÇU",
+      numberLabel: "Reçu n°",
+      partyBox: "Reçu de",
+      firstColumn: "Facture",
+      linesRegion: "Factures réglées",
+      amountLabel: "Montant reçu",
+      balanceLabel: "Reste dû après ce règlement",
+      closing: "Merci pour votre règlement",
+      madeWith: "Reçu édité avec",
     },
     /** Pièce de paiement fournisseur `PF-…`, document interne (ADR 0144). */
     supplierPayment: {
@@ -1034,6 +1043,28 @@ export const labels = {
       back: "Retour à la fiche",
       view: "Voir la pièce",
       none: "Aucune pièce de paiement pour l’instant.",
+      a4Title: "PAIEMENT FOURNISSEUR",
+      numberLabel: "Paiement n°",
+      partyBox: "Payé à",
+      firstColumn: "Livraison",
+      linesRegion: "Livraisons réglées",
+      amountLabel: "Montant payé",
+      balanceLabel: "Reste à payer après ce paiement",
+      closing: "Document interne",
+      madeWith: "Pièce éditée avec",
+    },
+    /** Reçu de règlement et pièce de paiement en A4 (correctif des blocs R et E). */
+    settlementA4: {
+      format: "Format A4",
+      date: "Date",
+      time: "Heure",
+      columns: {
+        date: "Date",
+        principal: "Montant",
+        paidBefore: "Déjà payé",
+        paidNow: "Payé ce jour",
+        rest: "Reste",
+      },
     },
     slip: {
       title: (no: string) => `Bon de retour n° ${no}`,

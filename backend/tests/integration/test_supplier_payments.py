@@ -366,6 +366,46 @@ def test_the_slip_pdf_reads_like_the_screen(api_client: TestClient, shop: Shop, 
     assert "2 500 F" in content  # reste à payer après ce paiement
 
 
+def test_the_a4_slip_is_a_full_a4_sheet_marked_when_cancelled(
+    api_client: TestClient, shop: Shop
+) -> None:
+    """Correctif des blocs R et E : `format=a4` donne une vraie feuille A4 (tableau des
+    livraisons, total, page numérotée) ; annulée, elle porte « PAIEMENT ANNULÉ »."""
+    _, token, rice, oil, supplier = shop
+    first = _deliver(api_client, token, supplier, [(rice, "5", "1000")])
+    second = _deliver(api_client, token, supplier, [(oil, "2", "1500")])
+    paid = _pay(api_client, token, [("cash", "6000")], [(first, "5000"), (second, "1000")])
+    assert paid.status_code == 201, paid.text
+    url = f"/api/v1/settlements/{paid.json()['id']}/payment-slip/pdf"
+
+    a4 = api_client.get(url, headers=auth_headers(token), params={"format": "a4"})
+    assert a4.status_code == 200, a4.text
+    page = PdfReader(io.BytesIO(a4.content)).pages[0]
+    assert abs(float(page.mediabox.width) - 595.28) < 1
+    assert abs(float(page.mediabox.height) - 841.89) < 1
+    text = " ".join(_pdf_text(a4.content).split())
+    assert "PF-000001" in text
+    for header in ("LIVRAISON", "MONTANT", "DÉJÀ PAYÉ", "PAYÉ CE JOUR", "RESTE"):
+        assert header in text, header
+    assert "Riz brisé" in text and "Huile Niinal" in text
+    assert "Montant payé" in text and "6 000 F" in text
+    assert "Reste à payer après ce paiement" in text and "2 000 F" in text
+    assert "Page 1/1" in text
+    assert "ANNULÉ" not in text
+
+    for payment in paid.json()["payments"]:
+        cancelled = api_client.post(
+            f"/api/v1/payments/{payment['id']}/cancel",
+            headers=write_headers(token),
+            json={"reason": "Erreur de saisie"},
+        )
+        assert cancelled.status_code == 201, cancelled.text
+    again = api_client.get(url, headers=auth_headers(token), params={"format": "a4"})
+    assert again.status_code == 200, again.text
+    assert abs(float(PdfReader(io.BytesIO(again.content)).pages[0].mediabox.width) - 595.28) < 1
+    assert "PAIEMENT ANNULÉ" in _pdf_text(again.content)
+
+
 def test_a_customer_receipt_is_not_a_payment_slip(api_client: TestClient, shop: Shop) -> None:
     _, token, rice, _, supplier = shop
     debt = _deliver(api_client, token, supplier, [(rice, "2", "1000")])
@@ -435,6 +475,8 @@ def test_the_statement_matches_the_open_deliveries(
     assert "Grossiste Diop" in content
     assert "15 000 F" in content
     assert "Releve-fournisseur-Grossiste-Diop" in pdf.headers["content-disposition"]
+    sheet = PdfReader(io.BytesIO(pdf.content)).pages[0].mediabox
+    assert abs(float(sheet.width) - 595.28) < 1 and abs(float(sheet.height) - 841.89) < 1
 
     ctx = TenantContext.bootstrap(company.company_id)
     with tenant_transaction(ctx, session_factory=session_factory) as session:

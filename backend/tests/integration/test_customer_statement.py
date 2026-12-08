@@ -293,6 +293,9 @@ def test_statement_pdf_has_the_same_figures(
     assert document.headers["content-type"] == "application/pdf"
     assert document.headers["cache-control"] == "no-store"
     assert "Releve-Moussa-Fall" in document.headers["content-disposition"]
+    # Une vraie feuille A4 (210 × 297 mm), jamais une bande de ticket.
+    sheet = PdfReader(io.BytesIO(document.content)).pages[0].mediabox
+    assert abs(float(sheet.width) - 595.28) < 1 and abs(float(sheet.height) - 841.89) < 1
     raw = (
         " ".join(
             page.extract_text() or "" for page in PdfReader(io.BytesIO(document.content)).pages

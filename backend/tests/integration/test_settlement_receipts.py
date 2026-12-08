@@ -283,6 +283,53 @@ def test_the_pdf_reads_like_the_receipt(
     assert str(int(sale["sale_no"].split("-")[-1])) in content
 
 
+# A4 = 210 × 297 mm en points PDF ; une bande de ticket fait 80 mm de large.
+A4_POINTS = (595.28, 841.89)
+MM = 72 / 25.4
+
+
+def _page_size(content: bytes) -> tuple[float, float]:
+    page = PdfReader(io.BytesIO(content)).pages[0]
+    return float(page.mediabox.width), float(page.mediabox.height)
+
+
+def test_the_a4_receipt_is_a_full_a4_sheet_not_a_bigger_ticket(
+    api_client: TestClient, shop: tuple[DemoCompany, str, str, str]
+) -> None:
+    """Correctif des blocs R et E : `format=a4` donne une vraie feuille A4 au tableau des
+    factures, numérotée en bas de page ; `format=ticket` reste une bande de 80 mm."""
+    _, token, product, customer = shop
+    first = _credit_sale(api_client, token, product, customer, "4")
+    second = _credit_sale(api_client, token, product, customer, "3")
+    settled = _settle(
+        api_client,
+        token,
+        [("cash", "5000"), ("wave", "2000")],
+        [(first["debt_id"], "4000"), (second["debt_id"], "3000")],
+    )
+    assert settled.status_code == 201, settled.text
+    url = f"/api/v1/settlements/{settled.json()['id']}/receipt/pdf"
+
+    a4 = api_client.get(url, headers=auth_headers(token), params={"format": "a4"})
+    assert a4.status_code == 200, a4.text
+    width, height = _page_size(a4.content)
+    assert abs(width - A4_POINTS[0]) < 1 and abs(height - A4_POINTS[1]) < 1, (width, height)
+    text = " ".join(_pdf_text(a4.content).split())
+    assert "RG-000001" in text
+    for header in ("FACTURE", "MONTANT", "DÉJÀ PAYÉ", "PAYÉ CE JOUR", "RESTE"):
+        assert header in text, header
+    for sale in (first, second):
+        assert f"Facture n° {int(sale['sale_no'].split('-')[-1])}" in text
+    assert "Montant reçu" in text and "7 000 F" in text
+    assert "Espèces" in text and "Wave" in text
+    assert "Page 1/1" in text
+    assert "ANNULÉ" not in text
+
+    ticket = api_client.get(url, headers=auth_headers(token), params={"format": "ticket"})
+    assert ticket.status_code == 200, ticket.text
+    assert abs(_page_size(ticket.content)[0] - 80 * MM) < 0.5
+
+
 def test_the_customer_sheet_lists_its_receipts(
     api_client: TestClient, shop: tuple[DemoCompany, str, str, str]
 ) -> None:
