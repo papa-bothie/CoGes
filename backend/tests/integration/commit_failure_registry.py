@@ -721,6 +721,10 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ("DELETE", "/api/v1/customers/{customer_id}"): Critical(
         lambda w: Call("DELETE", f"/api/v1/customers/{w.customer()}")
     ),
+    # Relance WhatsApp notée (ADR 0143) : date, personne et journal ensemble.
+    ("POST", "/api/v1/customers/{customer_id}/reminders"): Critical(
+        lambda w: Call("POST", f"/api/v1/customers/{w.customer()}/reminders")
+    ),
     ("POST", "/api/v1/suppliers"): Critical(
         lambda w: Call("POST", "/api/v1/suppliers", {"name": f"Fournisseur {w.marker()}"})
     ),

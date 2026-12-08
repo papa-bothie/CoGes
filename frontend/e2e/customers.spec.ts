@@ -66,9 +66,11 @@ test("ajouter un client en deux champs ; sa fiche dit ce qu'il doit et le lui ra
   await expect(
     page.getByRole("link", { name: new RegExp(`Vente n° ${Number(sale.sale_no.slice(2))}\\b`) }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Lui rappeler sa dette" }).click();
+  await page.getByRole("button", { name: "Relancer sur WhatsApp" }).click();
   await expect(page.getByLabel("Message WhatsApp")).toHaveValue(
-    new RegExp(`^Bonjour Boutique, c’est .+ Il reste 1\\s500\\sF à régler`),
+    new RegExp(
+      `^Bonjour Boutique, il reste 1\\s500\\sF à régler chez .+ : facture n° ${Number(sale.sale_no.slice(2))} \\(1\\s500\\sF\\)\\. Merci\\.$`,
+    ),
   );
   await expect(page.getByRole("link", { name: "Ouvrir WhatsApp" })).toHaveAttribute(
     "href",
@@ -120,7 +122,7 @@ test("un vendeur voit la fiche client sans les dettes", async ({ page, request }
   await expect(page.getByRole("tab", { name: "Ses achats" })).toBeVisible();
   await expect(page.getByText("Reste à payer")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Encaisser sa dette" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Lui rappeler sa dette" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Relancer sur WhatsApp" })).toHaveCount(0);
   await page.goto("/customers");
   await expect(page.getByRole("button", { name: "Qui me doivent" })).toHaveCount(0);
 });

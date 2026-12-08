@@ -948,6 +948,22 @@ export const labels = {
       reservationsShown: "Réserves du client",
     },
   },
+  /** Relevé de compte d'un client (prompt 47, bloc A ; ADR 0143). */
+  statement: {
+    title: "Relevé de compte",
+    heading: (name: string) => `Relevé de compte de ${name}`,
+    back: "Retour à la fiche",
+    from: "Du",
+    to: "Au",
+    opening: (day: string) => `Solde au ${day}`,
+    closing: (day: string) => `Reste dû au ${day}`,
+    totalDebit: "Total facturé",
+    totalCredit: "Total réglé",
+    rest: (amount: string) => `Reste ${amount}`,
+    empty: "Aucun mouvement sur cette période.",
+    share: (name: string, shop: string, day: string, amount: string) =>
+      `Relevé de compte de ${name} chez ${shop} : il reste ${amount} au ${day}.`,
+  },
   receipt: {
     title: (no: string) => `Reçu de la vente n° ${no}`,
     back: "Retour à la vente",
@@ -2346,15 +2362,14 @@ export const labels = {
       at: (time: string) => `À ${time}`,
       collect: "Encaisser sa dette",
       sell: "Lui vendre",
-      remind: "Lui rappeler sa dette",
+      remind: "Relancer sur WhatsApp",
       message: "Message WhatsApp",
       openWhatsapp: "Ouvrir WhatsApp",
       close: "Fermer",
-      reminder: (who: string, me: string, shop: string, amount: string, wave: string | null) =>
-        `Bonjour ${who}, c’est ${me}, de la boutique ${shop}. Il reste ${amount} à régler sur vos achats. ` +
-        (wave
-          ? `Vous pouvez payer à la boutique ou par Wave au ${wave}. Merci !`
-          : "Vous pouvez payer à la boutique. Merci !"),
+      noPhone: "Pas de numéro de téléphone : ajoutez-le à sa fiche pour le relancer sur WhatsApp.",
+      remindedOn: (day: string) => `Relancé le ${day}`,
+      noPhoneShort: "Pas de téléphone pour le relancer",
+      statement: "Relevé de compte",
       tabs: "Historique",
       sales: "Ses achats",
       payments: "Ses paiements",

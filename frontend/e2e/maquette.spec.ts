@@ -222,7 +222,7 @@ const STATES: Record<string, (page: Page, request: APIRequestContext) => Promise
     await page.getByLabel("Nom de l'article").blur();
   },
   "14b": async (page) => {
-    await page.getByRole("button", { name: "Lui rappeler sa dette" }).click();
+    await page.getByRole("button", { name: "Relancer sur WhatsApp" }).click();
     await expect(page.getByLabel("Message WhatsApp")).not.toHaveValue("");
   },
   "15": async (page) => {

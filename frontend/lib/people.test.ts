@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { labels } from "./labels";
 import { agoText, initials, shortNames, sinceText, visitDay } from "./people";
 
 const NOW = new Date("2026-10-06T10:45:00Z");
@@ -41,21 +40,5 @@ describe("personnes", () => {
     expect(initials("Awa")).toBe("A");
     expect(initials("M. Cheikh Diop")).toBe("CD");
     expect(initials("Mme Ndèye Fall")).toBe("NF");
-  });
-});
-
-describe("rappel de dette", () => {
-  const remind = labels.peopleScreens.customer.reminder;
-
-  it("donne le numéro Wave de la boutique quand il est enregistré", () => {
-    expect(remind("Moussa", "Fatou", "Alimentation Keur Fatou", "25 000 F", "77 123 45 67")).toBe(
-      "Bonjour Moussa, c’est Fatou, de la boutique Alimentation Keur Fatou. Il reste 25 000 F à régler sur vos achats. Vous pouvez payer à la boutique ou par Wave au 77 123 45 67. Merci !",
-    );
-  });
-
-  it("se contente de la boutique sans numéro Wave", () => {
-    expect(remind("Awa", "Modou", "Boutique", "4 000 F", null)).toMatch(
-      /Vous pouvez payer à la boutique\. Merci !$/,
-    );
   });
 });

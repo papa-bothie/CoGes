@@ -2284,6 +2284,8 @@ class InvoiceHead(NamedTuple):
 
     sale_no: str
     sold_at: datetime
+    #: La vente est annulée : sa dette s'est éteinte avec elle (relevé, ADR 0143).
+    cancelled: bool = False
 
 
 def invoice_heads(
@@ -2293,7 +2295,7 @@ def invoice_heads(
     if not sale_ids:
         return {}
     return {
-        sale.id: InvoiceHead(sale.sale_no, sale.sold_at)
+        sale.id: InvoiceHead(sale.sale_no, sale.sold_at, sale.status == "cancelled")
         for sale in SaleRepository(session, ctx).by_ids(sale_ids)
     }
 

@@ -2404,6 +2404,50 @@
         }
       }
     },
+    "/api/v1/customers/{customer_id}/reminders": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Record Reminder",
+        "description": "Note la relance WhatsApp qu'on vient d'ouvrir (ADR 0143) : aucun envoi par CoGes.",
+        "operationId": "record_reminder_api_v1_customers__customer_id__reminders_post",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/suppliers": {
       "get": {
         "tags": [
@@ -6987,6 +7031,158 @@
                   "$ref": "#/components/schemas/ReceiptPage"
                 }
               }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/customers/{customer_id}/statement": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Customer Statement",
+        "description": "Relevé de compte (ADR 0143) : solde au début, chaque mouvement daté, solde à la fin.\n\nPar défaut, depuis la plus ancienne facture non soldée jusqu'à aujourd'hui, dans le\nfuseau de la boutique.",
+        "operationId": "customer_statement_api_v1_analytics_customers__customer_id__statement_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerStatement"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/customers/{customer_id}/statement/pdf": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Customer Statement Pdf",
+        "description": "Le relevé en A4 vert, mêmes chiffres que l'écran (ADR 0143).",
+        "operationId": "customer_statement_pdf_api_v1_analytics_customers__customer_id__statement_pdf_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le relevé, en PDF",
+            "content": {
+              "application/pdf": {}
             }
           },
           "422": {
@@ -13290,6 +13486,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "last_reminded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reminded At"
           }
         },
         "additionalProperties": false,
@@ -13499,6 +13707,18 @@
               }
             ],
             "title": "Last Visit At"
+          },
+          "last_reminded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reminded At"
           }
         },
         "additionalProperties": false,
@@ -13516,6 +13736,60 @@
         ],
         "title": "CustomerSheet",
         "description": "Les tuiles de la fiche client (écran 14)."
+      },
+      "CustomerStatement": {
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/ReceiptCompany"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ReceiptCustomer"
+          },
+          "period_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Period From"
+          },
+          "period_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Period To"
+          },
+          "opening_balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total_debit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total_credit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "closing_balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "company",
+          "customer",
+          "period_from",
+          "period_to",
+          "opening_balance",
+          "total_debit",
+          "total_credit",
+          "closing_balance",
+          "lines"
+        ],
+        "title": "CustomerStatement",
+        "description": "Relevé de compte d'un client sur une période (prompt 47, bloc A ; ADR 0143).\n\n`closing_balance` = `opening_balance` + `total_debit` − `total_credit`, et, quand la\npériode va jusqu'à aujourd'hui, ce que doivent ses dettes ouvertes (testé)."
       },
       "CustomerUpdate": {
         "properties": {
@@ -19540,6 +19814,18 @@
               }
             ],
             "title": "Overdue Days"
+          },
+          "last_reminded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reminded At"
           }
         },
         "additionalProperties": false,
@@ -25566,6 +25852,121 @@
         "type": "string",
         "maxLength": 64,
         "minLength": 1
+      },
+      "StatementKind": {
+        "type": "string",
+        "enum": [
+          "invoice",
+          "payment",
+          "offset",
+          "payment_cancelled",
+          "write_off",
+          "sale_cancelled"
+        ]
+      },
+      "StatementLine": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StatementKind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id"
+          },
+          "sale_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale No"
+          },
+          "settlement_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Id"
+          },
+          "receipt_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt No"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredPaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "debit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "credit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "kind",
+          "label",
+          "debt_id",
+          "sale_id",
+          "sale_no",
+          "settlement_id",
+          "receipt_no",
+          "method",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "title": "StatementLine",
+        "description": "Un mouvement du relevé de compte (ADR 0143), dans l'ordre du temps.\n\n`debit` : ce que le client doit en plus (facture, règlement annulé) ; `credit` : ce\nqui le diminue (règlement, retour déduit, dette abandonnée, vente annulée) ; l'un des\ndeux est à zéro. `balance` : ce qu'il doit juste après. `label` : la ligne en mots,\nla même à l'écran et dans le PDF."
       },
       "StatsOverview": {
         "properties": {

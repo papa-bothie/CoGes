@@ -1784,6 +1784,97 @@ class OpenDebt(NamedTuple):
     due_date: date | None
 
 
+class StatementMovement(NamedTuple):
+    """Un mouvement du compte d'un client (ADR 0143), en montant positif.
+
+    `kind` : `invoice` (la dette naît, le client doit plus), `payment` (règlement),
+    `offset` (retour déduit de la dette), `payment_cancelled` (un règlement ou une
+    déduction annulés : la dette remonte), `write_off` (dette abandonnée ou vente
+    annulée : le reste s'éteint). `debit` dit si le client doit plus après.
+    """
+
+    at: datetime
+    kind: str
+    amount: Decimal
+    debt_id: UUID
+    sale_id: UUID | None
+    method: str | None = None
+    settlement_id: UUID | None = None
+    receipt_no: str | None = None
+
+    @property
+    def debit(self) -> bool:
+        return self.kind in ("invoice", "payment_cancelled")
+
+
+#: Ordre d'un même instant : la dette avant ce qui la règle, l'annulation après.
+_STATEMENT_ORDER = {"invoice": 0, "payment": 1, "offset": 1, "payment_cancelled": 2, "write_off": 3}
+
+
+def customer_statement_movements(
+    session: Session, ctx: TenantContext, customer_id: UUID
+) -> list[StatementMovement]:
+    """Tous les mouvements des dettes d'un client, du plus ancien au plus récent.
+
+    Lus dans les dettes et leurs lettrages, jamais recalculés autrement : la somme des
+    mouvements d'une dette est son reste dû, et la somme de tout est
+    `open_balance_of_customer` (testé). Une dette abandonnée s'éteint de son reste.
+    """
+    debts = DebtRepository(session, ctx).all_of_customer(customer_id)
+    allocations = PaymentAllocationRepository(session, ctx).for_debts([d.id for d in debts])
+    payment_repository = PaymentRepository(session, ctx)
+    payment_ids = list({allocation.payment_id for allocation in allocations})
+    payments = {payment.id: payment for payment in payment_repository.by_ids(payment_ids)}
+    reversals = {
+        reversal.reversal_of_payment_id: reversal
+        for reversal in payment_repository.reversals_for(payment_ids)
+    }
+    receipt_nos = SettlementRepository(session, ctx).receipt_nos(
+        list({p.settlement_id for p in payments.values() if p.settlement_id is not None})
+    )
+    sale_of = {debt.id: debt.sale_id for debt in debts}
+
+    moves: list[StatementMovement] = [
+        StatementMovement(debt.created_at, "invoice", debt.principal, debt.id, debt.sale_id)
+        for debt in debts
+    ]
+    for allocation in allocations:
+        payment = payments[allocation.payment_id]
+        moves.append(
+            StatementMovement(
+                payment.paid_at,
+                "offset" if payment.method == "offset" else "payment",
+                allocation.amount,
+                allocation.debt_id,
+                sale_of[allocation.debt_id],
+                payment.method,
+                payment.settlement_id,
+                receipt_nos.get(payment.settlement_id) if payment.settlement_id else None,
+            )
+        )
+        reversal = reversals.get(payment.id)
+        if reversal is not None:
+            moves.append(
+                StatementMovement(
+                    reversal.paid_at,
+                    "payment_cancelled",
+                    allocation.amount,
+                    allocation.debt_id,
+                    sale_of[allocation.debt_id],
+                    payment.method,
+                    payment.settlement_id,
+                    receipt_nos.get(payment.settlement_id) if payment.settlement_id else None,
+                )
+            )
+    for debt in debts:
+        if debt.status == "written_off" and debt.closed_at is not None and debt.balance > 0:
+            moves.append(
+                StatementMovement(debt.closed_at, "write_off", debt.balance, debt.id, debt.sale_id)
+            )
+    moves.sort(key=lambda move: (move.at, _STATEMENT_ORDER[move.kind]))
+    return moves
+
+
 def open_debts_of_party(
     session: Session,
     ctx: TenantContext,

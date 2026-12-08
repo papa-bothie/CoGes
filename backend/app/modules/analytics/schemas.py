@@ -274,6 +274,8 @@ class PersonRow(BaseModel):
     #: Le plus grand retard, en jours du fuseau de la boutique (« 12 jours de retard ») :
     #: `null` sans retard ou sans le droit de lire les dettes (ADR 0140).
     overdue_days: int | None = None
+    #: Client : sa dernière relance WhatsApp (ADR 0143) ; `null` sans le droit des dettes.
+    last_reminded_at: datetime | None = None
 
 
 class PeoplePage(BaseModel):
@@ -339,6 +341,8 @@ class CustomerSheet(BaseModel):
     month_total: Amount
     month_visits: int
     last_visit_at: datetime | None
+    #: Dernière relance WhatsApp (ADR 0143) ; `null` jamais ou sans le droit des dettes.
+    last_reminded_at: datetime | None = None
 
 
 class CustomerSaleRow(BaseModel):
@@ -774,3 +778,53 @@ class ReceiptPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+type StatementKind = Literal[
+    "invoice", "payment", "offset", "payment_cancelled", "write_off", "sale_cancelled"
+]
+
+
+class StatementLine(BaseModel):
+    """Un mouvement du relevé de compte (ADR 0143), dans l'ordre du temps.
+
+    `debit` : ce que le client doit en plus (facture, règlement annulé) ; `credit` : ce
+    qui le diminue (règlement, retour déduit, dette abandonnée, vente annulée) ; l'un des
+    deux est à zéro. `balance` : ce qu'il doit juste après. `label` : la ligne en mots,
+    la même à l'écran et dans le PDF.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    at: datetime
+    kind: StatementKind
+    label: str
+    debt_id: UUID
+    sale_id: UUID | None
+    sale_no: str | None
+    settlement_id: UUID | None
+    receipt_no: str | None
+    method: StoredPaymentMethod | None
+    debit: Amount
+    credit: Amount
+    balance: Amount
+
+
+class CustomerStatement(BaseModel):
+    """Relevé de compte d'un client sur une période (prompt 47, bloc A ; ADR 0143).
+
+    `closing_balance` = `opening_balance` + `total_debit` − `total_credit`, et, quand la
+    période va jusqu'à aujourd'hui, ce que doivent ses dettes ouvertes (testé).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: ReceiptCompany
+    customer: ReceiptCustomer
+    period_from: date
+    period_to: date
+    opening_balance: Amount
+    total_debit: Amount
+    total_credit: Amount
+    closing_balance: Amount
+    lines: list[StatementLine]
