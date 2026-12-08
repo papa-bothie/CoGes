@@ -6,7 +6,7 @@
 * encaissement annulé : le reçu reste lisible, marqué annulé ;
 * PDF ticket et A4 relus par pypdf ; liste des reçus d'un client ;
 * droits (`payments:read`, support en lecture), isolation, lignes figées en base (`CG068`) ;
-* un paiement de fournisseur n'a pas de reçu de règlement.
+* un paiement de fournisseur n'a pas de reçu de règlement (il a sa pièce `PF-…`).
 """
 
 from __future__ import annotations
@@ -322,7 +322,8 @@ def test_a_supplier_payment_has_no_settlement_receipt(api_client: TestClient) ->
         },
     )
     assert paid.status_code == 201, paid.text
-    assert paid.json()["receipt_no"] is None
+    # Le fournisseur a sa propre pièce, `PF-…` (bloc E, ADR 0144), pas un reçu `RG-…`.
+    assert paid.json()["receipt_no"] == "PF-000001"
     assert _receipt(api_client, token, paid.json()["id"]).status_code == 404
 
 

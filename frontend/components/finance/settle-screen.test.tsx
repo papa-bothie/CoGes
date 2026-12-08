@@ -89,6 +89,51 @@ const PEOPLE = {
   customer_count: 15,
   supplier_count: 5,
 };
+const SUPPLIERS = {
+  ...PEOPLE,
+  items: [
+    {
+      id: "diop",
+      name: "Grossiste Diop",
+      phone: null,
+      owed: "26000.00",
+      owed_since: "2026-09-20T10:00:00Z",
+      due_date: "2026-09-26",
+      last_seen_at: null,
+      overdue_days: 12,
+    },
+  ],
+  total: 1,
+  owing_count: 1,
+  owed_total: "26000.00",
+};
+const DELIVERIES = {
+  items: [
+    {
+      debt_id: "l1",
+      delivered_at: "2026-09-20T10:00:00Z",
+      product_names: ["Riz brisé 25 kg", "Huile Dinor 1 L"],
+      line_count: 2,
+      principal: "19000.00",
+      amount_paid: "5000.00",
+      balance: "14000.00",
+      due_date: "2026-09-26",
+      overdue_days: 12,
+    },
+    {
+      debt_id: "l2",
+      delivered_at: "2026-10-02T10:00:00Z",
+      product_names: ["Sucre"],
+      line_count: 1,
+      principal: "12000.00",
+      amount_paid: "0.00",
+      balance: "12000.00",
+      due_date: null,
+      overdue_days: null,
+    },
+  ],
+  balance_total: "26000.00",
+};
 const SALES = {
   items: [
     { sale_id: "s1", item_names: ["Riz brisé 25 kg", "Huile Dinor 1 L", "Sucre"] },
@@ -113,7 +158,11 @@ vi.mock("@/lib/api/client", () => ({
         ? PEOPLE
         : path === "/api/v1/analytics/customers/{customer_id}/open-invoices"
           ? INVOICES
-          : SALES,
+          : path === "/api/v1/analytics/suppliers"
+            ? SUPPLIERS
+            : path === "/api/v1/analytics/suppliers/{supplier_id}/open-deliveries"
+              ? DELIVERIES
+              : SALES,
     ),
     POST: vi.fn(async () => ({ id: "p1" })),
   },
@@ -336,6 +385,54 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
           parts: [
             { method: "cash", amount: "5000" },
             { method: "wave", amount: "12500" },
+          ],
+        }),
+      }),
+    );
+  });
+});
+
+describe("Payer un fournisseur, livraison par livraison (ADR 0144)", { timeout: 15_000 }, () => {
+  const PAID = "Combien vous payez ?";
+
+  it("montre ses livraisons, leur retard, et ne paie que la cochée", async () => {
+    renderWithClient(<SettleScreen kind="supplier" />);
+    expect(await screen.findByRole("heading", { name: "Grossiste Diop" })).toBeInTheDocument();
+    expect(screen.getAllByText("12 jours de retard")[0]).toBeInTheDocument();
+    expect(await screen.findByText("Ses livraisons à payer")).toBeInTheDocument();
+    expect(screen.getByText("en retard de 12 jours")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Payer Livraison : Riz, huile" }));
+    expect(screen.getByLabelText(PAID)).toHaveValue("12000");
+    await userEvent.click(screen.getByRole("button", { name: /^Payer 12\s000\sF$/ }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/settlements",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          direction: "outflow",
+          parts: [{ method: "cash", amount: "12000" }],
+          allocations: [{ debt_id: "l2", amount: "12000" }],
+        }),
+      }),
+    );
+  });
+
+  it("« Ajuster » livraison par livraison, et refuse plus que les cochées", async () => {
+    renderWithClient(<SettleScreen kind="supplier" />);
+    await screen.findByRole("heading", { name: "Grossiste Diop" });
+    await userEvent.type(await screen.findByLabelText(PAID), "9000");
+    await userEvent.click(screen.getByRole("button", { name: "Ajuster livraison par livraison" }));
+    const first = screen.getByLabelText("Montant pour Livraison : Riz, huile");
+    await userEvent.clear(first);
+    await userEvent.type(first, "4000");
+    await userEvent.type(screen.getByLabelText("Montant pour Livraison : Sucre"), "5000");
+    await userEvent.click(screen.getByRole("button", { name: /^Payer 9\s000\sF$/ }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/settlements",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          allocations: [
+            { debt_id: "l1", amount: "4000" },
+            { debt_id: "l2", amount: "5000" },
           ],
         }),
       }),

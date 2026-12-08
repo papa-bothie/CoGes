@@ -163,6 +163,12 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/settlements/{settlement_id}/receipt/pdf": CrossTenantCase(
         parameters={"settlement_id": "settlement"}
     ),
+    "/api/v1/settlements/{settlement_id}/payment-slip": CrossTenantCase(
+        parameters={"settlement_id": "supplier_settlement"}
+    ),
+    "/api/v1/settlements/{settlement_id}/payment-slip/pdf": CrossTenantCase(
+        parameters={"settlement_id": "supplier_settlement"}
+    ),
     "/api/v1/analytics/customers/{customer_id}/payments": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),
@@ -170,6 +176,18 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
         parameters={"supplier_id": "supplier"}
     ),
     "/api/v1/analytics/suppliers/{supplier_id}/deliveries": CrossTenantCase(
+        parameters={"supplier_id": "supplier"}
+    ),
+    "/api/v1/analytics/suppliers/{supplier_id}/open-deliveries": CrossTenantCase(
+        parameters={"supplier_id": "supplier"}
+    ),
+    "/api/v1/analytics/suppliers/{supplier_id}/payment-slips": CrossTenantCase(
+        parameters={"supplier_id": "supplier"}
+    ),
+    "/api/v1/analytics/suppliers/{supplier_id}/statement": CrossTenantCase(
+        parameters={"supplier_id": "supplier"}
+    ),
+    "/api/v1/analytics/suppliers/{supplier_id}/statement/pdf": CrossTenantCase(
         parameters={"supplier_id": "supplier"}
     ),
     "/api/v1/analytics/suppliers/{supplier_id}/payments": CrossTenantCase(
@@ -504,6 +522,18 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         },
     )
     assert settlement.status_code == 201, settlement.text
+    # Un paiement fournisseur chez Beta, avec sa pièce `PF-…` (ADR 0144) ; la dette reste
+    # ouverte (1 000 F sur 50 000).
+    supplier_settlement = client.post(
+        "/api/v1/settlements",
+        headers=_write_headers(beta_token),
+        json={
+            "direction": "outflow",
+            "parts": [{"method": "cash", "amount": "1000"}],
+            "allocations": [{"debt_id": debt_id, "amount": "1000"}],
+        },
+    )
+    assert supplier_settlement.status_code == 201, supplier_settlement.text
     quote = client.post(
         "/api/v1/quotes",
         headers=_write_headers(beta_token),
@@ -529,6 +559,7 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         "product_barcode": barcode,
         "customer": customer_id,
         "settlement": str(settlement.json()["id"]),
+        "supplier_settlement": str(supplier_settlement.json()["id"]),
         "supplier": supplier_id,
         "movement": movement_id,
         "expense_category": expense_category_id,

@@ -34,6 +34,7 @@ from app.modules.analytics.schemas import (
     MoneyOverview,
     MoneyPeriod,
     NextWeekForecast,
+    OpenDeliveryPage,
     OpenInvoicePage,
     PeoplePage,
     PersonPaymentPage,
@@ -43,7 +44,9 @@ from app.modules.analytics.schemas import (
     ReceiptPage,
     SettlementReceipt,
     SupplierDeliveryPage,
+    SupplierPaymentSlip,
     SupplierSheet,
+    SupplierStatement,
     Timeseries,
     TimeseriesMeasure,
 )
@@ -285,6 +288,45 @@ def settlement_receipt_pdf(
     )
 
 
+@receipts_router.get("/{settlement_id}/payment-slip", response_model=SupplierPaymentSlip)
+def supplier_payment_slip(
+    settlement_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+) -> SupplierPaymentSlip:
+    """Pièce de paiement fournisseur `PF-000001`, document interne (ADR 0144).
+
+    404 pour un encaissement client (il a son reçu) et pour un autre tenant.
+    """
+    return receipts.build_payment_slip(tenant.session, tenant.ctx, settlement_id)
+
+
+@receipts_router.get(
+    "/{settlement_id}/payment-slip/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}, "description": "La pièce, en PDF"}},
+)
+def supplier_payment_slip_pdf(
+    settlement_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+    format: Annotated[Literal["ticket", "a4"], Query()] = "a4",
+) -> Response:
+    """Ticket 80 mm ou A4 vert, comme le reçu d'un client (ADR 0144)."""
+    document = receipts.payment_slip_pdf(tenant.session, tenant.ctx, settlement_id, format)
+    return _pdf_response(document.filename, document.content)
+
+
+def _pdf_response(filename: str, content: bytes) -> Response:
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": pdf.attachment(filename),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.get("/customers/{customer_id}/statement", response_model=CustomerStatement)
 def customer_statement(
     customer_id: UUID,
@@ -396,6 +438,59 @@ def supplier_deliveries(
     return service.supplier_deliveries(
         tenant.session, tenant.ctx, supplier_id, page=page, page_size=page_size
     )
+
+
+@router.get("/suppliers/{supplier_id}/open-deliveries", response_model=OpenDeliveryPage)
+def supplier_open_deliveries(
+    supplier_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+) -> OpenDeliveryPage:
+    """Livraisons non soldées du fournisseur, à cocher dans « Payer » (ADR 0144)."""
+    return service.supplier_open_deliveries(tenant.session, tenant.ctx, supplier_id)
+
+
+@router.get("/suppliers/{supplier_id}/payment-slips", response_model=ReceiptPage)
+def supplier_payment_slips(
+    supplier_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("payments:read"))],
+    page: Page = 1,
+    page_size: PageSize = PEOPLE_PAGE_SIZE,
+) -> ReceiptPage:
+    """« Ses paiements » à pièce `PF-…`, du plus récent au plus ancien (ADR 0144)."""
+    return receipts.supplier_payment_slips(
+        tenant.session, tenant.ctx, supplier_id, page=page, page_size=page_size
+    )
+
+
+@router.get("/suppliers/{supplier_id}/statement", response_model=SupplierStatement)
+def supplier_statement(
+    supplier_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+    period_from: Annotated[date | None, Query(alias="from")] = None,
+    period_to: Annotated[date | None, Query(alias="to")] = None,
+) -> SupplierStatement:
+    """Relevé du fournisseur : ce que la boutique lui doit (ADR 0144)."""
+    return statements.build_supplier_statement(
+        tenant.session, tenant.ctx, supplier_id, period_from=period_from, period_to=period_to
+    )
+
+
+@router.get(
+    "/suppliers/{supplier_id}/statement/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}, "description": "Le relevé, en PDF"}},
+)
+def supplier_statement_pdf(
+    supplier_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+    period_from: Annotated[date | None, Query(alias="from")] = None,
+    period_to: Annotated[date | None, Query(alias="to")] = None,
+) -> Response:
+    """Le relevé fournisseur en A4 vert, mêmes chiffres que l'écran (ADR 0144)."""
+    document = statements.supplier_statement_pdf(
+        tenant.session, tenant.ctx, supplier_id, period_from=period_from, period_to=period_to
+    )
+    return _pdf_response(document.filename, document.content)
 
 
 @router.get("/suppliers/{supplier_id}/payments", response_model=PersonPaymentPage)

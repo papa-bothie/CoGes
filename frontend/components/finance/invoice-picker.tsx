@@ -4,9 +4,24 @@ import { formatAmount, formatDate, formatDayMonth } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
-const t = labels.moneyScreens.collect.invoices;
+/** Les mots du sélecteur : factures d'un client ou livraisons d'un fournisseur. */
+export type PickerCopy = {
+  title: string;
+  check: (what: string) => string;
+  line: (date: string, total: string) => string;
+  paidAlready: (amount: string) => string;
+  rest: string;
+  late: (days: number) => string;
+  dueOn: (day: string) => string;
+  noDue: string;
+  gets: (amount: string) => string;
+  notNow: string;
+  settled: string;
+  lineAmount: (what: string) => string;
+};
 
-/** Une facture non soldée telle qu'« Encaisser » la montre (ADR 0140). */
+/** Une facture non soldée telle qu'« Encaisser » la montre (ADR 0140), ou une livraison
+ * qu'« Payer » propose (ADR 0144). */
 export type InvoiceRow = {
   id: string;
   /** « Facture n° 42 », ou « Dette saisie à la main ». */
@@ -38,6 +53,7 @@ export function InvoicePicker({
   badLine,
   currency,
   timeZone,
+  copy = labels.moneyScreens.collect.invoices,
 }: {
   rows: readonly InvoiceRow[];
   checked: readonly string[];
@@ -49,7 +65,9 @@ export function InvoicePicker({
   badLine: string | null;
   currency: string;
   timeZone: string;
+  copy?: PickerCopy;
 }) {
+  const t = copy;
   return (
     <ul aria-label={t.title} className="flex flex-col">
       {rows.map((row) => {

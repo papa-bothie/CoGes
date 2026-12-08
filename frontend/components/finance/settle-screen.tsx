@@ -18,7 +18,7 @@ import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
-import { settlementPlan, splitAcrossDebts } from "@/lib/allocation";
+import { settlementPlan } from "@/lib/allocation";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
@@ -49,12 +49,11 @@ import { cn } from "@/lib/utils";
 
 type Kind = "customer" | "supplier";
 type Person = Schemas["PersonRow"];
-type Debt = Schemas["DebtDetail"];
 type Method = Schemas["PaymentMethod"];
 type OpenInvoice = Schemas["OpenInvoiceRow"];
+type OpenDelivery = Schemas["OpenDeliveryRow"];
 
 const t = labels.moneyScreens;
-const OPEN = new Set<Debt["status"]>(["open", "partially_paid"]);
 const SETUP = {
   customer: {
     copy: t.collect,
@@ -75,12 +74,12 @@ const SETUP = {
 } as const;
 
 /**
- * Clients : le plus en retard d'abord (ADR 0140), puis la plus vieille dette ;
+ * Le plus en retard d'abord (ADR 0140, ADR 0144), puis clients : la plus vieille dette ;
  * fournisseurs : l'échéance la plus proche.
  */
 function byUrgency(kind: Kind) {
   return (a: Person, b: Person) => {
-    if (kind === "customer" && (a.overdue_days ?? 0) !== (b.overdue_days ?? 0)) {
+    if ((a.overdue_days ?? 0) !== (b.overdue_days ?? 0)) {
       return (b.overdue_days ?? 0) - (a.overdue_days ?? 0);
     }
     const left = kind === "customer" ? (a.owed_since ?? "") : (a.due_date ?? "9999");
@@ -89,19 +88,12 @@ function byUrgency(kind: Kind) {
   };
 }
 
-/** Dettes à régler dans l'ordre de la maquette : les plus anciennes achats d'abord. */
-function settleOrder(kind: Kind) {
-  return (a: Debt, b: Debt) =>
-    kind === "supplier" && (a.due_date ?? "") !== (b.due_date ?? "")
-      ? (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")
-      : a.created_at.localeCompare(b.created_at);
-}
-
 /**
  * Encaisser une dette (maquette 18 et 18b, violet) ou payer un fournisseur (19, bleu) :
  * à gauche ceux qui doivent (ou à qui l'on doit), à droite la personne choisie, le montant
- * tapé librement de 1 F jusqu'au total, et le moyen. Le versement couvre ses dettes les
- * plus anciennes d'abord (`POST /payments` avec `allocations`, sous clé d'idempotence).
+ * tapé librement de 1 F jusqu'au total, et le moyen. Factures (client) ou livraisons
+ * (fournisseur) cochées ligne par ligne (ADR 0140, ADR 0144), `POST /settlements` sous clé
+ * d'idempotence.
  */
 export function SettleScreen({ kind }: { kind: Kind }) {
   const setup = SETUP[kind];
@@ -215,11 +207,13 @@ export function SettleScreen({ kind }: { kind: Kind }) {
                       <span
                         className={cn(
                           "block",
-                          soon && !isCleared
-                            ? "font-semibold text-stock-encre"
-                            : kind === "customer" && person.overdue_days && !isCleared
-                              ? "font-semibold text-depenses-encre"
-                              : "text-muted-foreground",
+                          person.overdue_days && !isCleared
+                            ? "font-semibold text-depenses-encre"
+                            : soon && !isCleared
+                              ? "font-semibold text-stock-encre"
+                              : kind === "customer" && person.overdue_days && !isCleared
+                                ? "font-semibold text-depenses-encre"
+                                : "text-muted-foreground",
                           kind === "supplier" && "font-semibold",
                         )}
                       >
@@ -231,14 +225,16 @@ export function SettleScreen({ kind }: { kind: Kind }) {
                               : person.owed_since
                                 ? sinceText(person.owed_since, timeZone)
                                 : null
-                            : person.due_date
-                              ? soon
-                                ? t.payBeforeSoon(
-                                    formatDayMonth(person.due_date),
-                                    daysUntil(person.due_date, today),
-                                  )
-                                : t.payBefore(formatDayMonth(person.due_date))
-                              : t.pay.noDue}
+                            : person.overdue_days
+                              ? t.pay.lateDays(person.overdue_days)
+                              : person.due_date
+                                ? soon
+                                  ? t.payBeforeSoon(
+                                      formatDayMonth(person.due_date),
+                                      daysUntil(person.due_date, today),
+                                    )
+                                  : t.payBefore(formatDayMonth(person.due_date))
+                                : t.pay.noDue}
                       </span>
                     </span>
                     <span
@@ -287,15 +283,17 @@ function SettlePanel({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const [done, setDone] = useState<string | null>(null);
-  // Reçu de règlement de l'encaissement qui vient d'être fait (ADR 0142).
+  // Reçu (client, ADR 0142) ou pièce de paiement (fournisseur, ADR 0144) qui vient d'être
+  // fait.
   const [receipt, setReceipt] = useState<{ id: string; no: string } | null>(null);
   const { data: me } = useMe();
   const [formError, setFormError] = useState<string | null>(null);
-  // Client (ADR 0140) : factures cochées (`null` = toutes, l'ordre affiché) et, en mode
-  // « Ajuster », le montant tapé pour chacune ; factures soldées par ce versement.
+  // Factures (ADR 0140) ou livraisons (ADR 0144) cochées (`null` = toutes, l'ordre
+  // affiché) et, en mode « Ajuster », le montant tapé pour chacune ; lignes soldées par ce
+  // versement.
   const [checked, setChecked] = useState<string[] | null>(null);
   const [adjusted, setAdjusted] = useState<Record<string, string> | null>(null);
-  const [settled, setSettled] = useState<OpenInvoice[]>([]);
+  const [settled, setSettled] = useState<InvoiceRow[]>([]);
   // Paiement mixte (ADR 0141) : `null` = un seul moyen, sinon une ligne par moyen.
   const [split, setSplit] = useState<SplitLine[] | null>(null);
   // Brouillon d'un encaissement ou d'un paiement (ADR 0101), un par personne ; la clé
@@ -330,7 +328,6 @@ function SettlePanel({
     },
   );
 
-  const filter = kind === "customer" ? { customer_id: person.id } : { supplier_id: person.id };
   const invoices = useQuery({
     queryKey: queryKeys.people.history("customer", person.id, "open-invoices"),
     enabled: kind === "customer",
@@ -341,11 +338,15 @@ function SettlePanel({
         }),
       ),
   });
-  const debts = useQuery({
-    queryKey: queryKeys.debts.list({ ...filter, page_size: 100 }),
+  const deliveries = useQuery({
+    queryKey: queryKeys.people.history("supplier", person.id, "open-deliveries"),
     enabled: kind === "supplier",
     queryFn: () =>
-      unwrap(api.GET("/api/v1/debts", { params: { query: { ...filter, page_size: 100 } } })),
+      unwrap(
+        api.GET("/api/v1/analytics/suppliers/{supplier_id}/open-deliveries", {
+          params: { path: { supplier_id: person.id } },
+        }),
+      ),
   });
   const purchases = useQuery({
     queryKey: queryKeys.people.history("customer", person.id, "sales-100"),
@@ -358,29 +359,26 @@ function SettlePanel({
       ),
   });
 
-  const all = [...(debts.data?.items ?? [])].sort(settleOrder(kind));
-  const open: { id: string; balance: string }[] =
-    kind === "customer"
-      ? (invoices.data?.items ?? []).map((row) => ({ id: row.debt_id, balance: row.balance }))
-      : all.filter((debt) => OPEN.has(debt.status));
-  const due = open.reduce((sum, debt) => sum + wholeUnits(debt.balance), 0n);
-  const loaded = kind === "customer" ? !!invoices.data : !!debts.data;
-  const checkedIds = checked ?? open.map((row) => row.id);
-  const plan = settlementPlan({ invoices: open, checked: checkedIds, amount, adjusted });
-  const check =
-    kind === "customer"
-      ? planCheck(plan, amount, due, invoices.data?.items, currency)
-      : debtPaymentCheck(amount, due, setup.payer, currency);
-  const shortcutBase = kind === "customer" ? plan.checkedTotal : due;
-  const shortcuts = debtShortcuts(shortcutBase, currency).slice(0, kind === "customer" ? 3 : 2);
   const names = new Map(
     (purchases.data?.items ?? []).map((sale) => [sale.sale_id, shortNames(sale.item_names)]),
   );
+  const copy = kind === "customer" ? t.collect.invoices : t.pay.deliveries;
+  const lines: InvoiceRow[] =
+    kind === "customer"
+      ? (invoices.data?.items ?? []).map((row) => toRow(row, names))
+      : (deliveries.data?.items ?? []).map(deliveryRow);
+  const open = lines.map((row) => ({ id: row.id, balance: row.balance }));
+  const due = open.reduce((sum, row) => sum + wholeUnits(row.balance), 0n);
+  const loaded = kind === "customer" ? !!invoices.data : !!deliveries.data;
+  const checkedIds = checked ?? open.map((row) => row.id);
+  const plan = settlementPlan({ invoices: open, checked: checkedIds, amount, adjusted });
+  const check = planCheck(plan, amount, due, lines, currency, copy, setup.payer);
+  const shortcuts = debtShortcuts(plan.checkedTotal, currency).slice(0, 3);
   const invoiceRows: InvoiceRow[] = [
-    ...(invoices.data?.items ?? []).map((row) => toRow(row, names)),
+    ...lines,
     ...settled
-      .filter((row) => !(invoices.data?.items ?? []).some((open) => open.debt_id === row.debt_id))
-      .map((row) => ({ ...toRow(row, names), settled: true })),
+      .filter((row) => !lines.some((line) => line.id === row.id))
+      .map((row) => ({ ...row, settled: true })),
   ];
 
   const splitCheck = split ? checkSplit(split, typedAmount(amount), { exact: true }) : null;
@@ -416,17 +414,13 @@ function SettlePanel({
       draft.clear();
       idempotency.renew();
       setReceipt(settlement.receipt_no ? { id: settlement.id, no: settlement.receipt_no } : null);
-      if (kind === "customer") {
-        const paidIds = new Map((body.allocations ?? []).map((a) => [a.debt_id, String(a.amount)]));
-        setSettled((rows) => [
-          ...rows,
-          ...(invoices.data?.items ?? []).filter(
-            (row) => wholeUnits(paidIds.get(row.debt_id)) === wholeUnits(row.balance),
-          ),
-        ]);
-        setChecked(null);
-        setAdjusted(null);
-      }
+      const paidIds = new Map((body.allocations ?? []).map((a) => [a.debt_id, String(a.amount)]));
+      setSettled((rows) => [
+        ...rows,
+        ...lines.filter((row) => wholeUnits(paidIds.get(row.id)) === wholeUnits(row.balance)),
+      ]);
+      setChecked(null);
+      setAdjusted(null);
       const paid = body.parts.reduce((sum, part) => sum + wholeUnits(String(part.amount)), 0n);
       setSplit(null);
       const rest = due - paid;
@@ -447,17 +441,11 @@ function SettlePanel({
 
   const submit = () => {
     if (!ready || settle.isPending) return;
-    // Client : les factures cochées, dans l'ordre affiché (ADR 0140) ; fournisseur : les
-    // plus anciennes d'abord, jusqu'au bloc E. Le serveur refait chaque contrôle.
-    const allocations =
-      kind === "customer"
-        ? open
-            .filter((row) => plan.shares[row.id] !== undefined)
-            .map((row) => ({ debt_id: row.id, amount: (plan.shares[row.id] ?? 0n).toString() }))
-        : Object.entries(splitAcrossDebts(amount, open)).map(([debt_id, share]) => ({
-            debt_id,
-            amount: share,
-          }));
+    // Les factures ou livraisons cochées, dans l'ordre affiché (ADR 0140, ADR 0144). Le
+    // serveur refait chaque contrôle.
+    const allocations = open
+      .filter((row) => plan.shares[row.id] !== undefined)
+      .map((row) => ({ debt_id: row.id, amount: (plan.shares[row.id] ?? 0n).toString() }));
     setFormError(null);
     setDone(null);
     settle.mutate({
@@ -503,24 +491,44 @@ function SettlePanel({
       )}
       {done && receipt && (
         <div className="flex flex-wrap gap-3">
-          <Link href={`/finance/receipts/${receipt.id}`} className={RECEIPT_BUTTON}>
+          <Link
+            href={
+              kind === "customer"
+                ? `/finance/receipts/${receipt.id}`
+                : `/finance/payments/${receipt.id}`
+            }
+            className={RECEIPT_BUTTON}
+          >
             <Receipt className="size-[22px]" aria-hidden />
-            {labels.receipt.settlement.view}
+            {kind === "customer"
+              ? labels.receipt.settlement.view
+              : labels.receipt.supplierPayment.view}
           </Link>
           <PdfActions
-            load={async () =>
-              pdfFromResponse(
-                await api.GET("/api/v1/settlements/{settlement_id}/receipt/pdf", {
-                  params: {
-                    path: { settlement_id: receipt.id },
-                    query: { format: me?.company.receipt_format ?? "ticket" },
-                  },
-                  parseAs: "blob",
-                }),
-                `Recu-${receipt.no}.pdf`,
-              )
+            load={async () => {
+              const query = { format: me?.company.receipt_format ?? "ticket" };
+              const path = { settlement_id: receipt.id };
+              return kind === "customer"
+                ? pdfFromResponse(
+                    await api.GET("/api/v1/settlements/{settlement_id}/receipt/pdf", {
+                      params: { path, query },
+                      parseAs: "blob",
+                    }),
+                    `Recu-${receipt.no}.pdf`,
+                  )
+                : pdfFromResponse(
+                    await api.GET("/api/v1/settlements/{settlement_id}/payment-slip/pdf", {
+                      params: { path, query },
+                      parseAs: "blob",
+                    }),
+                    `Paiement-${receipt.no}.pdf`,
+                  );
+            }}
+            title={
+              kind === "customer"
+                ? labels.receipt.settlement.title(displayNumber(receipt.no))
+                : labels.receipt.supplierPayment.title(displayNumber(receipt.no))
             }
-            title={labels.receipt.settlement.title(displayNumber(receipt.no))}
             className={RECEIPT_BUTTON}
           />
         </div>
@@ -554,10 +562,10 @@ function SettlePanel({
         </div>
       </div>
 
-      {kind === "customer" && invoiceRows.length > 0 && (
+      {invoiceRows.length > 0 && (
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-filet pb-2">
-            <h3 className="text-[17px] font-bold">{t.collect.invoices.title}</h3>
+            <h3 className="text-[17px] font-bold">{copy.title}</h3>
             {open.length > 0 && (
               <button
                 type="button"
@@ -567,13 +575,11 @@ function SettlePanel({
                 }}
                 className="min-h-11 font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                {adjusted ? t.collect.invoices.stopAdjust : t.collect.invoices.adjust}
+                {adjusted ? copy.stopAdjust : copy.adjust}
               </button>
             )}
           </div>
-          {open.length > 1 && (
-            <p className="pt-2 text-sm text-muted-foreground">{t.collect.invoices.hint}</p>
-          )}
+          {open.length > 1 && <p className="pt-2 text-sm text-muted-foreground">{copy.hint}</p>}
           <InvoicePicker
             rows={invoiceRows}
             checked={checkedIds}
@@ -587,6 +593,7 @@ function SettlePanel({
             badLine={plan.badLine}
             currency={currency}
             timeZone={timeZone}
+            copy={copy}
           />
         </div>
       )}
@@ -613,7 +620,7 @@ function SettlePanel({
             check={check}
             rubrique={setup.rubrique}
             placeholder={labels.payment.typeAmount}
-            shortcutsClassName={kind === "customer" ? "sm:grid-cols-3" : undefined}
+            shortcutsClassName="sm:grid-cols-3"
             padClassName="max-w-[420px]"
           />
           {split && splitCheck ? (
@@ -687,6 +694,24 @@ function toRow(row: OpenInvoice, names: Map<string, string>): InvoiceRow {
   };
 }
 
+/** Une livraison du serveur en ligne de l'écran (ADR 0144). */
+function deliveryRow(row: OpenDelivery): InvoiceRow {
+  const t = labels.moneyScreens.pay.deliveries;
+  const more = row.line_count - row.product_names.length;
+  const items = shortNames(row.product_names) + (more > 0 ? ` +${more}` : "");
+  return {
+    id: row.debt_id,
+    title: row.product_names.length ? t.number(items) : t.manual,
+    names: null,
+    invoiceDate: row.delivered_at,
+    principal: row.principal,
+    amountPaid: row.amount_paid,
+    balance: row.balance,
+    dueDate: row.due_date,
+    overdueDays: row.overdue_days,
+  };
+}
+
 /** « Ajuster » part de la répartition du moment : chaque ligne garde ce qu'elle recevait. */
 function initialAdjustment(shares: Record<string, bigint>): Record<string, string> {
   return Object.fromEntries(Object.entries(shares).map(([id, share]) => [id, share.toString()]));
@@ -697,30 +722,30 @@ function planCheck(
   plan: ReturnType<typeof settlementPlan>,
   amount: string,
   due: bigint,
-  rows: readonly OpenInvoice[] | undefined,
+  rows: readonly InvoiceRow[],
   currency: string,
+  t: typeof labels.moneyScreens.collect.invoices | typeof labels.moneyScreens.pay.deliveries,
+  payer: "client" | "fournisseur",
 ): AmountCheck {
-  const t = labels.moneyScreens.collect.invoices;
   const money = (value: bigint) => formatAmount(value.toString(), currency);
   const allChecked = plan.checkedTotal === due;
   switch (plan.error) {
     case null:
-      return debtPaymentCheck(amount, due, "client", currency);
+      return debtPaymentCheck(amount, due, payer, currency);
     case "none_checked":
       return { ok: false, tone: "attente", message: t.noneChecked };
     case "empty":
-      return debtPaymentCheck("", due, "client", currency);
+      return debtPaymentCheck("", due, payer, currency);
     case "too_much":
       return allChecked
-        ? debtPaymentCheck(amount, due, "client", currency)
+        ? debtPaymentCheck(amount, due, payer, currency)
         : { ok: false, tone: "trop", message: t.tooMuch(money(plan.checkedTotal)) };
     case "line_too_much": {
-      const row = rows?.find((one) => one.debt_id === plan.badLine);
-      const title = row?.sale_no ? t.number(displayNumber(row.sale_no)) : t.manual;
+      const row = rows.find((one) => one.id === plan.badLine);
       return {
         ok: false,
         tone: "trop",
-        message: t.lineTooMuch(title, money(wholeUnits(row?.balance))),
+        message: t.lineTooMuch(row?.title ?? "", money(wholeUnits(row?.balance))),
       };
     }
     case "sum_mismatch":

@@ -963,6 +963,14 @@ export const labels = {
     empty: "Aucun mouvement sur cette période.",
     share: (name: string, shop: string, day: string, amount: string) =>
       `Relevé de compte de ${name} chez ${shop} : il reste ${amount} au ${day}.`,
+    /** Relevé d'un fournisseur : ce que la boutique lui doit (ADR 0144). */
+    supplier: {
+      title: "Relevé du fournisseur",
+      heading: (name: string) => `Relevé du fournisseur ${name}`,
+      closing: (day: string) => `Reste à payer au ${day}`,
+      totalDebit: "Total livré",
+      totalCredit: "Total payé",
+    },
   },
   receipt: {
     title: (no: string) => `Reçu de la vente n° ${no}`,
@@ -1011,6 +1019,21 @@ export const labels = {
       none: "Aucun reçu pour l’instant.",
       share: (shop: string, no: string, amount: string, rest: string) =>
         `Reçu n° ${no} de ${shop} : ${amount} reçus. Reste dû : ${rest}. Merci.`,
+    },
+    /** Pièce de paiement fournisseur `PF-…`, document interne (ADR 0144). */
+    supplierPayment: {
+      title: (no: string) => `Paiement n° ${no}`,
+      heading: "PAIEMENT FOURNISSEUR",
+      cancelled: "PAIEMENT ANNULÉ",
+      supplier: (name: string) => `Fournisseur : ${name}`,
+      by: (name: string) => `Payé par : ${name}`,
+      delivery: "Livraison",
+      manualDebt: "Dette notée",
+      total: "MONTANT PAYÉ",
+      balance: "RESTE À PAYER",
+      back: "Retour à la fiche",
+      view: "Voir la pièce",
+      none: "Aucune pièce de paiement pour l’instant.",
     },
     slip: {
       title: (no: string) => `Bon de retour n° ${no}`,
@@ -2405,6 +2428,8 @@ export const labels = {
       deliveryOf: (day: string) => `Livraison du ${day}`,
       noDeliveries: "Aucune livraison pour l'instant.",
       noPayments: "Aucun paiement pour l'instant.",
+      slips: "Pièces de paiement",
+      statement: "Relevé du fournisseur",
     },
     methods: {
       cash: "en espèces",
@@ -2532,6 +2557,32 @@ export const labels = {
       pick: "Choisissez un fournisseur dans la liste.",
       list: "Fournisseurs à payer",
       noDue: "Sans date limite",
+      /** Livraisons à cocher sous le fournisseur choisi (prompt 47, bloc E ; ADR 0144). */
+      deliveries: {
+        title: "Ses livraisons à payer",
+        hint: "Décochez une livraison pour ne pas la payer maintenant.",
+        number: (items: string) => `Livraison : ${items}`,
+        manual: "Dette saisie à la main",
+        check: (what: string) => `Payer ${what}`,
+        line: (date: string, total: string) => `${date} · livraison de ${total}`,
+        paidAlready: (amount: string) => `déjà payé ${amount}`,
+        rest: "Reste",
+        late: (days: number) => `en retard de ${days} jour${days > 1 ? "s" : ""}`,
+        dueOn: (day: string) => `à payer le ${day}`,
+        noDue: "sans date promise",
+        gets: (amount: string) => `reçoit ${amount}`,
+        notNow: "pas maintenant",
+        settled: "Payé",
+        adjust: "Ajuster livraison par livraison",
+        stopAdjust: "Répartir tout seul",
+        lineAmount: (what: string) => `Montant pour ${what}`,
+        noneChecked: "Cochez au moins une livraison",
+        tooMuch: (total: string) => `C’est plus que les livraisons cochées (${total})`,
+        lineTooMuch: (what: string, max: string) => `${what} : au plus ${max}`,
+        sumMismatch: (sum: string, amount: string) =>
+          `Les livraisons font ${sum}, pas ${amount}. Corrigez un montant.`,
+      },
+      lateDays: (days: number) => `${days} jour${days > 1 ? "s" : ""} de retard`,
     },
     expensesScreen: {
       title: "Dépenses",

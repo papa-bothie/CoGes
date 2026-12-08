@@ -7527,6 +7527,269 @@
         }
       }
     },
+    "/api/v1/analytics/suppliers/{supplier_id}/open-deliveries": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Supplier Open Deliveries",
+        "description": "Livraisons non soldées du fournisseur, à cocher dans « Payer » (ADR 0144).",
+        "operationId": "supplier_open_deliveries_api_v1_analytics_suppliers__supplier_id__open_deliveries_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDeliveryPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/suppliers/{supplier_id}/payment-slips": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Supplier Payment Slips",
+        "description": "« Ses paiements » à pièce `PF-…`, du plus récent au plus ancien (ADR 0144).",
+        "operationId": "supplier_payment_slips_api_v1_analytics_suppliers__supplier_id__payment_slips_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/suppliers/{supplier_id}/statement": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Supplier Statement",
+        "description": "Relevé du fournisseur : ce que la boutique lui doit (ADR 0144).",
+        "operationId": "supplier_statement_api_v1_analytics_suppliers__supplier_id__statement_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierStatement"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/suppliers/{supplier_id}/statement/pdf": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Supplier Statement Pdf",
+        "description": "Le relevé fournisseur en A4 vert, mêmes chiffres que l'écran (ADR 0144).",
+        "operationId": "supplier_statement_pdf_api_v1_analytics_suppliers__supplier_id__statement_pdf_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le relevé, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/suppliers/{supplier_id}/payments": {
       "get": {
         "tags": [
@@ -7869,6 +8132,104 @@
         "responses": {
           "200": {
             "description": "Le reçu, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settlements/{settlement_id}/payment-slip": {
+      "get": {
+        "tags": [
+          "settlements"
+        ],
+        "summary": "Supplier Payment Slip",
+        "description": "Pièce de paiement fournisseur `PF-000001`, document interne (ADR 0144).\n\n404 pour un encaissement client (il a son reçu) et pour un autre tenant.",
+        "operationId": "supplier_payment_slip_api_v1_settlements__settlement_id__payment_slip_get",
+        "parameters": [
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Settlement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierPaymentSlip"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settlements/{settlement_id}/payment-slip/pdf": {
+      "get": {
+        "tags": [
+          "settlements"
+        ],
+        "summary": "Supplier Payment Slip Pdf",
+        "description": "Ticket 80 mm ou A4 vert, comme le reçu d'un client (ADR 0144).",
+        "operationId": "supplier_payment_slip_pdf_api_v1_settlements__settlement_id__payment_slip_pdf_get",
+        "parameters": [
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Settlement Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ticket",
+                "a4"
+              ],
+              "type": "string",
+              "default": "a4",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La pièce, en PDF",
             "content": {
               "application/pdf": {}
             }
@@ -18691,6 +19052,100 @@
         "type": "string",
         "maxLength": 300
       },
+      "OpenDeliveryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenDeliveryRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "balance_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "balance_total"
+        ],
+        "title": "OpenDeliveryPage",
+        "description": "Les livraisons non soldées, les plus en retard d'abord, puis de la plus ancienne à\nla plus récente ; toutes, sans pagination."
+      },
+      "OpenDeliveryRow": {
+        "properties": {
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Delivered At"
+          },
+          "product_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Product Names"
+          },
+          "line_count": {
+            "type": "integer",
+            "title": "Line Count"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "amount_paid": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "debt_id",
+          "delivered_at",
+          "product_names",
+          "line_count",
+          "principal",
+          "amount_paid",
+          "balance",
+          "due_date",
+          "overdue_days"
+        ],
+        "title": "OpenDeliveryRow",
+        "description": "Une livraison reçue à crédit et pas encore soldée, telle que « Payer » la propose\n(prompt 47, bloc E ; ADR 0144). Une dette saisie à la main n'a aucun article."
+      },
       "OpenInvoicePage": {
         "properties": {
           "items": {
@@ -22598,6 +23053,51 @@
         "title": "ReceiptRow",
         "description": "Un reçu dans la fiche du client."
       },
+      "ReceiptSupplier": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone"
+        ],
+        "title": "ReceiptSupplier",
+        "description": "Le fournisseur d'une pièce de paiement ou d'un relevé (ADR 0144)."
+      },
       "RecentExpense": {
         "properties": {
           "expense_id": {
@@ -25857,6 +26357,7 @@
         "type": "string",
         "enum": [
           "invoice",
+          "delivery",
           "payment",
           "offset",
           "payment_cancelled",
@@ -26926,6 +27427,82 @@
         ],
         "title": "SupplierPage"
       },
+      "SupplierPaymentSlip": {
+        "properties": {
+          "settlement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Settlement Id"
+          },
+          "payment_no": {
+            "type": "string",
+            "title": "Payment No"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Paid At"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled"
+          },
+          "company": {
+            "$ref": "#/components/schemas/ReceiptCompany"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/ReceiptSupplier"
+          },
+          "paid_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid By"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementReceiptPart"
+            },
+            "type": "array",
+            "title": "Parts"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierSlipLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "settlement_id",
+          "payment_no",
+          "paid_at",
+          "cancelled",
+          "company",
+          "supplier",
+          "paid_by",
+          "parts",
+          "amount",
+          "lines",
+          "balance_after"
+        ],
+        "title": "SupplierPaymentSlip",
+        "description": "Pièce de paiement fournisseur `PF-000001` (prompt 47, bloc E ; ADR 0144).\n\nDocument interne, même contenu que le reçu d'un client (ADR 0142) : montants lus dans\nle règlement et ses lignes figées, les livraisons concernées au lieu des factures."
+      },
       "SupplierRead": {
         "properties": {
           "id": {
@@ -27074,6 +27651,17 @@
             "type": "integer",
             "title": "Month Deliveries"
           },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
+          },
           "product_names": {
             "items": {
               "type": "string"
@@ -27103,6 +27691,106 @@
         ],
         "title": "SupplierSheet",
         "description": "Les tuiles de la fiche fournisseur (écran 16)."
+      },
+      "SupplierSlipLine": {
+        "properties": {
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Delivered At"
+          },
+          "product_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Product Names"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_before": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "paid_now": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "debt_id",
+          "delivered_at",
+          "product_names",
+          "principal",
+          "paid_before",
+          "paid_now",
+          "balance_after"
+        ],
+        "title": "SupplierSlipLine",
+        "description": "Une livraison réglée par le paiement, telle qu'elle était à ce moment-là."
+      },
+      "SupplierStatement": {
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/ReceiptCompany"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/ReceiptSupplier"
+          },
+          "period_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Period From"
+          },
+          "period_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Period To"
+          },
+          "opening_balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total_debit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "total_credit": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "closing_balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "company",
+          "supplier",
+          "period_from",
+          "period_to",
+          "opening_balance",
+          "total_debit",
+          "total_credit",
+          "closing_balance",
+          "lines"
+        ],
+        "title": "SupplierStatement",
+        "description": "Relevé d'un fournisseur : ce que la boutique lui doit (prompt 47, bloc E ; ADR 0144).\n\nMêmes règles que le relevé d'un client (ADR 0143) : `debit` = livré à crédit (ou\npaiement annulé), `credit` = payé ou abandonné ; solde de fin = dettes ouvertes."
       },
       "SupplierUpdate": {
         "properties": {

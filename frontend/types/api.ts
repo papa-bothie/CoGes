@@ -2421,6 +2421,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/analytics/suppliers/{supplier_id}/open-deliveries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Open Deliveries
+     * @description Livraisons non soldées du fournisseur, à cocher dans « Payer » (ADR 0144).
+     */
+    get: operations["supplier_open_deliveries_api_v1_analytics_suppliers__supplier_id__open_deliveries_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/suppliers/{supplier_id}/payment-slips": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Payment Slips
+     * @description « Ses paiements » à pièce `PF-…`, du plus récent au plus ancien (ADR 0144).
+     */
+    get: operations["supplier_payment_slips_api_v1_analytics_suppliers__supplier_id__payment_slips_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/suppliers/{supplier_id}/statement": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Statement
+     * @description Relevé du fournisseur : ce que la boutique lui doit (ADR 0144).
+     */
+    get: operations["supplier_statement_api_v1_analytics_suppliers__supplier_id__statement_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/suppliers/{supplier_id}/statement/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Statement Pdf
+     * @description Le relevé fournisseur en A4 vert, mêmes chiffres que l'écran (ADR 0144).
+     */
+    get: operations["supplier_statement_pdf_api_v1_analytics_suppliers__supplier_id__statement_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/analytics/suppliers/{supplier_id}/payments": {
     parameters: {
       query?: never;
@@ -2558,6 +2638,48 @@ export interface paths {
      * @description Ticket 80 mm (noir et blanc) ou A4 (vert), à télécharger ou partager (ADR 0113).
      */
     get: operations["settlement_receipt_pdf_api_v1_settlements__settlement_id__receipt_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/settlements/{settlement_id}/payment-slip": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Payment Slip
+     * @description Pièce de paiement fournisseur `PF-000001`, document interne (ADR 0144).
+     *
+     *     404 pour un encaissement client (il a son reçu) et pour un autre tenant.
+     */
+    get: operations["supplier_payment_slip_api_v1_settlements__settlement_id__payment_slip_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/settlements/{settlement_id}/payment-slip/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Supplier Payment Slip Pdf
+     * @description Ticket 80 mm ou A4 vert, comme le reçu d'un client (ADR 0144).
+     */
+    get: operations["supplier_payment_slip_pdf_api_v1_settlements__settlement_id__payment_slip_pdf_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -6623,6 +6745,44 @@ export interface components {
     };
     Observation: string;
     /**
+     * OpenDeliveryPage
+     * @description Les livraisons non soldées, les plus en retard d'abord, puis de la plus ancienne à
+     *     la plus récente ; toutes, sans pagination.
+     */
+    OpenDeliveryPage: {
+      /** Items */
+      items: components["schemas"]["OpenDeliveryRow"][];
+      balance_total: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * OpenDeliveryRow
+     * @description Une livraison reçue à crédit et pas encore soldée, telle que « Payer » la propose
+     *     (prompt 47, bloc E ; ADR 0144). Une dette saisie à la main n'a aucun article.
+     */
+    OpenDeliveryRow: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /**
+       * Delivered At
+       * Format: date-time
+       */
+      delivered_at: string;
+      /** Product Names */
+      product_names: string[];
+      /** Line Count */
+      line_count: number;
+      principal: components["schemas"]["Amount-Output"];
+      amount_paid: components["schemas"]["Amount-Output"];
+      balance: components["schemas"]["Amount-Output"];
+      /** Due Date */
+      due_date: string | null;
+      /** Overdue Days */
+      overdue_days: number | null;
+    };
+    /**
      * OpenInvoicePage
      * @description Les factures non soldées, les plus en retard d'abord, puis de la plus ancienne à la
      *     plus récente ; toutes, sans pagination (une boutique en compte quelques dizaines).
@@ -7978,6 +8138,23 @@ export interface components {
       /** Methods */
       methods: components["schemas"]["StoredPaymentMethod"][];
     };
+    /**
+     * ReceiptSupplier
+     * @description Le fournisseur d'une pièce de paiement ou d'un relevé (ADR 0144).
+     */
+    ReceiptSupplier: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Code */
+      code: string | null;
+      /** Name */
+      name: string;
+      /** Phone */
+      phone: string | null;
+    };
     /** RecentExpense */
     RecentExpense: {
       /**
@@ -9187,7 +9364,13 @@ export interface components {
     Sku: string;
     /** @enum {string} */
     StatementKind:
-      "invoice" | "payment" | "offset" | "payment_cancelled" | "write_off" | "sale_cancelled";
+      | "invoice"
+      | "delivery"
+      | "payment"
+      | "offset"
+      | "payment_cancelled"
+      | "write_off"
+      | "sale_cancelled";
     /**
      * StatementLine
      * @description Un mouvement du relevé de compte (ADR 0143), dans l'ordre du temps.
@@ -9545,6 +9728,39 @@ export interface components {
       /** Total */
       total: number;
     };
+    /**
+     * SupplierPaymentSlip
+     * @description Pièce de paiement fournisseur `PF-000001` (prompt 47, bloc E ; ADR 0144).
+     *
+     *     Document interne, même contenu que le reçu d'un client (ADR 0142) : montants lus dans
+     *     le règlement et ses lignes figées, les livraisons concernées au lieu des factures.
+     */
+    SupplierPaymentSlip: {
+      /**
+       * Settlement Id
+       * Format: uuid
+       */
+      settlement_id: string;
+      /** Payment No */
+      payment_no: string;
+      /**
+       * Paid At
+       * Format: date-time
+       */
+      paid_at: string;
+      /** Cancelled */
+      cancelled: boolean;
+      company: components["schemas"]["ReceiptCompany"];
+      supplier: components["schemas"]["ReceiptSupplier"];
+      /** Paid By */
+      paid_by: string | null;
+      /** Parts */
+      parts: components["schemas"]["SettlementReceiptPart"][];
+      amount: components["schemas"]["Amount-Output"];
+      /** Lines */
+      lines: components["schemas"]["SupplierSlipLine"][];
+      balance_after: components["schemas"]["Amount-Output"];
+    };
     /** SupplierRead */
     SupplierRead: {
       /**
@@ -9595,10 +9811,61 @@ export interface components {
       month_total: components["schemas"]["Amount-Output"] | null;
       /** Month Deliveries */
       month_deliveries: number;
+      /** Overdue Days */
+      overdue_days?: number | null;
       /** Product Names */
       product_names: string[];
       /** Product Count */
       product_count: number;
+    };
+    /**
+     * SupplierSlipLine
+     * @description Une livraison réglée par le paiement, telle qu'elle était à ce moment-là.
+     */
+    SupplierSlipLine: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /**
+       * Delivered At
+       * Format: date-time
+       */
+      delivered_at: string;
+      /** Product Names */
+      product_names: string[];
+      principal: components["schemas"]["Amount-Output"];
+      paid_before: components["schemas"]["Amount-Output"];
+      paid_now: components["schemas"]["Amount-Output"];
+      balance_after: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * SupplierStatement
+     * @description Relevé d'un fournisseur : ce que la boutique lui doit (prompt 47, bloc E ; ADR 0144).
+     *
+     *     Mêmes règles que le relevé d'un client (ADR 0143) : `debit` = livré à crédit (ou
+     *     paiement annulé), `credit` = payé ou abandonné ; solde de fin = dettes ouvertes.
+     */
+    SupplierStatement: {
+      company: components["schemas"]["ReceiptCompany"];
+      supplier: components["schemas"]["ReceiptSupplier"];
+      /**
+       * Period From
+       * Format: date
+       */
+      period_from: string;
+      /**
+       * Period To
+       * Format: date
+       */
+      period_to: string;
+      opening_balance: components["schemas"]["Amount-Output"];
+      total_debit: components["schemas"]["Amount-Output"];
+      total_credit: components["schemas"]["Amount-Output"];
+      closing_balance: components["schemas"]["Amount-Output"];
+      /** Lines */
+      lines: components["schemas"]["StatementLine"][];
     };
     /**
      * SupplierUpdate
@@ -14755,6 +15022,139 @@ export interface operations {
       };
     };
   };
+  supplier_open_deliveries_api_v1_analytics_suppliers__supplier_id__open_deliveries_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenDeliveryPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  supplier_payment_slips_api_v1_analytics_suppliers__supplier_id__payment_slips_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReceiptPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  supplier_statement_api_v1_analytics_suppliers__supplier_id__statement_get: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierStatement"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  supplier_statement_pdf_api_v1_analytics_suppliers__supplier_id__statement_pdf_get: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le relevé, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   supplier_payments_api_v1_analytics_suppliers__supplier_id__payments_get: {
     parameters: {
       query?: {
@@ -14941,6 +15341,70 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Le reçu, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  supplier_payment_slip_api_v1_settlements__settlement_id__payment_slip_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        settlement_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierPaymentSlip"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  supplier_payment_slip_pdf_api_v1_settlements__settlement_id__payment_slip_pdf_get: {
+    parameters: {
+      query?: {
+        format?: "ticket" | "a4";
+      };
+      header?: never;
+      path: {
+        settlement_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description La pièce, en PDF */
       200: {
         headers: {
           [name: string]: unknown;

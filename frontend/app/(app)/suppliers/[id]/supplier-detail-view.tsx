@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 
 import { ErrorState } from "@/components/error-state";
@@ -17,6 +17,7 @@ import { compareDecimal } from "@/lib/decimal";
 import { formatAmount, formatClock } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { dueDay, monthYear, shortNames, visitDay } from "@/lib/people";
+import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 const t = labels.peopleScreens.supplier;
@@ -86,9 +87,17 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
             label={t.owed}
             value={owes ? formatAmount(data.owed, currency) : t.nothing}
             detail={
-              owes ? (data.due_date ? t.before(dueDay(data.due_date)) : t.noDue) : t.nothingToPay
+              owes
+                ? data.overdue_days
+                  ? labels.moneyScreens.pay.lateDays(data.overdue_days)
+                  : data.due_date
+                    ? t.before(dueDay(data.due_date))
+                    : t.noDue
+                : t.nothingToPay
             }
-            detailInk={owes ? "text-stock-encre" : undefined}
+            detailInk={
+              owes ? (data.overdue_days ? "text-depenses-encre" : "text-stock-encre") : undefined
+            }
           />
         )}
         {data.month_total !== null && (
@@ -122,6 +131,15 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
         >
           {t.receive}
         </Link>
+        {money && (
+          <Link
+            href={`/suppliers/${supplierId}/statement`}
+            className={cn(ACTION, "border-2 border-input bg-card text-foreground hover:bg-voile")}
+          >
+            <FileText className="size-[22px]" aria-hidden />
+            {t.statement}
+          </Link>
+        )}
       </div>
 
       {(money || canReadPayments) && (
@@ -147,6 +165,13 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
                     label: t.payments,
                     content: (
                       <Payments supplierId={supplierId} currency={currency} timeZone={timeZone} />
+                    ),
+                  },
+                  {
+                    id: "slips",
+                    label: t.slips,
+                    content: (
+                      <Slips supplierId={supplierId} currency={currency} timeZone={timeZone} />
                     ),
                   },
                 ]
@@ -253,6 +278,56 @@ function Payments({ supplierId, currency, timeZone }: { supplierId: string } & L
               {t.deliveryOf(dueDay(payment.debt_created_at.slice(0, 10)))}
             </span>
           )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Les pièces de paiement `PF-…` du fournisseur, à rouvrir et réimprimer (ADR 0144). */
+function Slips({ supplierId, currency, timeZone }: { supplierId: string } & Locale) {
+  const slips = useQuery({
+    queryKey: queryKeys.people.history("supplier", supplierId, "payment-slips"),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/analytics/suppliers/{supplier_id}/payment-slips", {
+          params: { path: { supplier_id: supplierId } },
+        }),
+      ),
+  });
+  const p = labels.receipt.supplierPayment;
+  if (slips.isError) {
+    return <ErrorState error={slips.error} onRetry={() => void slips.refetch()} />;
+  }
+  if (!slips.data) return <Skeleton className="h-40 w-full" />;
+  if (slips.data.items.length === 0) {
+    return <p className="border-t border-filet py-4 text-muted-foreground">{p.none}</p>;
+  }
+  return (
+    <ul>
+      {slips.data.items.map((row) => (
+        <li key={row.settlement_id}>
+          <Link
+            href={`/finance/payments/${row.settlement_id}`}
+            className={cn(
+              ROW,
+              "text-foreground outline-none hover:bg-voile/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+            )}
+          >
+            <span className="min-w-0 flex-[1_1_220px]">
+              <span className="block font-bold">
+                {p.title(displayNumber(row.receipt_no))}
+                {row.cancelled ? ` · ${p.cancelled.toLowerCase()}` : ""}
+              </span>
+              <span className="block text-muted-foreground">
+                {historyDay(row.received_at, timeZone)} ·{" "}
+                {row.methods.map((method) => methods[method] ?? "").join(" + ")}
+              </span>
+            </span>
+            <span className="text-lg font-extrabold numeric">
+              {formatAmount(row.amount, currency)}
+            </span>
+          </Link>
         </li>
       ))}
     </ul>

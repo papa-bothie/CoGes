@@ -20,16 +20,21 @@ from app.modules.analytics import receipt_documents
 from app.modules.analytics.schemas import (
     ReceiptPage,
     ReceiptRow,
+    ReceiptSupplier,
     SettlementReceipt,
     SettlementReceiptLine,
     SettlementReceiptPart,
+    SupplierPaymentSlip,
+    SupplierSlipLine,
 )
+from app.modules.analytics.service import delivery_names
 from app.modules.companies import service as companies_service
 from app.modules.customers import service as customers_service
 from app.modules.finance import service as finance_service
 from app.modules.finance.schemas import SettlementRead
 from app.modules.sales import service as sales_service
 from app.modules.sales.schemas import ReceiptCustomer
+from app.modules.suppliers import service as suppliers_service
 from app.modules.users import service as users_service
 
 
@@ -39,6 +44,16 @@ def _not_found(settlement_id: UUID) -> NotFoundError:
 
 def _cancelled(settlement: SettlementRead) -> bool:
     return bool(settlement.payments) and all(payment.cancelled for payment in settlement.payments)
+
+
+def _first_name(session: Session, ctx: TenantContext, settlement: SettlementRead) -> str | None:
+    """Prénom de qui a encaissé ou payé ; `None` si le compte n'existe plus."""
+    if settlement.created_by is None:
+        return None
+    full_name = users_service.names_by_id(session, ctx, [settlement.created_by]).get(
+        settlement.created_by
+    )
+    return full_name.split()[0] if full_name else None
 
 
 def build_receipt(session: Session, ctx: TenantContext, settlement_id: UUID) -> SettlementReceipt:
@@ -61,12 +76,6 @@ def build_receipt(session: Session, ctx: TenantContext, settlement_id: UUID) -> 
     heads = sales_service.invoice_heads(
         session, ctx, [line.sale_id for line in settlement.lines if line.sale_id is not None]
     )
-    names = (
-        users_service.names_by_id(session, ctx, [settlement.created_by])
-        if settlement.created_by is not None
-        else {}
-    )
-    full_name = names.get(settlement.created_by) if settlement.created_by else None
     return SettlementReceipt(
         settlement_id=settlement.id,
         receipt_no=settlement.receipt_no,
@@ -74,7 +83,7 @@ def build_receipt(session: Session, ctx: TenantContext, settlement_id: UUID) -> 
         cancelled=_cancelled(settlement),
         company=sales_service.receipt_company(session, ctx),
         customer=customer,
-        received_by=full_name.split()[0] if full_name else None,
+        received_by=_first_name(session, ctx, settlement),
         parts=[
             SettlementReceiptPart(
                 method=payment.method, amount=payment.amount, cancelled=payment.cancelled
@@ -126,6 +135,110 @@ def customer_receipts(
     customers_service.get_customer(session, ctx, customer_id)
     rows, total = finance_service.customer_receipts(
         session, ctx, customer_id, page=page, page_size=page_size
+    )
+    return ReceiptPage(
+        items=[
+            ReceiptRow(
+                settlement_id=row.id,
+                receipt_no=row.receipt_no or "",
+                received_at=row.created_at,
+                amount=row.amount,
+                cancelled=_cancelled(row),
+                methods=[payment.method for payment in row.payments],
+            )
+            for row in rows
+        ],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+# ------------------------------------------------- pièce de paiement fournisseur (ADR 0144)
+
+
+def _slip_not_found(settlement_id: UUID) -> NotFoundError:
+    return NotFoundError(
+        "Pièce de paiement introuvable.", details={"settlement_id": str(settlement_id)}
+    )
+
+
+def _supplier(session: Session, ctx: TenantContext, supplier_id: UUID) -> ReceiptSupplier:
+    try:
+        live = suppliers_service.get_supplier(session, ctx, supplier_id)
+    except NotFoundError:
+        return ReceiptSupplier(id=supplier_id, code=None, name="Fournisseur supprimé", phone=None)
+    return ReceiptSupplier(id=live.id, code=live.code, name=live.name, phone=live.phone)
+
+
+def build_payment_slip(
+    session: Session, ctx: TenantContext, settlement_id: UUID
+) -> SupplierPaymentSlip:
+    """La pièce `PF-…` d'un paiement fournisseur ; 404 pour un encaissement client, un
+    paiement sans pièce ou un autre tenant."""
+    settlement = finance_service.get_settlement(session, ctx, settlement_id)
+    if (
+        settlement.receipt_no is None
+        or settlement.supplier_id is None
+        or settlement.balance_after is None
+    ):
+        raise _slip_not_found(settlement_id)
+    debts = finance_service.debts_by_ids(session, ctx, [line.debt_id for line in settlement.lines])
+    names = delivery_names(session, ctx, [line.debt_id for line in settlement.lines])
+    return SupplierPaymentSlip(
+        settlement_id=settlement.id,
+        payment_no=settlement.receipt_no,
+        paid_at=settlement.created_at,
+        cancelled=_cancelled(settlement),
+        company=sales_service.receipt_company(session, ctx),
+        supplier=_supplier(session, ctx, settlement.supplier_id),
+        paid_by=_first_name(session, ctx, settlement),
+        parts=[
+            SettlementReceiptPart(
+                method=payment.method, amount=payment.amount, cancelled=payment.cancelled
+            )
+            for payment in settlement.payments
+        ],
+        amount=settlement.amount,
+        lines=[
+            SupplierSlipLine(
+                debt_id=line.debt_id,
+                delivered_at=debts[line.debt_id].created_at,
+                product_names=names.get(line.debt_id, ([], 0))[0],
+                principal=line.principal,
+                paid_before=line.paid_before,
+                paid_now=line.paid_now,
+                balance_after=line.balance_after,
+            )
+            for line in settlement.lines
+        ],
+        balance_after=settlement.balance_after,
+    )
+
+
+def payment_slip_pdf(
+    session: Session, ctx: TenantContext, settlement_id: UUID, fmt: Literal["ticket", "a4"]
+) -> ReceiptPdf:
+    """Ticket 80 mm ou A4 vert, depuis la même lecture que l'écran."""
+    slip = build_payment_slip(session, ctx, settlement_id)
+    logo = companies_service.logo_png(session, ctx)
+    tz = companies_service.get_timezone(session, ctx)
+    render = (
+        receipt_documents.render_slip_a4 if fmt == "a4" else receipt_documents.render_slip_ticket
+    )
+    return ReceiptPdf(
+        receipt_documents.slip_filename(slip.payment_no, slip.company.name),
+        render(slip, logo_png=logo, tz=tz),
+    )
+
+
+def supplier_payment_slips(
+    session: Session, ctx: TenantContext, supplier_id: UUID, *, page: int, page_size: int
+) -> ReceiptPage:
+    """« Ses paiements » à pièce d'un fournisseur, du plus récent au plus ancien."""
+    suppliers_service.get_supplier(session, ctx, supplier_id)
+    rows, total = finance_service.supplier_payment_slips(
+        session, ctx, supplier_id, page=page, page_size=page_size
     )
     return ReceiptPage(
         items=[
