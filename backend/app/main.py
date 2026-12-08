@@ -45,7 +45,7 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.deliveries.router import router as deliveries_router
 from app.modules.expenses.router import categories_router as expense_categories_router
 from app.modules.expenses.router import router as expenses_router
-from app.modules.finance.router import debts_router
+from app.modules.finance.router import debts_router, settlements_router
 from app.modules.finance.router import router as payments_router
 from app.modules.importexport.router import exports_router, imports_router
 from app.modules.intelligence.router import router as intelligence_router
@@ -172,6 +172,7 @@ api_router.include_router(deliveries_router)
 # Bande D : Finance porte les écritures d'argent et la vie des dettes ; Expenses
 # ne dépend que d'elle.
 api_router.include_router(payments_router)
+api_router.include_router(settlements_router)
 api_router.include_router(debts_router)
 api_router.include_router(expense_categories_router)
 api_router.include_router(expenses_router)

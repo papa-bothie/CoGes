@@ -49,12 +49,19 @@ from app.modules.finance.events import (
     payment_cancelled_payload,
     payment_received_payload,
 )
-from app.modules.finance.models import Debt, Payment, PaymentAllocation, SaleReturnRefund
+from app.modules.finance.models import (
+    Debt,
+    Payment,
+    PaymentAllocation,
+    SaleReturnRefund,
+    Settlement,
+)
 from app.modules.finance.repository import (
     DebtRepository,
     PaymentAllocationRepository,
     PaymentRepository,
     SaleReturnRefundRepository,
+    SettlementRepository,
 )
 from app.modules.finance.schemas import (
     OFFSET_METHOD,
@@ -66,8 +73,11 @@ from app.modules.finance.schemas import (
     PaymentCreate,
     PaymentDetail,
     PaymentMethod,
+    PaymentPart,
     PaymentRead,
     RefundMethod,
+    SettlementCreate,
+    SettlementRead,
 )
 from app.modules.suppliers import service as suppliers_service
 
@@ -216,6 +226,27 @@ class DuplicateAllocationError(ValidationFailedError):
     default_message = "La même dette apparaît deux fois dans les affectations."
 
 
+class PaymentMethodDuplicatedError(ValidationFailedError):
+    """Deux parts d'un même règlement par le même moyen (ADR 0141)."""
+
+    code = "payment_method_duplicated"
+    default_message = "Chaque moyen de paiement ne sert qu'une fois : additionnez les montants."
+
+
+class SettlementAmountMismatchError(ValidationFailedError):
+    """Les parts ne font pas la somme des factures réglées (ADR 0141)."""
+
+    code = "settlement_amount_mismatch"
+    default_message = "Les montants reçus ne font pas la somme des factures réglées."
+
+
+class SettlementMixedPartiesError(ValidationFailedError):
+    """Un règlement règle les factures d'une seule personne (ADR 0141)."""
+
+    code = "settlement_mixed_parties"
+    default_message = "Un règlement ne concerne qu'un seul client ou un seul fournisseur."
+
+
 #: Clés étrangères composites du § 8.6 dont la violation ne peut venir que d'un
 #: identifiant inexistant — ou appartenant à une autre entreprise, ce qui revient
 #: au même du point de vue du client (404, jamais 403).
@@ -283,7 +314,7 @@ def _translate(exc: DBAPIError, *, details: dict[str, Any]) -> CogesError | None
 
 def _flush(
     session: Session,
-    entity: Payment | Debt | PaymentAllocation | SaleReturnRefund,
+    entity: Payment | Debt | PaymentAllocation | SaleReturnRefund | Settlement,
     *,
     details: dict[str, Any],
 ) -> None:
@@ -946,6 +977,7 @@ def record_payment(
     payload: PaymentCreate,
     *,
     ip_address: str | None = None,
+    settlement_id: UUID | None = None,
 ) -> Payment:
     """Enregistre un encaissement ou un décaissement, et l'impute (Diagramme 5).
 
@@ -977,6 +1009,7 @@ def record_payment(
             expense_id=payload.expense_id,
             reference=payload.reference,
             note=payload.note,
+            settlement_id=settlement_id,
             created_by=ctx.user_id,
         )
     )
@@ -1040,6 +1073,142 @@ def record_payment(
             ),
         )
     return payment
+
+
+# ---------------------------------------------------------------- règlements
+
+
+def check_payment_parts(parts: Sequence[PaymentPart]) -> Decimal:
+    """Parts d'un règlement en plusieurs moyens (ADR 0141) : chaque moyen une seule fois.
+
+    Rend leur somme. Partagée par la confirmation d'une vente et par `record_settlement`.
+    """
+    methods = [part.method for part in parts]
+    if len(set(methods)) != len(methods):
+        raise PaymentMethodDuplicatedError(details={"methods": methods})
+    return sum((part.amount for part in parts), Decimal("0"))
+
+
+def _split_over_parts(
+    parts: Sequence[PaymentPart], allocations: Sequence[AllocationInput]
+) -> list[list[AllocationInput]]:
+    """Remplit les factures part après part, dans l'ordre donné (ADR 0141).
+
+    La première part couvre les premières factures ; la suivante reprend où elle s'est
+    arrêtée. Les sommes sont égales (vérifié avant) : rien ne reste d'aucun côté.
+    """
+    queue: list[tuple[UUID, Decimal]] = [(item.debt_id, item.amount) for item in allocations]
+    chunks: list[list[AllocationInput]] = []
+    for part in parts:
+        left = part.amount
+        chunk: list[AllocationInput] = []
+        while left > 0 and queue:
+            debt_id, amount = queue[0]
+            share = min(left, amount)
+            chunk.append(AllocationInput(debt_id=debt_id, amount=share))
+            left -= share
+            if share == amount:
+                queue.pop(0)
+            else:
+                queue[0] = (debt_id, amount - share)
+        chunks.append(chunk)
+    return chunks
+
+
+def record_settlement(
+    session: Session,
+    ctx: TenantContext,
+    payload: SettlementCreate,
+    *,
+    ip_address: str | None = None,
+) -> tuple[Settlement, list[Payment]]:
+    """Encaisse un client ou paie un fournisseur sur ses factures, en un ou plusieurs
+    moyens (prompt 47, bloc M ; ADR 0141).
+
+    Un règlement, puis une part = un vrai paiement (`record_payment` : lettrages sous
+    verrou, audit critique, `payment.received` pour une entrée). Tout dans la transaction
+    du cas d'usage : une part refusée annule tout. Les mêmes droits que `POST /payments` :
+    sortir de l'argent demande `payments:update` (ADR 0103).
+    """
+    if payload.direction != "inflow" and not ctx.has_permission(FREE_PAYMENT_PERMISSION):
+        raise PermissionDeniedError(
+            "Vous pouvez seulement encaisser une dette d'un client.",
+            details={"required_permission": FREE_PAYMENT_PERMISSION},
+        )
+    received = check_payment_parts(payload.parts)
+    debt_ids = [item.debt_id for item in payload.allocations]
+    if len(set(debt_ids)) != len(debt_ids):
+        raise DuplicateAllocationError(details={"debt_ids": [str(value) for value in debt_ids]})
+    allocated = _allocation_total(payload.allocations)
+    if allocated != received:
+        raise SettlementAmountMismatchError(
+            details={"received": str(received), "allocated": str(allocated)}
+        )
+
+    repository = DebtRepository(session, ctx)
+    parties: set[tuple[str, UUID | None, UUID | None]] = set()
+    for debt_id in sorted(debt_ids):
+        debt = repository.get_for_update(debt_id)
+        if debt is None:
+            raise NotFoundError("Dette introuvable.", details={"debt_id": str(debt_id)})
+        parties.add((debt.party_type, debt.customer_id, debt.supplier_id))
+    if len(parties) != 1:
+        raise SettlementMixedPartiesError()
+    party_type, customer_id, supplier_id = parties.pop()
+    if payload.direction != _SETTLING_DIRECTION[party_type]:
+        raise AllocationDirectionMismatchError(
+            details={"party_type": party_type, "direction": payload.direction}
+        )
+
+    settlement = SettlementRepository(session, ctx).add(
+        Settlement(
+            company_id=ctx.company_id,
+            direction=payload.direction,
+            customer_id=customer_id,
+            supplier_id=supplier_id,
+            created_by=ctx.user_id,
+        )
+    )
+    _flush(session, settlement, details={"direction": payload.direction})
+
+    payments = [
+        record_payment(
+            session,
+            ctx,
+            PaymentCreate(
+                direction=payload.direction,
+                method=part.method,
+                amount=part.amount,
+                allocations=chunk,
+            ),
+            ip_address=ip_address,
+            settlement_id=settlement.id,
+        )
+        for part, chunk in zip(
+            payload.parts, _split_over_parts(payload.parts, payload.allocations), strict=True
+        )
+    ]
+    session.refresh(settlement)
+    return settlement, payments
+
+
+def build_settlement_read(
+    session: Session, ctx: TenantContext, settlement: Settlement
+) -> SettlementRead:
+    """Le règlement et ses parts, telles qu'elles ont été écrites."""
+    payments = PaymentRepository(session, ctx).of_settlement(settlement.id)
+    allocations = allocations_of_payments(session, ctx, [payment.id for payment in payments])
+    return SettlementRead(
+        id=settlement.id,
+        direction=settlement.direction,
+        customer_id=settlement.customer_id,
+        supplier_id=settlement.supplier_id,
+        amount=sum((payment.amount for payment in payments), Decimal("0")),
+        created_at=settlement.created_at,
+        payments=[
+            build_payment_detail(payment, allocations.get(payment.id, [])) for payment in payments
+        ],
+    )
 
 
 def create_debt(

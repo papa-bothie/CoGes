@@ -55,6 +55,25 @@ class Payment(IdentifiedTenantBase):
         PG_UUID(as_uuid=True), nullable=True
     )
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Révision 0052 : le règlement dont ce paiement est une part (ADR 0141), posé à
+    #: l'insertion, jamais déplacé (`payments_settlement_guard`).
+    settlement_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class Settlement(IdentifiedTenantBase):
+    """Un règlement d'un client ou d'un fournisseur sur ses factures (révision 0052).
+
+    Fait d'une à quatre parts, chacune un vrai paiement (`payments.settlement_id`) : un
+    encaissement en espèces et par Wave est un seul règlement, donc un seul reçu (ADR 0141).
+    """
+
+    __tablename__ = "settlements"
+
+    direction: Mapped[str] = mapped_column(CASH_DIRECTION)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
 

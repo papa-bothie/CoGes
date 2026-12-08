@@ -30,6 +30,7 @@ from tests.conftest import DemoCompany, auth_headers, role_id, write_headers
 KEYED = frozenset(
     {
         "/api/v1/payments",
+        "/api/v1/settlements",
         "/api/v1/payments/{payment_id}/cancel",
         "/api/v1/debts",
         "/api/v1/expenses",
@@ -362,6 +363,19 @@ def _payment(w: World) -> Call:
     )
 
 
+def _settlement(w: World) -> Call:
+    _, debt = w.customer_debt()
+    return Call(
+        "POST",
+        "/api/v1/settlements",
+        {
+            "direction": "inflow",
+            "parts": [{"method": "cash", "amount": "300"}, {"method": "wave", "amount": "400"}],
+            "allocations": [{"debt_id": debt, "amount": "700"}],
+        },
+    )
+
+
 def _confirm(w: World) -> Call:
     sale_id, _ = w.draft_sale()
     total = w.get(f"/api/v1/sales/{sale_id}")["total"]
@@ -606,6 +620,7 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ),
     # --- Argent
     ("POST", "/api/v1/payments"): Critical(_payment),
+    ("POST", "/api/v1/settlements"): Critical(_settlement),
     ("POST", "/api/v1/payments/{payment_id}/cancel"): Critical(
         lambda w: Call(
             "POST", f"/api/v1/payments/{w.payment()}/cancel", {"reason": "Erreur de saisie"}

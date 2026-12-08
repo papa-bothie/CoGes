@@ -821,10 +821,11 @@ def confirm_sale(
     #    écriture de ligne a déclenché `sale_recompute_totals`.
     session.refresh(sale)
     total = sale.total
-    if payload.paid_amount > total:
-        raise OverpaymentError(
-            details={"paid_amount": str(payload.paid_amount), "total": str(total)}
-        )
+    # Une ou plusieurs parts (paiement mixte, ADR 0141) : chaque moyen une seule fois.
+    parts = payload.parts()
+    paid = finance_service.check_payment_parts(parts)
+    if paid > total:
+        raise OverpaymentError(details={"paid_amount": str(paid), "total": str(total)})
 
     sale.status = "confirmed"
     sale.confirmed_at = datetime.now(UTC)
@@ -836,16 +837,16 @@ def confirm_sale(
     _flush(session, sale, details={"sale_id": str(sale.id)})
 
     # 7. Volet financier : ce qui est encaissé, puis ce qui reste dû.
-    if payload.paid_amount > 0:
+    for part in parts:
         finance_service.record_sale_payment(
             session,
             ctx,
             sale_id=sale.id,
-            amount=payload.paid_amount,
-            method=payload.method,
+            amount=part.amount,
+            method=part.method,
             ip_address=ip_address,
         )
-    outstanding = total - payload.paid_amount
+    outstanding = total - paid
     if outstanding > 0:
         finance_service.open_customer_debt(
             session,

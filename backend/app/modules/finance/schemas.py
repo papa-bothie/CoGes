@@ -127,6 +127,37 @@ class AllocationInput(BaseModel):
     amount: PositiveAmount
 
 
+#: Nombre de moyens d'un même règlement (« 4 lignes au plus », prompt 47, bloc M).
+MAX_PAYMENT_PARTS = 4
+
+
+class PaymentPart(BaseModel):
+    """Une part d'un règlement en plusieurs moyens : un moyen, un montant (ADR 0141)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: PaymentMethod
+    amount: PositiveAmount
+
+
+type PaymentParts = Annotated[list[PaymentPart], Field(min_length=1, max_length=MAX_PAYMENT_PARTS)]
+
+
+class SettlementCreate(BaseModel):
+    """Encaisser un client ou payer un fournisseur sur ses factures, en un ou plusieurs
+    moyens (`POST /settlements`, ADR 0141).
+
+    La somme des parts égale la somme des affectations : ni trop-perçu, ni argent qui ne
+    va nulle part. Les factures se remplissent part après part, dans l'ordre donné.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    direction: CashDirection
+    parts: PaymentParts
+    allocations: Annotated[list[AllocationInput], Field(min_length=1, max_length=MAX_ALLOCATIONS)]
+
+
 class PaymentCreate(BaseModel):
     """Encaissement ou décaissement saisi à la main.
 
@@ -199,6 +230,20 @@ class PaymentDetail(BaseModel):
     cancellation_id: UUID | None = None
     #: Renseigné sur la ligne d'annulation elle-même : le paiement qu'elle neutralise.
     reversal_of_payment_id: UUID | None = None
+
+
+class SettlementRead(BaseModel):
+    """Un règlement et ses parts, chacune un paiement complet (ADR 0141)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    direction: CashDirection
+    customer_id: UUID | None
+    supplier_id: UUID | None
+    amount: Amount
+    created_at: datetime
+    payments: list[PaymentDetail]
 
 
 class PaymentCancel(BaseModel):
