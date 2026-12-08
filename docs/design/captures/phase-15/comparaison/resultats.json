@@ -55,13 +55,13 @@
     {
       "file": "14-fiche-client.png",
       "width": 1280,
-      "percent": 5.0649393459915615,
+      "percent": 5.062219804852321,
       "missing": []
     },
     {
       "file": "14-fiche-client-390.png",
       "width": 390,
-      "percent": 16.21617566830333
+      "percent": 16.097554406377938
     }
   ],
   "15": [
@@ -81,13 +81,13 @@
     {
       "file": "16-fiche-fournisseur.png",
       "width": 1280,
-      "percent": 3.6527777777777777,
+      "percent": 5.995399305555556,
       "missing": []
     },
     {
       "file": "16-fiche-fournisseur-390.png",
       "width": 390,
-      "percent": 16.079626062153725
+      "percent": 14.689455370876454
     }
   ],
   "17": [
@@ -107,65 +107,65 @@
     {
       "file": "18-encaisser-dette.png",
       "width": 1280,
-      "percent": 8.231265743073047,
+      "percent": 8.261767947103275,
       "missing": []
     },
     {
       "file": "18-encaisser-dette-390.png",
       "width": 390,
-      "percent": 13.959062396830637
+      "percent": 13.965240700459209
     }
   ],
   "19": [
     {
       "file": "19-payer-fournisseur.png",
       "width": 1280,
-      "percent": 9.404951069410815,
+      "percent": 8.698527452025587,
       "missing": []
     },
     {
       "file": "19-payer-fournisseur-390.png",
       "width": 390,
-      "percent": 16.498078883399984
+      "percent": 11.831754369842901
     }
   ],
   "20": [
     {
       "file": "20-depenses.png",
       "width": 1280,
-      "percent": 8.369993932038836,
+      "percent": 8.39620942050971,
       "missing": []
     },
     {
       "file": "20-depenses-390.png",
       "width": 390,
-      "percent": 10.342490842490843
+      "percent": 10.409845880159423
     }
   ],
   "21": [
     {
       "file": "21-entrees-sorties.png",
       "width": 1280,
-      "percent": 4.678703482824428,
+      "percent": 4.749858361164122,
       "missing": []
     },
     {
       "file": "21-entrees-sorties-390.png",
       "width": 390,
-      "percent": 8.91892987668908
+      "percent": 8.94520966190254
     }
   ],
   "22": [
     {
       "file": "22-conseils.png",
       "width": 1280,
-      "percent": 7.64739990234375,
+      "percent": 7.647264268663194,
       "missing": []
     },
     {
       "file": "22-conseils-390.png",
       "width": 390,
-      "percent": 15.513336856620437
+      "percent": 15.505743565445057
     }
   ],
   "23": [
@@ -178,7 +178,7 @@
     {
       "file": "23-alertes-390.png",
       "width": 390,
-      "percent": 12.349504632046274
+      "percent": 12.34771192204875
     }
   ],
   "24": [
@@ -232,37 +232,37 @@
     {
       "file": "02-nouvelle-vente.png",
       "width": 1280,
-      "percent": 7.400454147797447,
+      "percent": 7.938067957329118,
       "missing": []
     },
     {
       "file": "02-nouvelle-vente-390.png",
       "width": 390,
-      "percent": 11.162165341758962
+      "percent": 12.442201703528738
     }
   ],
   "02b": [
     {
       "file": "02b-nouvelle-vente-une-partie.png",
       "width": 1280,
-      "percent": 6.876075494175786
+      "percent": 6.848903681357117
     },
     {
       "file": "02b-nouvelle-vente-une-partie-390.png",
       "width": 390,
-      "percent": 11.239461975670602
+      "percent": 11.261339048470738
     }
   ],
   "02c": [
     {
       "file": "02c-nouvelle-vente-rendu-monnaie.png",
       "width": 1280,
-      "percent": 7.318832434052758
+      "percent": 7.2802734375
     },
     {
       "file": "02c-nouvelle-vente-rendu-monnaie-390.png",
       "width": 390,
-      "percent": 11.162503446374414
+      "percent": 11.42788668143202
     }
   ],
   "02d": [
@@ -281,76 +281,76 @@
     {
       "file": "03-liste-des-ventes.png",
       "width": 1280,
-      "percent": 2.9724830370795106,
+      "percent": 2.9723486477446484,
       "missing": []
     },
     {
       "file": "03-liste-des-ventes-390.png",
       "width": 390,
-      "percent": 4.485797573045895
+      "percent": 4.486866600960561
     }
   ],
   "04": [
     {
       "file": "04-detail-vente.png",
       "width": 1280,
-      "percent": 4.09765625,
+      "percent": 4.24453125,
       "missing": []
     },
     {
       "file": "04-detail-vente-390.png",
       "width": 390,
-      "percent": 8.78142963710562
+      "percent": 8.82121491362792
     }
   ],
   "04b": [
     {
       "file": "04b-detail-vente-annulation.png",
       "width": 1280,
-      "percent": 4.2717881944444445
+      "percent": 4.419010416666667
     },
     {
       "file": "04b-detail-vente-annulation-390.png",
       "width": 390,
-      "percent": 14.019283006477417
+      "percent": 14.108534073609743
     }
   ],
   "05": [
     {
       "file": "05-recu-ticket.png",
       "width": 1280,
-      "percent": 5.457725694444444,
+      "percent": 5.4578125,
       "missing": []
     },
     {
       "file": "05-recu-ticket-390.png",
       "width": 390,
-      "percent": 12.420333669241966
+      "percent": 12.422796999216214
     }
   ],
   "05b": [
     {
       "file": "05b-recu-facture-a4.png",
       "width": 1280,
-      "percent": 5.820819074207493
+      "percent": 5.820143641930835
     },
     {
       "file": "05b-recu-facture-a4-390.png",
       "width": 390,
-      "percent": 12.572361932938856
+      "percent": 12.571868836291914
     }
   ],
   "06": [
     {
       "file": "06-retour-articles.png",
       "width": 1280,
-      "percent": 5.698609461599367,
+      "percent": 5.840137569279493,
       "missing": []
     },
     {
       "file": "06-retour-articles-390.png",
       "width": 390,
-      "percent": 10.949012673150605
+      "percent": 11.001945181255527
     }
   ],
   "07": [
@@ -396,12 +396,12 @@
     {
       "file": "14b-fiche-client-rappel.png",
       "width": 1280,
-      "percent": 6.068883460918614
+      "percent": 6.065861704270749
     },
     {
       "file": "14b-fiche-client-rappel-390.png",
       "width": 390,
-      "percent": 18.478479853479854
+      "percent": 18.334239376642202
     }
   ],
   "17b": [
@@ -420,24 +420,24 @@
     {
       "file": "18b-encaisser-dette-montant-libre.png",
       "width": 1280,
-      "percent": 8.3313326511335
+      "percent": 8.361834855163728
     },
     {
       "file": "18b-encaisser-dette-montant-libre-390.png",
       "width": 390,
-      "percent": 13.937084927650966
+      "percent": 14.021118721461187
     }
   ],
   "21b": [
     {
       "file": "21b-entrees-sorties-annulation.png",
       "width": 1280,
-      "percent": 4.778391945218199
+      "percent": 4.847123084958217
     },
     {
       "file": "21b-entrees-sorties-annulation-390.png",
       "width": 390,
-      "percent": 9.159540998901992
+      "percent": 9.231565712595222
     }
   ],
   "22b": [
