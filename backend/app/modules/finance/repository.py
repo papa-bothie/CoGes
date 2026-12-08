@@ -54,6 +54,27 @@ def _counts_as_cash() -> list[ColumnElement[bool]]:
 class PaymentRepository(TenantRepository[Payment]):
     model = Payment
 
+    def methods_by_sale(self, sale_ids: Sequence[UUID]) -> dict[UUID, list[str]]:
+        """Moyens encaissés à la vente, vivants, sans doublon (ADR 0145)."""
+        if not sale_ids:
+            return {}
+        stmt = (
+            select(Payment.sale_id, Payment.method)
+            .where(
+                Payment.company_id == self.ctx.company_id,
+                Payment.sale_id.in_(list(sale_ids)),
+                Payment.direction == "inflow",
+                Payment.method != "offset",
+                Payment.reversal_of_payment_id.is_(None),
+                ~_is_cancelled(),
+            )
+            .distinct()
+        )
+        result: dict[UUID, list[str]] = {}
+        for sale_id, method in self.session.execute(stmt).all():
+            result.setdefault(sale_id, []).append(method)
+        return result
+
     def for_sale(self, sale_id: UUID) -> Sequence[Payment]:
         """Tous les règlements d'une vente, du plus ancien au plus récent."""
         stmt = (

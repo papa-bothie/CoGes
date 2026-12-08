@@ -8606,6 +8606,11 @@ export interface components {
       pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
+      /**
+       * Payment Methods
+       * @default []
+       */
+      payment_methods: components["schemas"]["PaymentMethod"][];
       /** Seller Name */
       seller_name: string | null;
       /** Items */
@@ -8762,6 +8767,11 @@ export interface components {
       pending_customer_phone?: string | null;
       corrects_sale?: components["schemas"]["SaleLink"] | null;
       corrected_by_sale?: components["schemas"]["SaleLink"] | null;
+      /**
+       * Payment Methods
+       * @default []
+       */
+      payment_methods: components["schemas"]["PaymentMethod"][];
     };
     /**
      * SaleReturnCreate

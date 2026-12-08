@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
 import { ProductSquare } from "@/components/kit/list-row";
@@ -320,7 +321,8 @@ export function SaleDetailView({ saleId }: { saleId: string }) {
                     payment.cancelled && "text-muted-foreground line-through",
                   )}
                 >
-                  <span>
+                  <span className="flex items-center gap-2">
+                    <PaymentMethodIcon method={payment.method} size={22} />
                     {t.paymentLine(
                       `${relativeDay(payment.paid_at, timeZone)}, ${formatClock(payment.paid_at, timeZone)}`,
                       labels.paymentMethods[payment.method],

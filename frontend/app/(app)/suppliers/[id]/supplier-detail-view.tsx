@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { ErrorState } from "@/components/error-state";
 import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { HistoryTabs, PersonHeader, SheetTile } from "@/components/people/person-sheet";
@@ -264,6 +265,7 @@ function Payments({ supplierId, currency, timeZone }: { supplierId: string } & L
     <ul>
       {payments.data.items.map((payment) => (
         <li key={payment.payment_id} className={ROW}>
+          <PaymentMethodIcon method={payment.method} size={32} />
           <span className="min-w-0 flex-[1_1_220px]">
             <span className="block font-bold">{t.paidAt(methods[payment.method] ?? "")}</span>
             <span className="block text-muted-foreground">
@@ -319,8 +321,11 @@ function Slips({ supplierId, currency, timeZone }: { supplierId: string } & Loca
                 {p.title(displayNumber(row.receipt_no))}
                 {row.cancelled ? ` · ${p.cancelled.toLowerCase()}` : ""}
               </span>
-              <span className="block text-muted-foreground">
-                {historyDay(row.received_at, timeZone)} ·{" "}
+              <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                {historyDay(row.received_at, timeZone)} ·
+                {row.methods.map((method) => (
+                  <PaymentMethodIcon key={method} method={method} size={20} />
+                ))}
                 {row.methods.map((method) => methods[method] ?? "").join(" + ")}
               </span>
             </span>

@@ -5,6 +5,7 @@ import { ChevronDown, CircleX, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Avatar, ListRow } from "@/components/kit/list-row";
+import { PaymentMethodLabel } from "@/components/kit/payment-method-icon";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { StatusPill } from "@/components/kit/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -107,6 +108,9 @@ export function RecentSales({ currency, timeZone }: { currency: string; timeZone
                               formatClock(sale.sold_at, timeZone),
                             )}
                           </span>
+                          {(sale.payment_methods ?? []).map((method) => (
+                            <PaymentMethodLabel key={method} method={method} size={20} compact />
+                          ))}
                           {pill && (
                             <span className="inline-flex items-center gap-1">
                               {Icon && (

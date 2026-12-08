@@ -416,6 +416,17 @@ def debt_statuses_for_sales(
     return {sale_id: cast(DebtStatus, status) for sale_id, status in statuses.items()}
 
 
+def payment_methods_for_sales(
+    session: Session, ctx: TenantContext, sale_ids: Sequence[UUID]
+) -> dict[UUID, list[PaymentMethod]]:
+    """Moyens encaissés à la confirmation de chaque vente, pour « Dernières ventes »
+    (prompt 47, bloc I ; ADR 0145) : vivants, sans compensation, un par moyen."""
+    found = PaymentRepository(session, ctx).methods_by_sale(sale_ids)
+    return {
+        sale_id: [cast(PaymentMethod, m) for m in methods] for sale_id, methods in found.items()
+    }
+
+
 def open_balances_by_customer(
     session: Session, ctx: TenantContext, customer_ids: Sequence[UUID]
 ) -> dict[UUID, Decimal]:

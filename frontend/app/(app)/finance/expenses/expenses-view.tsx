@@ -4,6 +4,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { BackLink } from "@/components/back-link";
 import { DraftBanner } from "@/components/draft-banner";
 import { ErrorState } from "@/components/error-state";
@@ -324,7 +325,8 @@ function MonthSummary({
           >
             <span className="min-w-0">
               <span className="block truncate font-bold">{row.category_name}</span>
-              <span className="block text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                {row.method && <PaymentMethodIcon method={row.method} size={20} />}
                 {t.latestLine(
                   dayText(row.spent_at, today),
                   row.method
