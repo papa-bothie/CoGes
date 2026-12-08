@@ -14,6 +14,7 @@ classée dans `READ_ROUTES` fait échouer `test_every_read_route_is_classified`.
 from __future__ import annotations
 
 import io
+import re
 import time
 import zipfile
 from collections.abc import Iterator
@@ -338,6 +339,17 @@ def _b_markers(b: Shop) -> list[str]:
     return [*(v for k, v in b.ids.items() if k != "sale_no"), *b.names, B_AMOUNT, b.company.slug]
 
 
+# Le montant témoin de B ne compte que comme nombre entier : `97531.00`, jamais au milieu
+# d'un identifiant tiré au hasard (une permission `9753143f-…` faisait échouer la CI).
+_B_AMOUNT_AS_NUMBER = re.compile(rf"(?<![0-9A-Za-z-]){B_AMOUNT}(?![0-9A-Za-z-])")
+
+
+def _contains(text_value: str, marker: str) -> bool:
+    if marker == B_AMOUNT:
+        return _B_AMOUNT_AS_NUMBER.search(text_value) is not None
+    return marker in text_value
+
+
 def _leaks(value: Any, markers: list[str], path: str = "$") -> list[str]:
     """Chemins du JSON où apparaît une trace de B."""
     found: list[str] = []
@@ -350,7 +362,7 @@ def _leaks(value: Any, markers: list[str], path: str = "$") -> list[str]:
             found += _leaks(item, markers, f"{path}[{index}]")
     elif value is not None:
         rendered = str(value)
-        found += [f"{path} = {rendered[:80]}" for m in markers if m in rendered]
+        found += [f"{path} = {rendered[:80]}" for m in markers if _contains(rendered, m)]
     return found
 
 
@@ -486,7 +498,7 @@ def test_an_export_file_holds_nothing_of_the_other_company(
     )
     assert response.status_code == 200, response.text
     content = _file_text(response, fmt)
-    assert [m for m in _b_markers(b) if m in content] == []
+    assert [m for m in _b_markers(b) if _contains(content, m)] == []
     assert any(m in content for m in a.names), "l'export de A doit contenir A"
 
 
