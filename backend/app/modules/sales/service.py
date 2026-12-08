@@ -45,6 +45,7 @@ from app.modules.finance.schemas import (
     OFFSET_METHOD,
     DebtRead,
     DebtStatus,
+    PaymentMethod,
     RefundLinkRead,
     RefundMethod,
 )
@@ -1363,6 +1364,7 @@ def build_read(
     returnable: bool,
     corrects: Sale | None = None,
     corrected_by: Sale | None = None,
+    payment_methods: list[PaymentMethod] | None = None,
 ) -> SaleRead:
     """En-tête d'une vente, tel que la liste l'affiche.
 
@@ -1372,6 +1374,7 @@ def build_read(
     dont le remboursable est nul mais qui a bien eu lieu.
     """
     return SaleRead(
+        payment_methods=payment_methods or [],
         id=sale.id,
         sale_no=sale.sale_no,
         customer_id=sale.customer_id,
@@ -1424,6 +1427,9 @@ def build_page(
     debt_statuses = finance_service.debt_statuses_for_sales(
         session, ctx, [sale.id for sale in sales]
     )
+    methods = finance_service.payment_methods_for_sales(
+        session, ctx, [sale.id for sale in sales if sale.status != "draft"]
+    )
     items = SaleItemRepository(session, ctx)
     item_counts = items.counts_by_sale([sale.id for sale in sales])
     returnable = items.with_returnable_qty(
@@ -1443,6 +1449,7 @@ def build_page(
             returnable=sale.id in returnable,
             corrects=None if sale.corrects_sale_id is None else corrects.get(sale.corrects_sale_id),
             corrected_by=corrected_by.get(sale.id),
+            payment_methods=methods.get(sale.id),
         )
         for sale in sales
     ]

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { ErrorState } from "@/components/error-state";
 import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { StatusPill } from "@/components/kit/status-pill";
@@ -365,6 +366,7 @@ function Payments({ customerId }: { customerId: string }) {
         const how = methods[payment.method] ?? "";
         const body = (
           <>
+            <PaymentMethodIcon method={payment.method} size={32} />
             <span className="min-w-0 flex-[1_1_220px]">
               <span className="block font-bold">
                 {payment.on_debt ? t.collected(how) : t.paidAt(how)}
@@ -432,8 +434,11 @@ function Receipts({ customerId }: { customerId: string }) {
                 {labels.receipt.settlement.title(displayNumber(row.receipt_no))}
                 {row.cancelled ? ` · ${labels.receipt.settlement.cancelled.toLowerCase()}` : ""}
               </span>
-              <span className="block text-muted-foreground">
-                {historyDay(row.received_at, timeZone)} ·{" "}
+              <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                {historyDay(row.received_at, timeZone)} ·
+                {row.methods.map((method) => (
+                  <PaymentMethodIcon key={method} method={method} size={20} />
+                ))}
                 {row.methods.map((method) => methods[method] ?? "").join(" + ")}
               </span>
             </span>

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
 import { Money } from "@/components/money";
@@ -179,7 +180,8 @@ export function ReturnDetailView({ returnId }: { returnId: string }) {
                   {data.payments.map((payment) => (
                     <li key={payment.id} className="flex items-center justify-between gap-3 py-2.5">
                       <div>
-                        <p className="font-medium">
+                        <p className="flex flex-wrap items-center gap-2 font-medium">
+                          <PaymentMethodIcon method={payment.method} size={22} />
                           {labels.paymentMethods[payment.method]}
                           {payment.cancelled && (
                             <Badge variant="danger" className="ml-2">

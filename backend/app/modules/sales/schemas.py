@@ -287,6 +287,9 @@ class SaleRead(BaseModel):
     corrects_sale: SaleLink | None = None
     #: La vente qui remplace celle-ci : `draft` tant qu'elle n'est pas réencaissée.
     corrected_by_sale: SaleLink | None = None
+    #: Moyens encaissés à la confirmation, vivants, un par moyen, dans l'ordre (liste
+    #: seulement, « Dernières ventes », ADR 0145) ; vide pour une vente à crédit.
+    payment_methods: list[PaymentMethod] = []
 
 
 class SaleDetail(SaleRead):

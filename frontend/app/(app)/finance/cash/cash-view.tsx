@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, Loader2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { BackLink, keepFrom } from "@/components/back-link";
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
@@ -145,7 +146,8 @@ function CashBody({
           <ul className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2.5">
             {data.by_method.map((row) => (
               <li key={row.method} className="rounded-champ bg-voile px-3.5 py-3">
-                <span className="block font-semibold">
+                <span className="flex items-center gap-2 font-semibold">
+                  <PaymentMethodIcon method={row.method} size={24} />
                   {labels.paymentMethods[row.method as keyof typeof labels.paymentMethods] ??
                     row.method}
                 </span>
@@ -260,11 +262,14 @@ function CashRow({
   const Icon = line.is_reversal ? Undo2 : out ? ArrowUpRight : ArrowDownLeft;
   return (
     <li className="border-b border-filet py-3.5 last:border-b-0">
-      <div className={cn("flex items-center gap-3.5", line.cancelled && "opacity-55")}>
+      {/* Une ligne annulée se dit en mots, barrée et en encre secondaire ; seule la pastille
+          décorative pâlit (une opacité sur le texte le passait sous 4,5:1). */}
+      <div className="flex items-center gap-3.5">
         <span
           aria-hidden
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-[14px]",
+            line.cancelled && "opacity-55",
             line.is_reversal
               ? "bg-voile text-encre-2"
               : out
@@ -275,19 +280,28 @@ function CashRow({
           <Icon className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className={cn("font-bold", line.cancelled && "line-through")}>{cashLineText(line)}</p>
+          <p className={cn("font-bold", line.cancelled && "text-encre-2 line-through")}>
+            {cashLineText(line)}
+          </p>
           {line.correction && (
             <span className="mt-1 inline-block rounded-full bg-ventes-teinte px-2.5 py-0.5 text-sm font-bold text-ventes-encre">
               {t.correction}
             </span>
           )}
-          <p className="text-muted-foreground">{cashLineDetail(line, timeZone)}</p>
+          <p className="flex items-center gap-1.5 text-muted-foreground">
+            <PaymentMethodIcon method={line.method} size={20} />
+            {cashLineDetail(line, timeZone)}
+          </p>
         </div>
         <span
           className={cn(
             "text-lg font-extrabold numeric whitespace-nowrap",
             line.cancelled && "line-through",
-            line.is_reversal ? "text-encre-2" : out ? "text-stock-encre" : "text-marque",
+            line.is_reversal || line.cancelled
+              ? "text-encre-2"
+              : out
+                ? "text-stock-encre"
+                : "text-marque",
           )}
         >
           {signedAmount(line.signed_amount, currency)}

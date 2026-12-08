@@ -5,6 +5,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { DraftBanner } from "@/components/draft-banner";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -449,6 +450,7 @@ export function ReturnForm({ saleId }: { saleId: string }) {
                       selected={method === value}
                       onClick={() => setMethod(value)}
                     >
+                      <PaymentMethodIcon method={value} size={26} />
                       {labels.paymentMethods[value]}
                     </Chip>
                   ))}

@@ -6,6 +6,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { labels } from "@/lib/labels";
 
 import { Chip } from "./chip";
+import { PaymentMethodIcon } from "./payment-method-icon";
 import type { Rubrique } from "./rubrique";
 
 type Method = Schemas["PaymentMethod"];
@@ -17,7 +18,8 @@ export const OTHER_METHODS: readonly Method[] = ["bank_transfer", "card", "chequ
 
 /**
  * « Comment ? » : Espèces, Wave, Orange Money en puces pleines de la rubrique (ADR 0068).
- * Virement, carte et chèque restent accessibles derrière « Autre moyen ».
+ * Virement, carte et chèque restent accessibles derrière « Autre moyen ». Chaque puce porte
+ * l'image du moyen et son nom écrit (prompt 47, bloc I ; ADR 0145).
  */
 export function PaymentMethodChips({
   value,
@@ -57,6 +59,7 @@ export function PaymentMethodChips({
             onClick={() => onChange(method)}
             className={stretch ? "flex-[1_1_110px]" : undefined}
           >
+            <PaymentMethodIcon method={method} size={26} />
             {labels.paymentMethods[method]}
           </Chip>
         ))}

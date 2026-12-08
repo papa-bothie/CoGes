@@ -24212,6 +24212,14 @@
               }
             ]
           },
+          "payment_methods": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethod"
+            },
+            "type": "array",
+            "title": "Payment Methods",
+            "default": []
+          },
           "seller_name": {
             "anyOf": [
               {
@@ -24762,6 +24770,14 @@
                 "type": "null"
               }
             ]
+          },
+          "payment_methods": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethod"
+            },
+            "type": "array",
+            "title": "Payment Methods",
+            "default": []
           }
         },
         "additionalProperties": false,

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { NewProductForm, type Intake } from "@/app/(app)/products/new/new-product-form";
+import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { BackLink } from "@/components/back-link";
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
@@ -808,6 +809,7 @@ export function DeliveryForm({
                     selected={method === value}
                     onClick={() => setMethod(value)}
                   >
+                    <PaymentMethodIcon method={value} size={26} />
                     {labels.paymentMethods[value]}
                   </Chip>
                 ))}

@@ -10,6 +10,7 @@ import { nextMethod, SPLIT_METHODS, type SplitCheck, type SplitLine } from "@/li
 import { cn } from "@/lib/utils";
 
 import { AmountField } from "./amount-field";
+import { PaymentMethodIcon } from "./payment-method-icon";
 import type { Rubrique } from "./rubrique";
 
 type Method = Schemas["PaymentMethod"];
@@ -56,23 +57,30 @@ export function PaymentSplit({
               <span className="text-sm font-semibold text-muted-foreground">
                 {t.method(index + 1)}
               </span>
-              <select
-                value={line.method}
-                onChange={(event) => update(index, { method: event.target.value as Method })}
-                className={cn(
-                  "h-14 rounded-champ border-2 border-input bg-card px-3 text-lg font-semibold",
-                  "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                )}
-              >
-                {SPLIT_METHODS.filter(
-                  (method) =>
-                    method === line.method || !lines.some((other) => other.method === method),
-                ).map((method) => (
-                  <option key={method} value={method}>
-                    {labels.paymentMethods[method]}
-                  </option>
-                ))}
-              </select>
+              <span className="relative flex items-center">
+                <PaymentMethodIcon
+                  method={line.method}
+                  size={28}
+                  className="pointer-events-none absolute left-3"
+                />
+                <select
+                  value={line.method}
+                  onChange={(event) => update(index, { method: event.target.value as Method })}
+                  className={cn(
+                    "h-14 w-full rounded-champ border-2 border-input bg-card pr-3 pl-12 text-lg font-semibold",
+                    "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  )}
+                >
+                  {SPLIT_METHODS.filter(
+                    (method) =>
+                      method === line.method || !lines.some((other) => other.method === method),
+                  ).map((method) => (
+                    <option key={method} value={method}>
+                      {labels.paymentMethods[method]}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </label>
             <div className="min-w-[150px] flex-[1_1_150px]">
               <AmountField
