@@ -80,3 +80,7 @@ Le PDF A4 du serveur était déjà juste (test pypdf : taille, colonnes, total, 
 Relevés client et fournisseur : leur PDF est une vraie feuille A4 (taille vérifiée par
 pypdf) ; l'écran n'a pas de bouton « Imprimer » ni de style `@page`, l'impression passe
 par le PDF.
+
+Complément du même jour : le relevé du fournisseur reçoit aussi « Imprimer » (ADR 0143,
+complément), avec ses mots sur la feuille A4 (« RELEVÉ FOURNISSEUR », « Fournisseur »,
+livré, payé, reste à payer, « Document interne »).
