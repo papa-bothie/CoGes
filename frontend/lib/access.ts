@@ -55,6 +55,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/suppliers/new": "suppliers:create",
   "/suppliers/[id]": "suppliers:read",
   "/suppliers/[id]/edit": "suppliers:update",
+  "/suppliers/[id]/statement": "debts:read",
 
   "/finance": "analytics:read",
   "/finance/cash": "analytics:read",
@@ -63,6 +64,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/finance/pay": { allOf: ["debts:read", "payments:create", "payments:update"] },
   "/finance/debts": "debts:read",
   "/finance/receipts/[id]": "payments:read",
+  "/finance/payments/[id]": "payments:read",
   "/finance/expenses": "expenses:read",
   "/finance/expenses/all": "expenses:read",
 

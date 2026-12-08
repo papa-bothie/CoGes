@@ -59,6 +59,8 @@ from app.modules.analytics.schemas import (
     MoneyPeriod,
     NextWeekForecast,
     NextWeekRow,
+    OpenDeliveryPage,
+    OpenDeliveryRow,
     OpenInvoicePage,
     OpenInvoiceRow,
     OwedRow,
@@ -875,6 +877,57 @@ def customer_open_invoices(
     )
 
 
+def delivery_names(
+    session: Session, ctx: TenantContext, debt_ids: list[UUID]
+) -> dict[UUID, tuple[list[str], int]]:
+    """Pour chaque livraison : ses premiers articles nommés (le plus gros d'abord) et leur
+    nombre. Une dette saisie à la main n'a aucun article."""
+    lines = inventory_service.delivery_lines(session, ctx, debt_ids)
+    summaries = _names(
+        session, ctx, list({line.product_id for rows in lines.values() for line in rows})
+    )
+    return {
+        debt_id: (
+            [summaries[line.product_id].name for line in rows if line.product_id in summaries][
+                :NAMED_ITEMS
+            ],
+            len(rows),
+        )
+        for debt_id, rows in lines.items()
+    }
+
+
+def supplier_open_deliveries(
+    session: Session, ctx: TenantContext, supplier_id: UUID
+) -> OpenDeliveryPage:
+    """Livraisons non soldées d'un fournisseur pour « Payer » (prompt 47, bloc E ;
+    ADR 0144) : mêmes règles que les factures d'un client (ADR 0140). Les plus en retard
+    d'abord, puis de la plus ancienne à la plus récente ; 404 pour un autre tenant."""
+    suppliers_service.get_supplier(session, ctx, supplier_id)
+    debts = finance_service.open_debts_of_party(session, ctx, supplier_id=supplier_id)
+    names = delivery_names(session, ctx, [debt.id for debt in debts])
+    today = _today(session, ctx)
+    rows = [
+        OpenDeliveryRow(
+            debt_id=debt.id,
+            delivered_at=debt.created_at,
+            product_names=names.get(debt.id, ([], 0))[0],
+            line_count=names.get(debt.id, ([], 0))[1],
+            principal=to_amount(debt.principal),
+            amount_paid=to_amount(debt.amount_paid),
+            balance=to_amount(debt.balance),
+            due_date=debt.due_date,
+            overdue_days=overdue_days(debt.due_date, today),
+        )
+        for debt in debts
+    ]
+    rows.sort(key=lambda row: (-(row.overdue_days or 0), row.delivered_at, str(row.debt_id)))
+    return OpenDeliveryPage(
+        items=rows,
+        balance_total=to_amount(sum((debt.balance for debt in debts), Decimal("0"))),
+    )
+
+
 def _names(session: Session, ctx: TenantContext, product_ids: Sequence[UUID]) -> dict[UUID, Any]:
     return products_service.get_summaries(session, ctx, list(set(product_ids)))
 
@@ -1007,6 +1060,11 @@ def supplier_sheet(session: Session, ctx: TenantContext, supplier_id: UUID) -> S
         created_at=supplier.created_at,
         owed=to_amount(summary.owed if summary else Decimal("0")) if money else None,
         due_date=summary.nearest_due if money and summary else None,
+        overdue_days=(
+            overdue_days(summary.nearest_due, _today(session, ctx))
+            if money and summary and summary.owed > 0
+            else None
+        ),
         month_total=to_amount(month_total) if money else None,
         month_deliveries=deliveries,
         product_names=named[:SUPPLIER_NAMED_PRODUCTS],

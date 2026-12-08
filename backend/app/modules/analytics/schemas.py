@@ -324,6 +324,34 @@ class OpenInvoicePage(BaseModel):
     balance_total: Amount
 
 
+class OpenDeliveryRow(BaseModel):
+    """Une livraison reçue à crédit et pas encore soldée, telle que « Payer » la propose
+    (prompt 47, bloc E ; ADR 0144). Une dette saisie à la main n'a aucun article."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    debt_id: UUID
+    delivered_at: datetime
+    #: Les premiers articles, le plus gros (en valeur) d'abord ; `line_count` en tout.
+    product_names: list[str]
+    line_count: int
+    principal: Amount
+    amount_paid: Amount
+    balance: Amount
+    due_date: date | None
+    overdue_days: int | None
+
+
+class OpenDeliveryPage(BaseModel):
+    """Les livraisons non soldées, les plus en retard d'abord, puis de la plus ancienne à
+    la plus récente ; toutes, sans pagination."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OpenDeliveryRow]
+    balance_total: Amount
+
+
 class CustomerSheet(BaseModel):
     """Les tuiles de la fiche client (écran 14)."""
 
@@ -416,6 +444,8 @@ class SupplierSheet(BaseModel):
     #: Livré depuis le 1er du mois (montant `null` sans le droit de lire les dettes).
     month_total: Amount | None
     month_deliveries: int
+    #: Le plus grand retard de ses livraisons à payer (ADR 0144), comme dans la liste.
+    overdue_days: int | None = None
     #: Ce qu'il livre : quatre articles nommés, et combien en tout.
     product_names: list[str]
     product_count: int
@@ -781,7 +811,13 @@ class ReceiptPage(BaseModel):
 
 
 type StatementKind = Literal[
-    "invoice", "payment", "offset", "payment_cancelled", "write_off", "sale_cancelled"
+    "invoice",
+    "delivery",
+    "payment",
+    "offset",
+    "payment_cancelled",
+    "write_off",
+    "sale_cancelled",
 ]
 
 
@@ -821,6 +857,76 @@ class CustomerStatement(BaseModel):
 
     company: ReceiptCompany
     customer: ReceiptCustomer
+    period_from: date
+    period_to: date
+    opening_balance: Amount
+    total_debit: Amount
+    total_credit: Amount
+    closing_balance: Amount
+    lines: list[StatementLine]
+
+
+class ReceiptSupplier(BaseModel):
+    """Le fournisseur d'une pièce de paiement ou d'un relevé (ADR 0144)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str | None
+    name: str
+    phone: str | None
+
+
+class SupplierSlipLine(BaseModel):
+    """Une livraison réglée par le paiement, telle qu'elle était à ce moment-là."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    debt_id: UUID
+    delivered_at: datetime
+    product_names: list[str]
+    principal: Amount
+    paid_before: Amount
+    paid_now: Amount
+    balance_after: Amount
+
+
+class SupplierPaymentSlip(BaseModel):
+    """Pièce de paiement fournisseur `PF-000001` (prompt 47, bloc E ; ADR 0144).
+
+    Document interne, même contenu que le reçu d'un client (ADR 0142) : montants lus dans
+    le règlement et ses lignes figées, les livraisons concernées au lieu des factures.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    settlement_id: UUID
+    payment_no: str
+    paid_at: datetime
+    #: Toutes les parts ont été annulées (ADR 0038) : la pièce porte « ANNULÉ ».
+    cancelled: bool
+    company: ReceiptCompany
+    supplier: ReceiptSupplier
+    #: Prénom de qui a payé ; `None` si le compte n'existe plus.
+    paid_by: str | None
+    parts: list[SettlementReceiptPart]
+    amount: Amount
+    lines: list[SupplierSlipLine]
+    #: Ce que la boutique doit encore au fournisseur, toutes livraisons, juste après.
+    balance_after: Amount
+
+
+class SupplierStatement(BaseModel):
+    """Relevé d'un fournisseur : ce que la boutique lui doit (prompt 47, bloc E ; ADR 0144).
+
+    Mêmes règles que le relevé d'un client (ADR 0143) : `debit` = livré à crédit (ou
+    paiement annulé), `credit` = payé ou abandonné ; solde de fin = dettes ouvertes.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: ReceiptCompany
+    supplier: ReceiptSupplier
     period_from: date
     period_to: date
     opening_balance: Amount

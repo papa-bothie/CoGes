@@ -1194,8 +1194,15 @@ def record_settlement(
             payload.parts, _split_over_parts(payload.parts, payload.allocations), strict=True
         )
     ]
-    if customer_id is not None:
-        _write_receipt(session, ctx, settlement, payload.allocations, before, customer_id)
+    _write_receipt(
+        session,
+        ctx,
+        settlement,
+        payload.allocations,
+        before,
+        customer_id=customer_id,
+        supplier_id=supplier_id,
+    )
     session.refresh(settlement)
     return settlement, payments
 
@@ -1206,12 +1213,15 @@ def _write_receipt(
     settlement: Settlement,
     allocations: Sequence[AllocationInput],
     before: dict[UUID, tuple[Decimal, Decimal, UUID | None]],
-    customer_id: UUID,
+    *,
+    customer_id: UUID | None,
+    supplier_id: UUID | None,
 ) -> None:
-    """Numéro `RG-…` et lignes figées du reçu, dans la transaction de l'encaissement.
+    """Numéro et lignes figées de la pièce, dans la transaction du règlement : reçu
+    `RG-…` d'un client (ADR 0142), pièce de paiement `PF-…` d'un fournisseur (ADR 0144).
 
     Le numéro vient de `document_counters` (ADR 0021) : un ROLLBACK le rend, aucun trou.
-    Les montants sont ceux de ce moment-là ; le reçu ne relira jamais les dettes.
+    Les montants sont ceux de ce moment-là ; la pièce ne relira jamais les dettes.
     """
     lines = SettlementLineRepository(session, ctx)
     for position, item in enumerate(allocations):
@@ -1231,8 +1241,12 @@ def _write_receipt(
     session.flush()
     # Lus avant de toucher au règlement : une lecture déclenche l'autoflush, et le numéro
     # ne s'écrit jamais sans le reste dû (`settlements_receipt_check`).
-    balance_after = DebtRepository(session, ctx).open_balance_of_customer(customer_id)
-    receipt_no = codes.next_document_number(session, ctx, "settlement_receipt")
+    balance_after = DebtRepository(session, ctx).open_balance_of_party(
+        customer_id=customer_id, supplier_id=supplier_id
+    )
+    receipt_no = codes.next_document_number(
+        session, ctx, "settlement_receipt" if customer_id is not None else "supplier_payment"
+    )
     settlement.receipt_no = receipt_no
     settlement.balance_after = balance_after
     _flush(session, settlement, details={"settlement_id": str(settlement.id)})
@@ -1265,6 +1279,16 @@ def customer_receipts(
     """Les règlements à reçu d'un client, du plus récent au plus ancien (ADR 0142)."""
     rows, total = SettlementRepository(session, ctx).receipts_of_customer(
         customer_id, limit=page_size, offset=(page - 1) * page_size
+    )
+    return [build_settlement_read(session, ctx, row) for row in rows], total
+
+
+def supplier_payment_slips(
+    session: Session, ctx: TenantContext, supplier_id: UUID, *, page: int, page_size: int
+) -> tuple[list[SettlementRead], int]:
+    """Les paiements à pièce `PF-…` d'un fournisseur, du plus récent au plus ancien."""
+    rows, total = SettlementRepository(session, ctx).slips_of_supplier(
+        supplier_id, limit=page_size, offset=(page - 1) * page_size
     )
     return [build_settlement_read(session, ctx, row) for row in rows], total
 
@@ -1814,13 +1838,29 @@ _STATEMENT_ORDER = {"invoice": 0, "payment": 1, "offset": 1, "payment_cancelled"
 def customer_statement_movements(
     session: Session, ctx: TenantContext, customer_id: UUID
 ) -> list[StatementMovement]:
-    """Tous les mouvements des dettes d'un client, du plus ancien au plus récent.
+    """Tous les mouvements des dettes d'un client, du plus ancien au plus récent."""
+    return statement_movements(session, ctx, customer_id=customer_id)
+
+
+def statement_movements(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    customer_id: UUID | None = None,
+    supplier_id: UUID | None = None,
+) -> list[StatementMovement]:
+    """Tous les mouvements des dettes d'un client ou d'un fournisseur (ADR 0143, 0144),
+    du plus ancien au plus récent.
 
     Lus dans les dettes et leurs lettrages, jamais recalculés autrement : la somme des
     mouvements d'une dette est son reste dû, et la somme de tout est
-    `open_balance_of_customer` (testé). Une dette abandonnée s'éteint de son reste.
+    `open_balance_of_party` (testé). Une dette abandonnée s'éteint de son reste.
     """
-    debts = DebtRepository(session, ctx).all_of_customer(customer_id)
+    if (customer_id is None) == (supplier_id is None):
+        raise ValueError("Exactement un client ou un fournisseur.")
+    debts = DebtRepository(session, ctx).all_of_party(
+        customer_id=customer_id, supplier_id=supplier_id
+    )
     allocations = PaymentAllocationRepository(session, ctx).for_debts([d.id for d in debts])
     payment_repository = PaymentRepository(session, ctx)
     payment_ids = list({allocation.payment_id for allocation in allocations})
@@ -1873,6 +1913,13 @@ def customer_statement_movements(
             )
     moves.sort(key=lambda move: (move.at, _STATEMENT_ORDER[move.kind]))
     return moves
+
+
+def debts_by_ids(
+    session: Session, ctx: TenantContext, debt_ids: Sequence[UUID]
+) -> dict[UUID, Debt]:
+    """Dettes de l'entreprise de ce lot, par identifiant (pièce fournisseur, ADR 0144)."""
+    return {debt.id: debt for debt in DebtRepository(session, ctx).by_ids(list(debt_ids))}
 
 
 def open_debts_of_party(

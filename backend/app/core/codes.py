@@ -88,6 +88,7 @@ DOCUMENT_PREFIXES: dict[str, str] = {
     "quote": "DEV",
     "delivery_note": "BL",
     "settlement_receipt": "RG",
+    "supplier_payment": "PF",
 }
 
 _ENSURE_COUNTER = sql(

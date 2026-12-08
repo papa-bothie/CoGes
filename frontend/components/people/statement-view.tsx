@@ -16,7 +16,7 @@ import { pdfFromResponse } from "@/lib/pdf-share";
 import { cn } from "@/lib/utils";
 import { whatsappLink } from "@/lib/whatsapp";
 
-import { PdfActions } from "../../../sales/pdf-actions";
+import { PdfActions } from "@/app/(app)/sales/pdf-actions";
 
 const t = labels.statement;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,49 +26,84 @@ const SECONDARY = cn(
   "outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50",
 );
 
+type Kind = "customer" | "supplier";
+
+async function load(kind: Kind, id: string, query: { from?: string; to?: string }) {
+  if (kind === "customer") {
+    const data = await unwrap(
+      api.GET("/api/v1/analytics/customers/{customer_id}/statement", {
+        params: { path: { customer_id: id }, query },
+      }),
+    );
+    return { ...data, party: data.customer };
+  }
+  const data = await unwrap(
+    api.GET("/api/v1/analytics/suppliers/{supplier_id}/statement", {
+      params: { path: { supplier_id: id }, query },
+    }),
+  );
+  return { ...data, party: data.supplier };
+}
+
+async function loadPdf(kind: Kind, id: string, query: { from: string; to: string }) {
+  return kind === "customer"
+    ? pdfFromResponse(
+        await api.GET("/api/v1/analytics/customers/{customer_id}/statement/pdf", {
+          params: { path: { customer_id: id }, query },
+          parseAs: "blob",
+        }),
+        `Releve-${query.to}.pdf`,
+      )
+    : pdfFromResponse(
+        await api.GET("/api/v1/analytics/suppliers/{supplier_id}/statement/pdf", {
+          params: { path: { supplier_id: id }, query },
+          parseAs: "blob",
+        }),
+        `Releve-fournisseur-${query.to}.pdf`,
+      );
+}
+
 /**
- * Relevé de compte d'un client (prompt 47, bloc A ; ADR 0143) : la période (par défaut
- * depuis la plus ancienne facture non soldée), le solde au début, chaque mouvement daté
- * et ce qui reste après, puis le solde à la fin. Les chiffres et les libellés viennent du
- * serveur, les mêmes que dans le PDF.
+ * Relevé de compte d'un client (prompt 47, bloc A ; ADR 0143) ou d'un fournisseur (bloc
+ * E ; ADR 0144) : la période (par défaut depuis la plus ancienne facture ou livraison non
+ * soldée), le solde au début, chaque mouvement daté et ce qui reste après, puis le solde à
+ * la fin. Les chiffres et les libellés viennent du serveur, les mêmes que dans le PDF. Un
+ * fournisseur n'a pas de partage WhatsApp : c'est un document interne.
  */
-export function StatementView({ customerId }: { customerId: string }) {
+export function StatementView({ kind, personId }: { kind: Kind; personId: string }) {
   const { timeZone, currency } = useCompanyLocale();
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(null);
+  const words = kind === "customer" ? t : { ...t, ...t.supplier };
   const statement = useQuery({
-    queryKey: queryKeys.people.statement(customerId, period?.from, period?.to),
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/v1/analytics/customers/{customer_id}/statement", {
-          params: { path: { customer_id: customerId }, query: period ?? {} },
-        }),
-      ),
+    queryKey: queryKeys.people.statement(personId, period?.from, period?.to, kind),
+    queryFn: () => load(kind, personId, period ?? {}),
     placeholderData: (previous) => previous,
   });
   const data = statement.data;
   const from = period?.from ?? data?.period_from ?? "";
   const to = period?.to ?? data?.period_to ?? "";
   const money = (value: string) => formatAmount(value, currency);
-  const share = data
-    ? t.share(
-        data.customer.name,
-        data.company.name,
-        formatDate(data.period_to, timeZone),
-        money(data.closing_balance),
-      )
-    : undefined;
+  const share =
+    data && kind === "customer"
+      ? t.share(
+          data.party.name,
+          data.company.name,
+          formatDate(data.period_to, timeZone),
+          money(data.closing_balance),
+        )
+      : undefined;
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
       <Link
-        href={`/customers/${customerId}`}
+        href={`/${kind === "customer" ? "customers" : "suppliers"}/${personId}`}
         className="inline-flex min-h-11 items-center gap-2 self-start font-bold text-foreground hover:underline pointer-coarse:min-h-12"
       >
         <ArrowLeft className="size-[22px]" aria-hidden />
         {t.back}
       </Link>
       <h1 className="text-[28px] leading-[1.45] font-extrabold">
-        {data ? t.heading(data.customer.name) : t.title}
+        {data ? words.heading(data.party.name) : words.title}
       </h1>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -94,21 +129,10 @@ export function StatementView({ customerId }: { customerId: string }) {
         ))}
         {data && (
           <PdfActions
-            load={async () =>
-              pdfFromResponse(
-                await api.GET("/api/v1/analytics/customers/{customer_id}/statement/pdf", {
-                  params: {
-                    path: { customer_id: customerId },
-                    query: { from: data.period_from, to: data.period_to },
-                  },
-                  parseAs: "blob",
-                }),
-                `Releve-${data.period_to}.pdf`,
-              )
-            }
-            title={t.heading(data.customer.name)}
+            load={() => loadPdf(kind, personId, { from: data.period_from, to: data.period_to })}
+            title={words.heading(data.party.name)}
             shareText={share}
-            fallback={share ? whatsappLink(share, data.customer.phone) : undefined}
+            fallback={share ? whatsappLink(share, data.party.phone) : undefined}
             className={SECONDARY}
           />
         )}
@@ -120,7 +144,7 @@ export function StatementView({ customerId }: { customerId: string }) {
         <Skeleton className="h-72 w-full rounded-carte" />
       ) : (
         <section
-          aria-label={t.heading(data.customer.name)}
+          aria-label={words.heading(data.party.name)}
           className="rounded-carte border border-border bg-card p-carte"
         >
           <Row
@@ -149,15 +173,15 @@ export function StatementView({ customerId }: { customerId: string }) {
           )}
           <dl className="mt-2 flex flex-col gap-1 border-t-2 border-filet pt-3 text-[17px]">
             <div className="flex justify-between gap-3">
-              <dt>{t.totalDebit}</dt>
+              <dt>{words.totalDebit}</dt>
               <dd className="numeric">{money(data.total_debit)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt>{t.totalCredit}</dt>
+              <dt>{words.totalCredit}</dt>
               <dd className="numeric">{money(data.total_credit)}</dd>
             </div>
             <div className="flex justify-between gap-3 text-lg font-extrabold">
-              <dt>{t.closing(formatDate(data.period_to, timeZone))}</dt>
+              <dt>{words.closing(formatDate(data.period_to, timeZone))}</dt>
               <dd className="numeric">{money(data.closing_balance)}</dd>
             </div>
           </dl>

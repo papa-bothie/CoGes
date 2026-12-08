@@ -487,9 +487,21 @@ class SettlementRepository(TenantRepository[Settlement]):
         self, customer_id: UUID, *, limit: int, offset: int
     ) -> tuple[Sequence[Settlement], int]:
         """Les reçus d'un client, du plus récent au plus ancien (ADR 0142)."""
+        return self._numbered(Settlement.customer_id == customer_id, limit=limit, offset=offset)
+
+    def slips_of_supplier(
+        self, supplier_id: UUID, *, limit: int, offset: int
+    ) -> tuple[Sequence[Settlement], int]:
+        """Les pièces de paiement d'un fournisseur, de la plus récente à la plus ancienne
+        (ADR 0144)."""
+        return self._numbered(Settlement.supplier_id == supplier_id, limit=limit, offset=offset)
+
+    def _numbered(
+        self, party: ColumnElement[bool], *, limit: int, offset: int
+    ) -> tuple[Sequence[Settlement], int]:
         where = (
             Settlement.company_id == self.ctx.company_id,
-            Settlement.customer_id == customer_id,
+            party,
             Settlement.receipt_no.is_not(None),
         )
         total = self.session.execute(
@@ -624,21 +636,39 @@ class DebtRepository(TenantRepository[Debt]):
         )
         return self.session.execute(stmt).scalars().all()
 
-    def all_of_customer(self, customer_id: UUID) -> Sequence[Debt]:
-        """Toutes les dettes d'un client, quel que soit leur état, la plus ancienne
-        d'abord : la matière du relevé de compte (ADR 0143)."""
+    def all_of_party(
+        self, *, customer_id: UUID | None = None, supplier_id: UUID | None = None
+    ) -> Sequence[Debt]:
+        """Toutes les dettes d'un client (ou d'un fournisseur), quel que soit leur état, la
+        plus ancienne d'abord : la matière du relevé (ADR 0143, ADR 0144)."""
+        party = (
+            Debt.customer_id == customer_id
+            if customer_id is not None
+            else Debt.supplier_id == supplier_id
+        )
         stmt = (
             select(Debt)
-            .where(Debt.company_id == self.ctx.company_id, Debt.customer_id == customer_id)
+            .where(Debt.company_id == self.ctx.company_id, party)
             .order_by(Debt.created_at, Debt.id)
         )
         return self.session.execute(stmt).scalars().all()
 
     def open_balance_of_customer(self, customer_id: UUID) -> Decimal:
         """Ce que le client doit encore, toutes factures ouvertes, lu en base."""
+        return self.open_balance_of_party(customer_id=customer_id)
+
+    def open_balance_of_party(
+        self, *, customer_id: UUID | None = None, supplier_id: UUID | None = None
+    ) -> Decimal:
+        """Ce que le client doit encore (ou ce que la boutique doit au fournisseur)."""
+        party = (
+            Debt.customer_id == customer_id
+            if customer_id is not None
+            else Debt.supplier_id == supplier_id
+        )
         stmt = select(func.coalesce(func.sum(Debt.balance), 0)).where(
             Debt.company_id == self.ctx.company_id,
-            Debt.customer_id == customer_id,
+            party,
             Debt.status.in_(OPEN_STATUSES),
         )
         return Decimal(self.session.execute(stmt).scalar_one())

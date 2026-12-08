@@ -30,6 +30,7 @@ export const queryKeys = {
   /** Reçus de règlement (ADR 0142). */
   settlements: {
     receipt: (id: string) => ["settlements", "receipt", id] as const,
+    paymentSlip: (id: string) => ["settlements", "payment-slip", id] as const,
   },
   saleReturns: {
     all: ["sale-returns"] as const,
@@ -62,8 +63,12 @@ export const queryKeys = {
   },
   /** Écrans 13 à 16 (ADR 0072) : listes et fiches composées par Analytics. */
   people: {
-    statement: (id: string, from?: string, to?: string) =>
-      ["people", "statement", id, from ?? null, to ?? null] as const,
+    statement: (
+      id: string,
+      from?: string,
+      to?: string,
+      kind: "customer" | "supplier" = "customer",
+    ) => ["people", "statement", kind, id, from ?? null, to ?? null] as const,
     all: ["people"] as const,
     list: (kind: string, params: Record<string, unknown>) =>
       ["people", kind, "list", params] as const,
