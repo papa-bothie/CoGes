@@ -6849,6 +6849,50 @@
         }
       }
     },
+    "/api/v1/analytics/customers/{customer_id}/open-invoices": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Customer Open Invoices",
+        "description": "Factures non soldées du client, à cocher dans « Encaisser » (ADR 0140).",
+        "operationId": "customer_open_invoices_api_v1_analytics_customers__customer_id__open_invoices_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenInvoicePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/customers/{customer_id}/sales": {
       "get": {
         "tags": [
@@ -13219,6 +13263,17 @@
             ],
             "title": "Owed Since"
           },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
+          },
           "month_total": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -18155,6 +18210,112 @@
         "type": "string",
         "maxLength": 300
       },
+      "OpenInvoicePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenInvoiceRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "balance_total": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "balance_total"
+        ],
+        "title": "OpenInvoicePage",
+        "description": "Les factures non soldées, les plus en retard d'abord, puis de la plus ancienne à la\nplus récente ; toutes, sans pagination (une boutique en compte quelques dizaines)."
+      },
+      "OpenInvoiceRow": {
+        "properties": {
+          "debt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Debt Id"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id"
+          },
+          "sale_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale No"
+          },
+          "invoice_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Invoice Date"
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "amount_paid": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "debt_id",
+          "sale_id",
+          "sale_no",
+          "invoice_date",
+          "principal",
+          "amount_paid",
+          "balance",
+          "due_date",
+          "overdue_days"
+        ],
+        "title": "OpenInvoiceRow",
+        "description": "Une facture non soldée d'un client, telle qu'« Encaisser » la propose (ADR 0140).\n\n`sale_id` et `sale_no` sont `null` pour une dette saisie à la main. `overdue_days`\ncompte les jours depuis la date promise, dans le fuseau de la boutique : `null` le\njour promis, avant, ou sans date promise."
+      },
       "OutboxHealth": {
         "properties": {
           "pending": {
@@ -19135,6 +19296,17 @@
               }
             ],
             "title": "Last Seen At"
+          },
+          "overdue_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Days"
           }
         },
         "additionalProperties": false,

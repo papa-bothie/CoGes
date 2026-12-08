@@ -33,6 +33,7 @@ from app.modules.analytics.schemas import (
     MoneyOverview,
     MoneyPeriod,
     NextWeekForecast,
+    OpenInvoicePage,
     PeoplePage,
     PersonPaymentPage,
     ProductHistory,
@@ -219,6 +220,15 @@ def customer_sheet(
 ) -> CustomerSheet:
     """Tuiles de la fiche client : sa dette, ses achats du mois, sa dernière visite."""
     return service.customer_sheet(tenant.session, tenant.ctx, customer_id)
+
+
+@router.get("/customers/{customer_id}/open-invoices", response_model=OpenInvoicePage)
+def customer_open_invoices(
+    customer_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("debts:read"))],
+) -> OpenInvoicePage:
+    """Factures non soldées du client, à cocher dans « Encaisser » (ADR 0140)."""
+    return service.customer_open_invoices(tenant.session, tenant.ctx, customer_id)
 
 
 @router.get("/customers/{customer_id}/sales", response_model=CustomerSalePage)

@@ -59,6 +59,8 @@ from app.modules.analytics.schemas import (
     MoneyPeriod,
     NextWeekForecast,
     NextWeekRow,
+    OpenInvoicePage,
+    OpenInvoiceRow,
     OwedRow,
     OwedSummary,
     PeoplePage,
@@ -709,6 +711,17 @@ def _month_start(session: Session, ctx: TenantContext) -> datetime:
     return datetime.combine(now.date().replace(day=1), time.min, tzinfo=zone)
 
 
+def _today(session: Session, ctx: TenantContext) -> date:
+    return clock.today_in(companies_service.get_timezone(session, ctx))
+
+
+def overdue_days(due: date | None, today: date) -> int | None:
+    """Jours de retard sur une date promise (ADR 0140) : `None` le jour même ou avant."""
+    if due is None or due >= today:
+        return None
+    return (today - due).days
+
+
 def _page(rows: Sequence[Any], page: int, page_size: int) -> list[Any]:
     return list(rows[(page - 1) * page_size : page * page_size])
 
@@ -740,14 +753,23 @@ def list_people(
         else {party_id: summary.last_at for party_id, summary in debts.items()}
     )
     zero = Decimal("0")
+    today = _today(session, ctx)
 
     def owed(person_id: UUID) -> Decimal:
         summary = debts.get(person_id)
         return summary.owed if summary else zero
 
+    def late(person_id: UUID) -> int | None:
+        summary = debts.get(person_id)
+        if not money or summary is None or summary.owed <= 0:
+            return None
+        return overdue_days(summary.nearest_due, today)
+
     rows = [person for person in people if not owing or owed(person.id) > 0]
+    # Le plus en retard d'abord (ADR 0140), puis qui doit le plus ; jamais sans le droit.
     rows.sort(
         key=lambda person: (
+            -(late(person.id) or 0),
             -(owed(person.id) if money else zero),
             last_seen.get(person.id) is None,
             -(last_seen.get(person.id, _EPOCH) - _EPOCH).total_seconds(),
@@ -766,6 +788,7 @@ def list_people(
             owed_since=summary.oldest_open_at if money and summary else None,
             due_date=summary.nearest_due if money and summary else None,
             last_seen_at=last_seen.get(person.id),
+            overdue_days=late(person.id),
         )
 
     return PeoplePage(
@@ -795,9 +818,58 @@ def customer_sheet(session: Session, ctx: TenantContext, customer_id: UUID) -> C
         created_at=customer.created_at,
         owed=to_amount(summary.owed if summary else Decimal("0")) if money else None,
         owed_since=summary.oldest_open_at if money and summary else None,
+        overdue_days=(
+            overdue_days(summary.nearest_due, _today(session, ctx))
+            if money and summary and summary.owed > 0
+            else None
+        ),
         month_total=to_amount(month_total),
         month_visits=visits,
         last_visit_at=last_visit,
+    )
+
+
+def customer_open_invoices(
+    session: Session, ctx: TenantContext, customer_id: UUID
+) -> OpenInvoicePage:
+    """Factures non soldées d'un client pour « Encaisser » (prompt 47, bloc S ; ADR 0140).
+
+    Finance donne les dettes ouvertes, Sales le numéro et la date de leur vente. Ordre :
+    les plus en retard d'abord, puis de la plus ancienne à la plus récente. Un client
+    d'une autre entreprise donne 404.
+    """
+    customers_service.get_customer(session, ctx, customer_id)
+    debts = finance_service.open_debts_of_party(session, ctx, customer_id=customer_id)
+    heads = sales_service.invoice_heads(
+        session, ctx, [debt.sale_id for debt in debts if debt.sale_id is not None]
+    )
+    today = _today(session, ctx)
+    rows: list[OpenInvoiceRow] = []
+    for debt in debts:
+        head = heads.get(debt.sale_id) if debt.sale_id is not None else None
+        rows.append(
+            OpenInvoiceRow(
+                debt_id=debt.id,
+                sale_id=debt.sale_id,
+                sale_no=head.sale_no if head else None,
+                invoice_date=head.sold_at if head else debt.created_at,
+                principal=to_amount(debt.principal),
+                amount_paid=to_amount(debt.amount_paid),
+                balance=to_amount(debt.balance),
+                due_date=debt.due_date,
+                overdue_days=overdue_days(debt.due_date, today),
+            )
+        )
+    rows.sort(
+        key=lambda row: (
+            -(row.overdue_days or 0),
+            row.invoice_date,
+            str(row.debt_id),
+        )
+    )
+    return OpenInvoicePage(
+        items=rows,
+        balance_total=to_amount(sum((debt.balance for debt in debts), Decimal("0"))),
     )
 
 

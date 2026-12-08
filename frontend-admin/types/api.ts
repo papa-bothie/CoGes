@@ -2193,6 +2193,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/analytics/customers/{customer_id}/open-invoices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Customer Open Invoices
+     * @description Factures non soldées du client, à cocher dans « Encaisser » (ADR 0140).
+     */
+    get: operations["customer_open_invoices_api_v1_analytics_customers__customer_id__open_invoices_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/analytics/customers/{customer_id}/sales": {
     parameters: {
       query?: never;
@@ -4671,6 +4691,8 @@ export interface components {
       owed: components["schemas"]["Amount-Output"] | null;
       /** Owed Since */
       owed_since: string | null;
+      /** Overdue Days */
+      overdue_days?: number | null;
       month_total: components["schemas"]["Amount-Output"];
       /** Month Visits */
       month_visits: number;
@@ -6419,6 +6441,47 @@ export interface components {
     };
     Observation: string;
     /**
+     * OpenInvoicePage
+     * @description Les factures non soldées, les plus en retard d'abord, puis de la plus ancienne à la
+     *     plus récente ; toutes, sans pagination (une boutique en compte quelques dizaines).
+     */
+    OpenInvoicePage: {
+      /** Items */
+      items: components["schemas"]["OpenInvoiceRow"][];
+      balance_total: components["schemas"]["Amount-Output"];
+    };
+    /**
+     * OpenInvoiceRow
+     * @description Une facture non soldée d'un client, telle qu'« Encaisser » la propose (ADR 0140).
+     *
+     *     `sale_id` et `sale_no` sont `null` pour une dette saisie à la main. `overdue_days`
+     *     compte les jours depuis la date promise, dans le fuseau de la boutique : `null` le
+     *     jour promis, avant, ou sans date promise.
+     */
+    OpenInvoiceRow: {
+      /**
+       * Debt Id
+       * Format: uuid
+       */
+      debt_id: string;
+      /** Sale Id */
+      sale_id: string | null;
+      /** Sale No */
+      sale_no: string | null;
+      /**
+       * Invoice Date
+       * Format: date-time
+       */
+      invoice_date: string;
+      principal: components["schemas"]["Amount-Output"];
+      amount_paid: components["schemas"]["Amount-Output"];
+      balance: components["schemas"]["Amount-Output"];
+      /** Due Date */
+      due_date: string | null;
+      /** Overdue Days */
+      overdue_days: number | null;
+    };
+    /**
      * OutboxHealth
      * @description État de l'outbox pour l'entreprise du contexte.
      *
@@ -6758,6 +6821,8 @@ export interface components {
       due_date: string | null;
       /** Last Seen At */
       last_seen_at: string | null;
+      /** Overdue Days */
+      overdue_days?: number | null;
     };
     Phone: string;
     /**
@@ -13916,6 +13981,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CustomerSheet"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  customer_open_invoices_api_v1_analytics_customers__customer_id__open_invoices_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenInvoicePage"];
         };
       };
       /** @description Validation Error */

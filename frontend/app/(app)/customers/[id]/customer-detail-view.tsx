@@ -85,8 +85,16 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
             rubrique="clients"
             label={t.owed}
             value={owes ? formatAmount(data.owed, currency) : t.owesNothing}
-            detail={owes && data.owed_since ? sinceText(data.owed_since, timeZone) : null}
-            detailInk="text-clients-encre"
+            detail={
+              owes && data.overdue_days
+                ? labels.moneyScreens.collect.lateDays(data.overdue_days)
+                : owes && data.owed_since
+                  ? sinceText(data.owed_since, timeZone)
+                  : null
+            }
+            detailInk={
+              owes && data.overdue_days ? "font-semibold text-depenses-encre" : "text-clients-encre"
+            }
           />
         )}
         <SheetTile
