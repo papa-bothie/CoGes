@@ -145,6 +145,15 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/analytics/customers/{customer_id}/sales": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),
+    "/api/v1/analytics/customers/{customer_id}/receipts": CrossTenantCase(
+        parameters={"customer_id": "customer"}
+    ),
+    "/api/v1/settlements/{settlement_id}/receipt": CrossTenantCase(
+        parameters={"settlement_id": "settlement"}
+    ),
+    "/api/v1/settlements/{settlement_id}/receipt/pdf": CrossTenantCase(
+        parameters={"settlement_id": "settlement"}
+    ),
     "/api/v1/analytics/customers/{customer_id}/payments": CrossTenantCase(
         parameters={"customer_id": "customer"}
     ),
@@ -468,6 +477,24 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         "debts",
         {"party_type": "supplier", "supplier_id": supplier_id, "principal": "50000.00"},
     )
+    # Un encaissement client chez Beta, avec son reçu de règlement (ADR 0142).
+    customer_id = _beta_owned(client, beta_token, "customers", {"name": f"Client {marker}"})
+    customer_debt = _beta_owned(
+        client,
+        beta_token,
+        "debts",
+        {"party_type": "customer", "customer_id": customer_id, "principal": "4000.00"},
+    )
+    settlement = client.post(
+        "/api/v1/settlements",
+        headers=_write_headers(beta_token),
+        json={
+            "direction": "inflow",
+            "parts": [{"method": "cash", "amount": "4000"}],
+            "allocations": [{"debt_id": customer_debt, "amount": "4000"}],
+        },
+    )
+    assert settlement.status_code == 201, settlement.text
     quote = client.post(
         "/api/v1/quotes",
         headers=_write_headers(beta_token),
@@ -491,7 +518,8 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         "category": _beta_owned(client, beta_token, "categories", {"name": f"Cat-{marker}"}),
         "product": product_id,
         "product_barcode": barcode,
-        "customer": _beta_owned(client, beta_token, "customers", {"name": f"Client {marker}"}),
+        "customer": customer_id,
+        "settlement": str(settlement.json()["id"]),
         "supplier": supplier_id,
         "movement": movement_id,
         "expense_category": expense_category_id,

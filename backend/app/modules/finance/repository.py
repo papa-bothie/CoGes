@@ -18,6 +18,7 @@ from app.modules.finance.models import (
     PaymentAllocation,
     SaleReturnRefund,
     Settlement,
+    SettlementLine,
 )
 from app.modules.finance.schemas import OFFSET_METHOD
 
@@ -471,6 +472,48 @@ class SettlementRepository(TenantRepository[Settlement]):
 
     model = Settlement
 
+    def receipts_of_customer(
+        self, customer_id: UUID, *, limit: int, offset: int
+    ) -> tuple[Sequence[Settlement], int]:
+        """Les reçus d'un client, du plus récent au plus ancien (ADR 0142)."""
+        where = (
+            Settlement.company_id == self.ctx.company_id,
+            Settlement.customer_id == customer_id,
+            Settlement.receipt_no.is_not(None),
+        )
+        total = self.session.execute(
+            select(func.count()).select_from(Settlement).where(*where)
+        ).scalar_one()
+        rows = (
+            self.session.execute(
+                select(Settlement)
+                .where(*where)
+                .order_by(Settlement.created_at.desc(), Settlement.receipt_no.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+            .scalars()
+            .all()
+        )
+        return rows, int(total)
+
+
+class SettlementLineRepository(TenantRepository[SettlementLine]):
+    """Factures d'un reçu, montants figés (révision 0053, ADR 0142)."""
+
+    model = SettlementLine
+
+    def of_settlement(self, settlement_id: UUID) -> Sequence[SettlementLine]:
+        stmt = (
+            select(SettlementLine)
+            .where(
+                SettlementLine.company_id == self.ctx.company_id,
+                SettlementLine.settlement_id == settlement_id,
+            )
+            .order_by(SettlementLine.position)
+        )
+        return self.session.execute(stmt).scalars().all()
+
 
 class DebtRepository(TenantRepository[Debt]):
     model = Debt
@@ -569,6 +612,15 @@ class DebtRepository(TenantRepository[Debt]):
             .order_by(Debt.created_at, Debt.id)
         )
         return self.session.execute(stmt).scalars().all()
+
+    def open_balance_of_customer(self, customer_id: UUID) -> Decimal:
+        """Ce que le client doit encore, toutes factures ouvertes, lu en base."""
+        stmt = select(func.coalesce(func.sum(Debt.balance), 0)).where(
+            Debt.company_id == self.ctx.company_id,
+            Debt.customer_id == customer_id,
+            Debt.status.in_(OPEN_STATUSES),
+        )
+        return Decimal(self.session.execute(stmt).scalar_one())
 
     def open_debts(self) -> Sequence[Debt]:
         """Dettes ouvertes (ou en partie payées) au solde positif, la plus ancienne d'abord."""

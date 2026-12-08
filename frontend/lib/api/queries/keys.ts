@@ -27,6 +27,10 @@ export const queryKeys = {
     detail: (id: string) => ["delivery-notes", "detail", id] as const,
     remaining: (saleId: string) => ["delivery-notes", "remaining", saleId] as const,
   },
+  /** Reçus de règlement (ADR 0142). */
+  settlements: {
+    receipt: (id: string) => ["settlements", "receipt", id] as const,
+  },
   saleReturns: {
     all: ["sale-returns"] as const,
     detail: (id: string) => ["sale-returns", "detail", id] as const,

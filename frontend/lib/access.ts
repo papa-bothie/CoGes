@@ -61,6 +61,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   // Payer un fournisseur sort de l'argent : « Gérer… les paiements » (ADR 0103).
   "/finance/pay": { allOf: ["debts:read", "payments:create", "payments:update"] },
   "/finance/debts": "debts:read",
+  "/finance/receipts/[id]": "payments:read",
   "/finance/expenses": "expenses:read",
   "/finance/expenses/all": "expenses:read",
 

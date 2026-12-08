@@ -16,7 +16,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from app.core.money import Amount, Quantity
+from app.modules.finance.schemas import StoredPaymentMethod
 from app.modules.inventory.schemas import MovementType, StockReason
+from app.modules.sales.schemas import ReceiptCompany, ReceiptCustomer
 
 #: Longueur maximale d'une plage d'analyse, en jours. Aucun texte ne la fixe ;
 #: la borne existe pour qu'une plage saisie de travers ne balaye pas dix ans de
@@ -691,6 +693,84 @@ class HistoryPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[HistoryLine]
+    page: int
+    page_size: int
+    total: int
+
+
+# ----------------------------------------------------- reçus de règlement (ADR 0142)
+
+
+class SettlementReceiptPart(BaseModel):
+    """Un moyen du règlement : « Espèces 5 000 F » ; annulé, il le dit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    method: StoredPaymentMethod
+    amount: Amount
+    cancelled: bool
+
+
+class SettlementReceiptLine(BaseModel):
+    """Une facture du reçu, telle qu'elle était au moment du règlement."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    debt_id: UUID
+    sale_id: UUID | None
+    #: Numéro et date de la vente (immuables une fois la vente confirmée) ; `None` pour
+    #: une dette saisie à la main.
+    sale_no: str | None
+    invoice_date: datetime | None
+    principal: Amount
+    paid_before: Amount
+    paid_now: Amount
+    balance_after: Amount
+
+
+class SettlementReceipt(BaseModel):
+    """Reçu de règlement `RG-000001` (prompt 47, bloc R ; ADR 0142).
+
+    Montants lus dans le règlement et ses lignes figées, jamais dans les dettes : un reçu
+    réimprimé dit ce qui était vrai au moment du règlement. Seuls l'en-tête de la boutique
+    et l'état « annulé » sont lus au moment de l'affichage.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    settlement_id: UUID
+    receipt_no: str
+    received_at: datetime
+    #: Toutes les parts ont été annulées (ADR 0038) : le reçu porte « ANNULÉ ».
+    cancelled: bool
+    company: ReceiptCompany
+    customer: ReceiptCustomer
+    #: Prénom de qui a encaissé ; `None` si le compte n'existe plus.
+    received_by: str | None
+    parts: list[SettlementReceiptPart]
+    amount: Amount
+    lines: list[SettlementReceiptLine]
+    #: Ce que le client doit encore, toutes factures, juste après ce règlement.
+    balance_after: Amount
+
+
+class ReceiptRow(BaseModel):
+    """Un reçu dans la fiche du client."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    settlement_id: UUID
+    receipt_no: str
+    received_at: datetime
+    amount: Amount
+    cancelled: bool
+    methods: list[StoredPaymentMethod]
+
+
+class ReceiptPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ReceiptRow]
     page: int
     page_size: int
     total: int

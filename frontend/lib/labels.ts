@@ -971,6 +971,31 @@ export const labels = {
     tax: (amount: string) => `Dont TVA : ${amount}`,
     madeWith: "Reçu édité avec CoGes",
     /** Bon de retour : le gabarit du petit ticket (prompt de phase 15, écran 10). */
+    /** Reçu de règlement (prompt 47, bloc R ; ADR 0142). */
+    settlement: {
+      title: (no: string) => `Reçu n° ${no}`,
+      heading: "REÇU DE RÈGLEMENT",
+      cancelled: "REÇU ANNULÉ",
+      received: (date: string) => `Le ${date}`,
+      customer: (name: string) => `Client : ${name}`,
+      by: (name: string) => `Reçu par : ${name}`,
+      invoice: (no: string) => `Facture n° ${no}`,
+      manualDebt: "Dette",
+      of: (date: string) => ` du ${date}`,
+      principal: "Montant",
+      paidBefore: "Déjà payé",
+      paidNow: "Payé ce jour",
+      rest: "Reste",
+      partCancelled: (method: string) => `${method} (annulé)`,
+      total: "MONTANT REÇU",
+      balance: "RESTE DÛ",
+      back: "Retour à la fiche",
+      view: "Voir le reçu",
+      list: "Ses reçus",
+      none: "Aucun reçu pour l’instant.",
+      share: (shop: string, no: string, amount: string, rest: string) =>
+        `Reçu n° ${no} de ${shop} : ${amount} reçus. Reste dû : ${rest}. Merci.`,
+    },
     slip: {
       title: (no: string) => `Bon de retour n° ${no}`,
       heading: "BON DE RETOUR",
