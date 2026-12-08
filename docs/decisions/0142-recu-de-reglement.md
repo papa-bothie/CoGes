@@ -83,3 +83,22 @@ Comment figer le contenu :
   « annulé », et le nouvel encaissement a son propre numéro.
 - Registres : trois routes dans `CROSS_TENANT_ROUTES`, `/finance/receipts/[id]` dans
   `lib/access.ts`.
+
+## Complément du 2026-12-08 : format A4 à l'écran
+
+Constat en test local : l'écran du reçu ne montrait que le ticket, son style d'impression
+était figé à `@page { size: 80mm auto }` et le PDF prenait le format des Réglages sans
+choix possible. Corrigé sur le modèle du reçu d'une vente :
+
+- choix « Petit ticket (caisse) / Format A4 » (`FormatChoice`, `aria-pressed`) ; par
+  défaut le format des Réglages (`receipt_format`), sinon `?format=` ;
+  `useReceiptFormat`, `A4_PAGE`, `TICKET_PAGE` et `printPage` mis en commun dans
+  `app/(app)/sales/receipt-format.tsx` (reçu de vente, reçu, pièce) ;
+- aperçu A4 au modèle de la facture (`settlement-document.tsx`, commun avec la pièce de
+  l'ADR 0144) : en-tête de la boutique (`A4ShopHeader`, sorti de la facture), « REÇU »,
+  numéro `RG-…`, date et heure, « Reçu de », tableau des factures (montant, déjà payé,
+  payé ce jour, reste), moyens, montant reçu, reste dû, « REÇU ANNULÉ » en clair et en
+  tampon, numéro de page par `@page` ;
+- « Télécharger » et « Partager » envoient le format montré. Le PDF A4 du serveur était
+  déjà une vraie feuille A4 (`pdf_a4.render_a4`) : aucun changement côté serveur, test
+  pypdf ajouté (taille 595 × 842 pt, colonnes, lignes, total, « Page 1/1 »).

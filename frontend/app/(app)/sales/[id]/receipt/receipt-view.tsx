@@ -1,14 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Mail, MapPin, MessageCircle, Phone, Printer } from "lucide-react";
-import Image from "next/image";
+import { ArrowLeft, MessageCircle, Printer } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { ErrorState } from "@/components/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCompanyLocale, useMe } from "@/hooks/use-me";
+import { useCompanyLocale } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
@@ -29,10 +27,16 @@ import { pdfFromResponse } from "@/lib/pdf-share";
 import { receiptText, whatsappLink } from "@/lib/whatsapp";
 
 import { PdfActions } from "../../pdf-actions";
-import { ReceiptRow, ShopLogo, TicketHeader } from "../../receipt-parts";
+import { FormatChoice, printPage, useReceiptFormat } from "../../receipt-format";
+import {
+  A4MadeWith,
+  A4ShopHeader,
+  CancelledStamp,
+  ReceiptRow,
+  TicketHeader,
+} from "../../receipt-parts";
 
 type Receipt = Schemas["ReceiptRead"];
-type Format = "ticket" | "a4";
 
 const t = labels.receipt;
 
@@ -41,15 +45,6 @@ const BUTTON = cn(
   "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
 );
 const SECONDARY = cn(BUTTON, "border-2 border-input bg-card text-foreground hover:bg-voile");
-
-/**
- * Impression : la facture A4 numérote ses pages (« Page 1/2 ») dans la marge basse —
- * Chrome et Edge ; le PDF du serveur le fait partout (bloc T). Le ticket suit la bande.
- */
-const A4_PAGE = `@media print { @page { size: A4; margin: 12mm 12mm 16mm;
-  @bottom-right { content: "${labels.receipt.page} " counter(page) "/" counter(pages);
-  font: 10px sans-serif; } } }`;
-const TICKET_PAGE = "@media print { @page { size: 80mm auto; margin: 4mm; } }";
 
 /** Ce qui ne vient pas du reçu : l'échéance de la dette et le moyen du premier paiement. */
 type Extras = { dueDate: string | null; method: string | null };
@@ -61,15 +56,9 @@ type Extras = { dueDate: string | null; method: string | null };
  * sans barres, et `@page` suit le format choisi. Tampon « VENTE ANNULÉE » si la vente l'est.
  */
 export function ReceiptView({ saleId }: { saleId: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
   const { timeZone } = useCompanyLocale();
-  const { data: me } = useMe();
   // Sans choix dans l'adresse, le reçu réglé dans « Ma boutique » (écran 24, ADR 0075).
-  const fallback: Format = me?.company.receipt_format ?? "ticket";
-  const requested = params.get("format");
-  const format: Format = requested === "a4" || requested === "ticket" ? requested : fallback;
+  const { format, setFormat } = useReceiptFormat();
 
   const receipt = useQuery({
     queryKey: queryKeys.sales.receipt(saleId),
@@ -81,9 +70,6 @@ export function ReceiptView({ saleId }: { saleId: string }) {
     queryFn: () =>
       unwrap(api.GET("/api/v1/sales/{sale_id}", { params: { path: { sale_id: saleId } } })),
   });
-
-  const setFormat = (next: Format) =>
-    router.replace(next === fallback ? pathname : `${pathname}?format=${next}`, { scroll: false });
 
   const data = receipt.data;
   const firstPayment = data?.payments.find(
@@ -105,7 +91,7 @@ export function ReceiptView({ saleId }: { saleId: string }) {
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-[18px]">
-      <style>{format === "a4" ? A4_PAGE : TICKET_PAGE}</style>
+      <style>{printPage(format)}</style>
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <Link href={`/sales/${saleId}`} className={SECONDARY}>
           <ArrowLeft className="size-[22px]" aria-hidden />
@@ -117,25 +103,7 @@ export function ReceiptView({ saleId }: { saleId: string }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-carte border border-border bg-card p-3.5 print:hidden">
-        <div role="group" aria-label={t.format} className="flex flex-wrap gap-2">
-          {(["ticket", "a4"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={format === value}
-              onClick={() => setFormat(value)}
-              className={cn(
-                "min-h-bouton rounded-champ border-2 px-5 text-[17px] font-bold",
-                "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                format === value
-                  ? "border-ventes bg-ventes text-primary-foreground"
-                  : "border-input bg-card text-foreground hover:bg-voile",
-              )}
-            >
-              {value === "ticket" ? t.ticket : t.a4}
-            </button>
-          ))}
-        </div>
+        <FormatChoice format={format} onChange={setFormat} />
         <div className="ml-auto flex flex-wrap gap-2">
           <button
             type="button"
@@ -188,22 +156,6 @@ export function ReceiptView({ saleId }: { saleId: string }) {
           <Invoice receipt={data} extras={extras} timeZone={timeZone} />
         )}
       </div>
-    </div>
-  );
-}
-
-function Stamp({ big = false }: { big?: boolean }) {
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-[18deg] border-recu-encre bg-recu-papier/85 tracking-[0.08em] text-recu-encre",
-        big
-          ? "top-[40%] border-4 px-6 py-2 text-[44px] font-extrabold"
-          : "top-[45%] border-3 px-3.5 py-1.5 text-[22px] font-bold",
-      )}
-    >
-      {t.cancelled}
     </div>
   );
 }
@@ -323,7 +275,7 @@ function Ticket({
         <div className="text-center whitespace-pre-line">{receipt.company.receipt_footer}</div>
       )}
       <div className="mt-2 text-center text-[11px]">{t.madeWith}</div>
-      {cancelled && <Stamp />}
+      {cancelled && <CancelledStamp text={t.cancelled} />}
     </article>
   );
 }
@@ -354,29 +306,6 @@ function Totals({ receipt, invoice = false }: { receipt: Receipt; invoice?: bool
         </div>
       )}
     </>
-  );
-}
-
-function logoInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((word) => word.charAt(0).toLocaleUpperCase("fr-FR"))
-    .join("");
-}
-
-/** Pastille ronde claire cerclée de filet, icône d'accent, devant une coordonnée de
- * l'en-tête (modèle de facture ; lot A, ADR 0130). */
-function Pastille({ icon: Icon }: { icon: typeof Phone }) {
-  return (
-    <span
-      aria-hidden
-      data-pastille
-      className="flex size-7 shrink-0 items-center justify-center rounded-full border border-facture-filet bg-facture-accent-clair text-facture-accent"
-    >
-      <Icon className="size-4" />
-    </span>
   );
 }
 
@@ -423,42 +352,7 @@ function Invoice({
       aria-label={t.title(displayNumber(receipt.sale_no))}
       className="papier relative box-border w-[794px] max-w-full bg-recu-papier px-5 pt-8 pb-10 text-[15px] leading-normal text-recu-encre shadow-[0_2px_10px_var(--color-recu-ombre)] [print-color-adjust:exact] sm:px-14 sm:pt-12 sm:pb-12 print:w-auto print:p-0 print:shadow-none"
     >
-      <header className="flex flex-wrap items-center justify-between gap-6 border-b-2 border-facture-filet pb-4">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <ShopLogo company={company} className="max-h-16 max-w-44 shrink-0" />
-          {!company.logo_updated_at && (
-            <div
-              aria-hidden
-              className="flex size-14 shrink-0 items-center justify-center rounded-full border-2 border-facture-filet bg-facture-accent-clair text-xl font-extrabold text-facture-accent"
-            >
-              {logoInitials(company.name)}
-            </div>
-          )}
-          <div className="text-xl font-extrabold text-facture-accent">{company.name}</div>
-        </div>
-        {(company.phone || company.address || company.email) && (
-          <ul aria-label={t.contacts} className="flex flex-wrap gap-x-7 gap-y-2 text-[14px]">
-            {company.phone && (
-              <li className="flex items-center gap-2">
-                <Pastille icon={Phone} />
-                {company.phone}
-              </li>
-            )}
-            {company.address && (
-              <li className="flex max-w-64 items-center gap-2">
-                <Pastille icon={MapPin} />
-                {company.address}
-              </li>
-            )}
-            {company.email && (
-              <li className="flex items-center gap-2 break-all">
-                <Pastille icon={Mail} />
-                {company.email}
-              </li>
-            )}
-          </ul>
-        )}
-      </header>
+      <A4ShopHeader company={company} />
 
       <div className="mt-7 flex flex-wrap items-start justify-between gap-6">
         <section aria-labelledby="facture-de" className="min-w-0">
@@ -628,23 +522,13 @@ function Invoice({
           {company.receipt_footer && (
             <div className="mt-3 whitespace-pre-line text-recu-gris">{company.receipt_footer}</div>
           )}
-          <div className="mt-2.5 flex items-center gap-1.5 text-xs text-recu-gris">
-            {t.invoiceMadeWith}
-            <Image
-              src="/brand/coges-wordmark.png"
-              alt="CoGes"
-              width={51}
-              height={12}
-              unoptimized
-              style={{ width: 51, height: 12 }}
-            />
-          </div>
+          <A4MadeWith text={t.invoiceMadeWith} />
         </div>
         <div className="flex h-28 min-w-[220px] items-start justify-center rounded-[10px] border-2 border-recu-filet pt-2 text-recu-gris">
           <span>{t.signature}</span>
         </div>
       </footer>
-      {cancelled && <Stamp big />}
+      {cancelled && <CancelledStamp text={t.cancelled} big />}
     </article>
   );
 }

@@ -69,3 +69,14 @@ un relevé de ce que la boutique doit au fournisseur, sans relance WhatsApp.
 - Les anciens paiements fournisseurs (avant 0055) n'ont pas de pièce ; ils restent dans
   « Vos paiements ».
 - À déployer : révision 0055, après 0052 à 0054.
+
+## Complément du 2026-12-08 : format A4 à l'écran
+
+La pièce `PF-…` reçoit le même correctif que le reçu (ADR 0142, complément) : choix
+« Petit ticket / Format A4 » gardé dans `?format=`, impression au format choisi, aperçu
+A4 au gabarit commun (« PAIEMENT FOURNISSEUR », « Payé à », tableau des livraisons avec
+leurs articles, montant payé, reste à payer, « PAIEMENT ANNULÉ »), PDF au format montré.
+Le PDF A4 du serveur était déjà juste (test pypdf : taille, colonnes, total, annulé).
+Relevés client et fournisseur : leur PDF est une vraie feuille A4 (taille vérifiée par
+pypdf) ; l'écran n'a pas de bouton « Imprimer » ni de style `@page`, l'impression passe
+par le PDF.

@@ -1,13 +1,28 @@
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { api } from "@/lib/api/client";
 import { renderWithClient } from "@/test/render";
 
 import { SupplierPaymentSlipView } from "./supplier-payment-slip-view";
 
+let search = "";
+let settings: "ticket" | "a4" = "ticket";
+const replace = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace }),
+  usePathname: () => "/finance/payments/st1",
+  useSearchParams: () => new URLSearchParams(search),
+}));
 vi.mock("@/hooks/use-me", () => ({
   useCompanyLocale: () => ({ currency: "XOF", timeZone: "Africa/Dakar" }),
-  useMe: () => ({ data: { company: { receipt_format: "a4" } } }),
+  useMe: () => ({ data: { company: { receipt_format: settings } } }),
+}));
+vi.mock("@/lib/files", () => ({ saveBlob: vi.fn() }));
+vi.mock("@/lib/pdf-share", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/pdf-share")>()),
+  pdfFromResponse: vi.fn(async () => ({ blob: new Blob(["%PDF"]), filename: "Paiement.pdf" })),
 }));
 
 const SLIP = {
@@ -51,6 +66,14 @@ vi.mock("@/lib/api/client", () => ({
   unwrap: async <T,>(promise: Promise<T>) => promise,
 }));
 
+beforeEach(() => {
+  current = SLIP;
+  search = "";
+  settings = "ticket";
+  replace.mockReset();
+  vi.mocked(api.GET).mockClear();
+});
+
 describe("Pièce de paiement fournisseur (ADR 0144)", () => {
   it("dit chaque livraison, les moyens, le montant payé et le reste à payer", async () => {
     current = SLIP;
@@ -83,5 +106,52 @@ describe("Pièce de paiement fournisseur (ADR 0144)", () => {
     const slip = await screen.findByRole("article", { name: "Paiement n° 3" });
     expect(within(slip).getByText("PAIEMENT ANNULÉ")).toBeInTheDocument();
     expect(within(slip).getByText("Espèces (annulé)")).toBeInTheDocument();
+  });
+});
+
+describe("Pièce de paiement en A4 (correctif des blocs R et E)", () => {
+  it("A4 des Réglages : livraisons réglées en tableau, moyens, total et reste", async () => {
+    settings = "a4";
+    renderWithClient(<SupplierPaymentSlipView settlementId="st1" />);
+    const slip = await screen.findByRole("article", { name: "Paiement n° 3" });
+    const inside = within(slip);
+    expect(
+      within(screen.getByRole("group", { name: "Format" })).getByRole("button", {
+        name: "Format A4",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(inside.getByText("PF-000003")).toBeInTheDocument();
+    expect(inside.getByText("Payé à")).toBeInTheDocument();
+    expect(inside.getByText("Grossiste Diop")).toBeInTheDocument();
+    expect(inside.getAllByRole("columnheader")[0]).toHaveTextContent("Livraison");
+    const line = inside.getByTestId("settlement-line");
+    expect(within(line).getByText("Riz brisé, Huile Niinal")).toBeInTheDocument();
+    expect(within(line).getByText("20/11/2026")).toBeInTheDocument();
+    expect(inside.getByText("Montant payé").nextSibling).toHaveTextContent(/^8\s000\sF$/);
+    expect(inside.getByText("Reste à payer après ce paiement").nextSibling).toHaveTextContent(
+      /^4\s000\sF$/,
+    );
+    expect(inside.queryByText(/Facture/)).toBeNull();
+  });
+
+  it("?format=a4 : le PDF demandé est l'A4", async () => {
+    search = "format=a4";
+    renderWithClient(<SupplierPaymentSlipView settlementId="st1" />);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger le PDF" }));
+    await waitFor(() =>
+      expect(api.GET).toHaveBeenCalledWith("/api/v1/settlements/{settlement_id}/payment-slip/pdf", {
+        params: { path: { settlement_id: "st1" }, query: { format: "a4" } },
+        parseAs: "blob",
+      }),
+    );
+  });
+
+  it("un paiement annulé est marqué « PAIEMENT ANNULÉ » sur la feuille A4", async () => {
+    settings = "a4";
+    current = { ...SLIP, cancelled: true };
+    renderWithClient(<SupplierPaymentSlipView settlementId="st1" />);
+    const slip = await screen.findByRole("article", { name: "Paiement n° 3" });
+    expect(within(slip).getAllByText("PAIEMENT ANNULÉ")).toHaveLength(2);
   });
 });
