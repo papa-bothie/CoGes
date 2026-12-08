@@ -971,6 +971,27 @@ export const labels = {
       totalDebit: "Total livré",
       totalCredit: "Total payé",
     },
+    /** Feuille A4 imprimée depuis l'écran, au modèle du PDF (ADR 0143, complément). */
+    sheet: {
+      title: "RELEVÉ DE COMPTE",
+      supplierTitle: "RELEVÉ FOURNISSEUR",
+      partyBox: "Client",
+      supplierPartyBox: "Fournisseur",
+      openingBalance: "Solde au début",
+      region: "Mouvements du relevé",
+      columns: {
+        date: "Date",
+        operation: "Opération",
+        debit: "Facturé",
+        credit: "Réglé",
+        supplierDebit: "Livré",
+        supplierCredit: "Payé",
+        rest: "Reste",
+      },
+      closingTitle: "Merci pour votre confiance",
+      supplierClosingTitle: "Document interne",
+      madeWith: "Relevé édité avec",
+    },
   },
   receipt: {
     title: (no: string) => `Reçu de la vente n° ${no}`,

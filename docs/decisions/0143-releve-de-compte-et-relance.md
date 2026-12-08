@@ -63,3 +63,19 @@ automatique.
 - Registres : trois routes dans `CROSS_TENANT_ROUTES`, la relance dans le registre des
   écritures critiques, `/customers/[id]/statement` dans `lib/access.ts`.
 - Un relevé est une lecture : il n'est ni numéroté ni gardé ; le PDF se refait à la demande.
+
+## Complément du 2026-12-08 : « Imprimer » sur le relevé
+
+L'écran du relevé n'avait que le PDF. Il reçoit un bouton « Imprimer » :
+
+- style `@page` A4 commun avec les reçus (`A4_PAGE` de `receipt-format.tsx`), pages
+  numérotées en bas (« Page n/N », Chrome et Edge) ;
+- à l'impression, le lien de retour, le titre, les champs de date, « Imprimer » et les
+  boutons du PDF sont cachés, ainsi que la carte de l'écran ; une feuille A4 absente de
+  l'écran (`StatementSheet`, `hidden print:block`) paraît seule, au modèle du PDF : en-tête
+  de la boutique (`A4ShopHeader`, logo, coordonnées, filet vert), « RELEVÉ DE COMPTE »,
+  période, solde au début et reste dû à la fin dans l'en-tête, la personne, le tableau
+  (date, opération, facturé, réglé, reste ; en-tête répété, ligne jamais coupée), les
+  totaux ;
+- Vitest (bouton, `@page`, éléments cachés, en-tête et tableau, mots du fournisseur) et
+  e2e `releves-imprimer` (360 et 1280 px, axe, média `print` émulé).
