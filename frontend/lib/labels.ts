@@ -365,6 +365,8 @@ export const labels = {
     receivables: "Les clients vous doivent",
     receivablesShort: "On vous doit",
     receivablesHint: (count: number) => `${count} client${count > 1 ? "s" : ""} · Encaisser`,
+    /** Tuile des dettes sans lien (droit « dettes » de l'accueil seul, ADR 0146). */
+    receivablesCount: (count: number) => `${count} client${count > 1 ? "s" : ""}`,
     stockWatch: "Stock à surveiller",
     stockWatchShort: "À surveiller",
     stockCount: (count: number) => `${count} article${count > 1 ? "s" : ""}`,
@@ -2284,6 +2286,13 @@ export const labels = {
         `${line} : ${role}, en partie. Toucher pour donner toute la ligne`,
       partialHint:
         "« En partie » : ce rôle a une partie des droits de la ligne. Touchez la case pour lui donner toute la ligne, une seconde fois pour la retirer.",
+      /** Intertitres de la grille (ADR 0146), par clé de groupe du serveur. */
+      groups: {
+        home: {
+          title: "Sur l'accueil",
+          hint: "Le chiffre seul, sans ouvrir « Argent » ni « Encaisser ». « Voir l'argent » les donne déjà.",
+        },
+      } as Record<string, { title: string; hint: string } | undefined>,
     },
     history: {
       title: "Historique de ce qui a été fait",

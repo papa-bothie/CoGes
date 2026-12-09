@@ -4157,6 +4157,8 @@ export interface components {
       permissions: string[];
       /** Locked */
       locked: boolean;
+      /** Group */
+      group?: string | null;
     };
     /**
      * AcquiredRightsUpdate
@@ -5067,7 +5069,7 @@ export interface components {
       watch_stock: components["schemas"]["WatchStock"][];
       watch_debt: components["schemas"]["WatchDebt"] | null;
       /** Revenue Trend */
-      revenue_trend: components["schemas"]["RevenuePoint"][];
+      revenue_trend: components["schemas"]["RevenuePoint"][] | null;
       /** Recent Sales */
       recent_sales: components["schemas"]["RecentSale"][];
       /** Active Alerts */

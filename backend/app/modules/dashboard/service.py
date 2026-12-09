@@ -57,16 +57,18 @@ def invalidate(company_id: UUID) -> None:
     cache.invalidate(company_id, CACHE_KEY)
 
 
-#: Champs réservés à un droit : sans lui, ils partent à `null` (ADR 0087). La marge
-#: suit `analytics:read` (ADR 0030), ce qui est dû `debts:read` (ADR 0072), la caisse
-#: le droit de `/analytics/cash`, où elle se détaille.
-RESTRICTED_FIELDS: dict[str, str] = {
-    "estimated_margin_month": "analytics:read",
-    "unknown_cost_products": "analytics:read",
-    "cash_on_hand": "analytics:read",
-    "receivables_open": "debts:read",
-    "receivables_customer_count": "debts:read",
-    "watch_debt": "debts:read",
+#: Champs réservés : sans **l'un** des droits nommés, ils partent à `null`, jamais à 0
+#: (ADR 0087). La marge suit `analytics:read` (ADR 0030), ce qui est dû `debts:read`
+#: (ADR 0072), la caisse le droit de `/analytics/cash`, où elle se détaille. Les droits
+#: `dashboard:*` (ADR 0146) donnent le chiffre de l'accueil seul, et aucun écran.
+RESTRICTED_FIELDS: dict[str, tuple[str, ...]] = {
+    "estimated_margin_month": ("analytics:read",),
+    "unknown_cost_products": ("analytics:read",),
+    "cash_on_hand": ("analytics:read", "dashboard:cash"),
+    "receivables_open": ("debts:read", "dashboard:receivables"),
+    "receivables_customer_count": ("debts:read", "dashboard:receivables"),
+    "watch_debt": ("debts:read", "dashboard:receivables"),
+    "revenue_trend": ("dashboard:trend",),
 }
 
 
@@ -105,8 +107,8 @@ def _for_viewer(session: Session, ctx: TenantContext, shared: Dashboard) -> Dash
     """Les alertes de la personne, et rien de ce que ses droits ne lui ouvrent pas."""
     update: dict[str, object] = {
         field: None
-        for field, permission in RESTRICTED_FIELDS.items()
-        if not ctx.has_permission(permission)
+        for field, permissions in RESTRICTED_FIELDS.items()
+        if not any(ctx.has_permission(permission) for permission in permissions)
     }
     update["active_alerts"] = _active_alerts(session, ctx)
     return shared.model_copy(update=update)

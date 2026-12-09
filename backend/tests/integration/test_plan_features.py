@@ -43,7 +43,14 @@ pytestmark = pytest.mark.usefixtures("app_bound_to_test_database")
 
 #: La source partagée du front (vitrine et « Mon abonnement ») : un seul endroit.
 #: Ressources nées après la révision 0042 (ADR 0136).
-NEWER_RESOURCES = ("quotes:", "deliveries:")
+NEWER_RESOURCES = (
+    "quotes:",
+    "deliveries:",
+    # Révision 0056 (ADR 0146) : les chiffres de l'accueil, codes entiers.
+    "dashboard:cash",
+    "dashboard:receivables",
+    "dashboard:trend",
+)
 OFFERS_JSON = BACKEND_ROOT.parent / "frontend" / "content" / "offres.json"
 
 IMPORT_ROUTES = (

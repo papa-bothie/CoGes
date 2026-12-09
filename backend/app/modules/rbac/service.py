@@ -21,6 +21,7 @@ from app.core.errors import (
 from app.core.tenancy import TenantContext
 from app.modules.rbac.matrix import (
     ABILITIES,
+    ABILITY_GROUPS,
     GRID_ROLES,
     LOCKED_ABILITIES,
     MANAGER,
@@ -407,7 +408,11 @@ def ability_grid(session: Session, ctx: TenantContext) -> AbilityGrid:
     return AbilityGrid(
         abilities=[
             AbilityRead(
-                key=key, label=label, permissions=sorted(needed), locked=key in LOCKED_ABILITIES
+                key=key,
+                label=label,
+                permissions=sorted(needed),
+                locked=key in LOCKED_ABILITIES,
+                group=ABILITY_GROUPS.get(key),
             )
             for key, (label, needed) in ABILITIES.items()
         ],

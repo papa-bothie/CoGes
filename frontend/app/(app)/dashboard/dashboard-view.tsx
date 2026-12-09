@@ -65,8 +65,10 @@ function quantity(value: string, unit: string): string {
  * Accueil de la maquette v2 (écran 01) ; sous 768 px, la version téléphone (écran 26) :
  * tuiles en 2 × 2, trois dernières ventes, sans graphique ni carte « À surveiller ».
  *
- * Chaque tuile ne s'affiche qu'à qui peut ouvrir la rubrique où elle mène : le vendeur voit
- * ses ventes, pas la caisse ni les dettes (le serveur reste juge de chaque lecture).
+ * Chaque tuile ne s'affiche qu'à qui peut ouvrir la rubrique où elle mène, ou à qui le gérant a
+ * donné le chiffre seul dans « Qui peut faire quoi » (ADR 0146) : la tuile montre alors le
+ * chiffre sans être un lien. Le serveur reste juge : un chiffre refusé arrive à `null`, et
+ * une tuile sans chiffre n'est pas affichée. Le graphique de la semaine suit le même droit.
  */
 export function DashboardView() {
   const { timeZone, currency } = useCompanyLocale();
@@ -106,6 +108,9 @@ export function DashboardView() {
     sell: opens("/sales/new"),
   };
 
+  // Le graphique : la réponse le dit (`null` sans `dashboard:trend`) ; en attendant, le droit.
+  const showsTrend = data ? data.revenue_trend !== null : can(permissions, "dashboard:trend");
+
   const tiles =
     data &&
     [
@@ -128,9 +133,10 @@ export function DashboardView() {
         short: t.cash,
         value: money(data.cash_on_hand),
         detail: t.cashHint,
-        href: TILE_LINKS.cash,
-        // Le serveur ne l'envoie qu'avec `analytics:read` (ADR 0087).
-        visible: show.cash && data.cash_on_hand !== null,
+        // Le serveur ne l'envoie qu'avec `analytics:read` ou `dashboard:cash` (ADR 0087,
+        // 0146) ; un lien seulement si « Argent » est permis.
+        href: show.cash ? TILE_LINKS.cash : undefined,
+        visible: data.cash_on_hand !== null,
       },
       {
         key: "receivables",
@@ -139,9 +145,12 @@ export function DashboardView() {
         label: t.receivables,
         short: t.receivablesShort,
         value: money(data.receivables_open),
-        detail: t.receivablesHint(data.receivables_customer_count ?? 0),
-        href: TILE_LINKS.receivables,
-        visible: show.receivables && data.receivables_open !== null,
+        detail: (show.receivables ? t.receivablesHint : t.receivablesCount)(
+          data.receivables_customer_count ?? 0,
+        ),
+        // `debts:read` ou `dashboard:receivables` ; un lien seulement si « Encaisser » l'est.
+        href: show.receivables ? TILE_LINKS.receivables : undefined,
+        visible: data.receivables_open !== null,
       },
       {
         key: "stock",
@@ -225,7 +234,7 @@ export function DashboardView() {
       </div>
 
       <div className="hidden flex-wrap items-stretch gap-4 md:flex">
-        <WeekCard data={data} currency={currency} />
+        {showsTrend && <WeekCard data={data} currency={currency} />}
         <WatchCard data={data} currency={currency} />
       </div>
 
@@ -235,7 +244,7 @@ export function DashboardView() {
 }
 
 function WeekCard({ data, currency }: { data: Dashboard | undefined; currency: string }) {
-  const week = data?.revenue_trend.slice(-WEEK_DAYS) ?? [];
+  const week = data?.revenue_trend?.slice(-WEEK_DAYS) ?? [];
   const total = sumDecimals(week.map((point) => point.net_revenue));
   return (
     <section className="min-w-0 flex-[3_1_520px] rounded-carte border border-border bg-card p-carte">

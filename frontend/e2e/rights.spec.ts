@@ -22,6 +22,9 @@ const MENU = ["Accueil", "Vendre", "Stock", "Clients", "Argent"] as const;
 /** Lignes du comptable par défaut (matrice de l'ADR 0007), rétablies à la fin. */
 const ACCOUNTANT_DEFAULT = [
   "base",
+  "home_cash",
+  "home_receivables",
+  "home_trend",
   "see",
   "see_money",
   "collect_debt",

@@ -575,7 +575,10 @@ def test_the_support_role_is_reads_only_and_never_in_the_database(
             text("SELECT count(*) FROM roles WHERE name = :name"), {"name": matrix.SUPPORT_READONLY}
         ).scalar_one()
     assert catalogue >= matrix.SUPPORT_READONLY_PERMISSIONS
-    assert all(code.endswith(":read") for code in matrix.SUPPORT_READONLY_PERMISSIONS)
+    assert all(
+        code.endswith(":read") or code in support_access.DASHBOARD_FIGURES
+        for code in matrix.SUPPORT_READONLY_PERMISSIONS
+    )
     assert "notifications:read" not in matrix.SUPPORT_READONLY_PERMISSIONS
     assert matrix.SUPPORT_READONLY not in matrix.SYSTEM_ROLES
     assert stored == 0

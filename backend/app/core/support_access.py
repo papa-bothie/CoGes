@@ -22,6 +22,11 @@ ROLE: Final = "support_readonly"
 DISPLAY_NAME: Final = "Équipe CoGes (support)"
 ROLE_LABEL: Final = "Support CoGes, lecture seule"
 
+#: Les chiffres de l'accueil (ADR 0146) : des lectures qui portent un verbe à elles.
+DASHBOARD_FIGURES: Final[frozenset[str]] = frozenset(
+    {"dashboard:cash", "dashboard:receivables", "dashboard:trend"}
+)
+
 #: Des lectures, et rien d'autre. Sans `notifications:read` (le fil est personnel, le
 #: support n'est personne) ni exports (un export écrit un fichier et une ligne d'audit).
 PERMISSIONS: Final[frozenset[str]] = frozenset(
@@ -32,6 +37,7 @@ PERMISSIONS: Final[frozenset[str]] = frozenset(
         "company:read",
         "customers:read",
         "dashboard:read",
+        *DASHBOARD_FIGURES,
         "debts:read",
         "deliveries:read",
         "expenses:read",
