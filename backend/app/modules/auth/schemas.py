@@ -98,6 +98,8 @@ class MeCompany(BaseModel):
     currency: str
     timezone: str
     tax_enabled: bool
+    #: Mode de TVA (ADR 0147) : `none`, `all` ou `business`.
+    tax_mode: Literal["none", "all", "business"] = "all"
     #: Reçu ouvert par défaut après une vente (écran 24, ADR 0075).
     receipt_format: Literal["ticket", "a4"]
 

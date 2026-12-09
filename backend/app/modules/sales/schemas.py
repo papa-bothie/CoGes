@@ -106,6 +106,9 @@ class SaleUpdate(BaseModel):
 
     customer_id: UUID | None = None
     sold_at: ZonedDatetime | None = None
+    #: « Avec TVA », pour cette vente seulement (mode « clients entreprises », ADR 0147).
+    #: Changer de client la remet à la case de son nouveau client.
+    with_vat: bool | None = None
 
 
 class SaleItemCreate(BaseModel):
@@ -290,6 +293,19 @@ class SaleRead(BaseModel):
     #: Moyens encaissés à la confirmation, vivants, un par moyen, dans l'ordre (liste
     #: seulement, « Dernières ventes », ADR 0145) ; vide pour une vente à crédit.
     payment_methods: list[PaymentMethod] = []
+    #: « Avec TVA » (mode « clients entreprises », ADR 0147) : le prix affiché est hors
+    #: taxe, la TVA s'ajoute. `null` hors de ce mode ; figé à la confirmation.
+    with_vat: bool | None = None
+
+
+class TaxLine(BaseModel):
+    """Une ligne « TVA (18 %) » du récapitulatif : un taux, sa base hors taxe, sa TVA."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rate: Rate
+    base: Amount
+    tax: Amount
 
 
 class SaleDetail(SaleRead):
@@ -300,6 +316,8 @@ class SaleDetail(SaleRead):
     items: list[SaleItemRead]
     payments: list[PaymentRead]
     debt: DebtRead | None
+    #: TVA par taux, du plus petit au plus grand, taux nuls exclus (ADR 0147).
+    tax_breakdown: list[TaxLine] = []
 
 
 class CustomerChoice(BaseModel):
@@ -390,6 +408,9 @@ class ReceiptCustomer(BaseModel):
     name: str
     #: Pour envoyer le reçu par WhatsApp (ADR 0070).
     phone: str | None
+    #: Numéros du client entreprise, sur la facture s'ils sont renseignés (ADR 0147).
+    ninea: str | None = None
+    trade_register: str | None = None
 
 
 class ReceiptLine(BaseModel):
@@ -456,6 +477,9 @@ class ReceiptRead(BaseModel):
     corrected: bool = False
     #: Du plus ancien au plus récent.
     returns: list[ReceiptReturn]
+    #: « Avec TVA » : la facture montre Total HT, TVA par taux et Total TTC (ADR 0147).
+    with_vat: bool | None = None
+    tax_breakdown: list[TaxLine] = []
 
 
 # --------------------------------------------------------- retours et remboursements

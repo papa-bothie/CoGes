@@ -4864,6 +4864,13 @@ export interface components {
       /** Email */
       email?: string | null;
       credit_limit?: components["schemas"]["CreditLimit-Input"] | null;
+      /**
+       * Vat Liable
+       * @default false
+       */
+      vat_liable: boolean;
+      ninea?: components["schemas"]["Ninea"] | null;
+      trade_register?: components["schemas"]["TradeRegister"] | null;
     };
     /** CustomerPage */
     CustomerPage: {
@@ -4900,6 +4907,15 @@ export interface components {
       created_at: string;
       /** Last Reminded At */
       last_reminded_at?: string | null;
+      /**
+       * Vat Liable
+       * @default false
+       */
+      vat_liable: boolean;
+      /** Ninea */
+      ninea?: string | null;
+      /** Trade Register */
+      trade_register?: string | null;
     };
     /** CustomerSalePage */
     CustomerSalePage: {
@@ -5013,6 +5029,10 @@ export interface components {
       /** Email */
       email?: string | null;
       credit_limit?: components["schemas"]["CreditLimit-Input"] | null;
+      /** Vat Liable */
+      vat_liable?: boolean | null;
+      ninea?: components["schemas"]["Ninea"] | null;
+      trade_register?: components["schemas"]["TradeRegister"] | null;
     };
     /**
      * DailyCashPoint
@@ -6251,6 +6271,12 @@ export interface components {
       /** Tax Enabled */
       tax_enabled: boolean;
       /**
+       * Tax Mode
+       * @default all
+       * @enum {string}
+       */
+      tax_mode: "none" | "all" | "business";
+      /**
        * Receipt Format
        * @enum {string}
        */
@@ -6611,6 +6637,11 @@ export interface components {
        */
       is_stock_tracked: boolean;
       default_tax_rate?: components["schemas"]["TaxRate-Input"] | null;
+      /**
+       * Tax Exempt
+       * @default false
+       */
+      tax_exempt: boolean;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       unit_price: components["schemas"]["SellingPrice-Input"];
       cost_price?: components["schemas"]["CostPrice-Input"] | null;
@@ -6663,6 +6694,7 @@ export interface components {
       /** Low */
       low: boolean;
     };
+    Ninea: string;
     Note: string;
     /**
      * NotificationPage
@@ -7178,6 +7210,11 @@ export interface components {
       overdue_days?: number | null;
       /** Last Reminded At */
       last_reminded_at?: string | null;
+      /**
+       * Vat Liable
+       * @default false
+       */
+      vat_liable: boolean;
     };
     Phone: string;
     /**
@@ -7350,6 +7387,11 @@ export interface components {
        */
       is_stock_tracked: boolean;
       default_tax_rate?: components["schemas"]["TaxRate-Input"] | null;
+      /**
+       * Tax Exempt
+       * @default false
+       */
+      tax_exempt: boolean;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       unit_price: components["schemas"]["SellingPrice-Input"];
       cost_price?: components["schemas"]["CostPrice-Input"] | null;
@@ -7569,6 +7611,11 @@ export interface components {
       /** Is Stock Tracked */
       is_stock_tracked: boolean;
       default_tax_rate: components["schemas"]["TaxRate-Output"];
+      /**
+       * Tax Exempt
+       * @default false
+       */
+      tax_exempt: boolean;
       reorder_point: components["schemas"]["ReorderPoint-Output"] | null;
       /** Is Active */
       is_active: boolean;
@@ -7598,6 +7645,8 @@ export interface components {
       /** Is Stock Tracked */
       is_stock_tracked?: boolean | null;
       default_tax_rate?: components["schemas"]["TaxRate-Input"] | null;
+      /** Tax Exempt */
+      tax_exempt?: boolean | null;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       /** Is Active */
       is_active?: boolean | null;
@@ -7736,6 +7785,8 @@ export interface components {
        */
       lines: components["schemas"]["QuoteLineInput"][];
       global_discount?: components["schemas"]["GlobalDiscountInput"] | null;
+      /** With Vat */
+      with_vat?: boolean | null;
     };
     /** QuoteDetail */
     QuoteDetail: {
@@ -7793,8 +7844,15 @@ export interface components {
       editable: boolean;
       /** Convertible */
       convertible: boolean;
+      /** With Vat */
+      with_vat?: boolean | null;
       /** Lines */
       lines: components["schemas"]["QuoteLineRead"][];
+      /**
+       * Tax Breakdown
+       * @default []
+       */
+      tax_breakdown: components["schemas"]["QuoteTaxLine"][];
     };
     QuoteDiscount: components["schemas"]["Amount-Input"];
     /**
@@ -7910,6 +7968,8 @@ export interface components {
       editable: boolean;
       /** Convertible */
       convertible: boolean;
+      /** With Vat */
+      with_vat?: boolean | null;
     };
     /** QuoteSaleLink */
     QuoteSaleLink: {
@@ -7936,6 +7996,15 @@ export interface components {
     /** @enum {string} */
     QuoteStatusTarget: "sent" | "negotiating" | "accepted" | "refused";
     /**
+     * QuoteTaxLine
+     * @description TVA d'un taux, remise globale répartie (ADR 0147).
+     */
+    QuoteTaxLine: {
+      rate: components["schemas"]["Rate-Output"];
+      base: components["schemas"]["Amount-Output"];
+      tax: components["schemas"]["Amount-Output"];
+    };
+    /**
      * QuoteUpdate
      * @description Modification : champs omis inchangés ; `lines` remplace toutes les lignes.
      *
@@ -7951,6 +8020,8 @@ export interface components {
       /** Lines */
       lines?: components["schemas"]["QuoteLineInput"][] | null;
       global_discount?: components["schemas"]["GlobalDiscountInput"] | null;
+      /** With Vat */
+      with_vat?: boolean | null;
     };
     "Rate-Input": number | string;
     "Rate-Output": string;
@@ -8021,6 +8092,10 @@ export interface components {
       name: string;
       /** Phone */
       phone: string | null;
+      /** Ninea */
+      ninea?: string | null;
+      /** Trade Register */
+      trade_register?: string | null;
     };
     /**
      * ReceiptLine
@@ -8102,6 +8177,13 @@ export interface components {
       corrected: boolean;
       /** Returns */
       returns: components["schemas"]["ReceiptReturn"][];
+      /** With Vat */
+      with_vat?: boolean | null;
+      /**
+       * Tax Breakdown
+       * @default []
+       */
+      tax_breakdown: components["schemas"]["TaxLine"][];
     };
     /**
      * ReceiptReturn
@@ -8613,6 +8695,8 @@ export interface components {
        * @default []
        */
       payment_methods: components["schemas"]["PaymentMethod"][];
+      /** With Vat */
+      with_vat?: boolean | null;
       /** Seller Name */
       seller_name: string | null;
       /** Items */
@@ -8620,6 +8704,11 @@ export interface components {
       /** Payments */
       payments: components["schemas"]["PaymentRead"][];
       debt: components["schemas"]["DebtRead"] | null;
+      /**
+       * Tax Breakdown
+       * @default []
+       */
+      tax_breakdown: components["schemas"]["TaxLine"][];
     };
     /**
      * SaleItemCreate
@@ -8774,6 +8863,8 @@ export interface components {
        * @default []
        */
       payment_methods: components["schemas"]["PaymentMethod"][];
+      /** With Vat */
+      with_vat?: boolean | null;
     };
     /**
      * SaleReturnCreate
@@ -8928,6 +9019,8 @@ export interface components {
       customer_id?: string | null;
       /** Sold At */
       sold_at?: string | null;
+      /** With Vat */
+      with_vat?: boolean | null;
     };
     /**
      * SalesExportCreate
@@ -9998,6 +10091,15 @@ export interface components {
       /** Name */
       name: string;
     };
+    /**
+     * TaxLine
+     * @description Une ligne « TVA (18 %) » du récapitulatif : un taux, sa base hors taxe, sa TVA.
+     */
+    TaxLine: {
+      rate: components["schemas"]["Rate-Output"];
+      base: components["schemas"]["Amount-Output"];
+      tax: components["schemas"]["Amount-Output"];
+    };
     "TaxRate-Input": components["schemas"]["Rate-Input"];
     "TaxRate-Output": components["schemas"]["Rate-Output"];
     /**
@@ -10156,6 +10258,7 @@ export interface components {
       /** Expires In */
       expires_in: number;
     };
+    TradeRegister: string;
     /** TrialEnding */
     TrialEnding: {
       /**

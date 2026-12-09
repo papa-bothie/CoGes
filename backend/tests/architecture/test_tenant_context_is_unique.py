@@ -34,7 +34,7 @@ UPDATE_STATEMENT = re.compile(r"^\s*UPDATE\s+[A-Za-z_\"]", re.IGNORECASE)
 # `ALTER COLUMN … SET NOT NULL` ou `SET DEFAULT` est une définition de colonne, pas un
 # réglage de session (révision 0019).
 ALTER_COLUMN_SET = re.compile(
-    r"\bALTER\s+COLUMN\s+\w+\s+SET\s+(NOT\s+NULL|DEFAULT)\b", re.IGNORECASE
+    r"\bALTER\s+COLUMN\s+\w+\s+SET\s+(NOT\s+NULL|DEFAULT|EXPRESSION)\b", re.IGNORECASE
 )
 
 # Équivalent Python d'un `SET` de session : le 3e argument de set_config vaut false.

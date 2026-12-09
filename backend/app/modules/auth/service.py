@@ -445,6 +445,7 @@ def current_identity(session: Session, ctx: TenantContext) -> MeResponse:
         currency=company.currency,
         timezone=company.timezone,
         tax_enabled=companies_service.is_tax_enabled(session, ctx),
+        tax_mode=companies_service.tax_mode(session, ctx),
         receipt_format=companies_service.receipt_format(session, ctx),
     )
     if ctx.is_support:

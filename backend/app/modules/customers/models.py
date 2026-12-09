@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Numeric, Text
+from sqlalchemy import Boolean, DateTime, Numeric, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +24,10 @@ class Customer(IdentifiedTenantBase):
     email: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: NULL = aucun plafond de crédit. 0 = crédit interdit. Les deux sont voulus.
     credit_limit: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    #: « Facturer avec TVA (client entreprise) » et ses numéros (ADR 0147).
+    vat_liable: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
+    ninea: Mapped[str | None] = mapped_column(Text, nullable=True)
+    trade_register: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

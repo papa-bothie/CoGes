@@ -25,6 +25,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
+from app.core import vat
+
 _CENT = Decimal("0.01")
 _FRANC = Decimal("1")
 _ZERO = Decimal("0")
@@ -47,6 +49,8 @@ class PricedLine:
     unit_price: Decimal
     discount: Decimal
     tax_rate: Decimal
+    #: TVA arrondie au franc : devis « Avec TVA » d'un client entreprise (ADR 0147).
+    whole_franc: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +65,9 @@ class QuoteTotals:
     line_count: int
     #: Part de la remise globale de chaque ligne, dans l'ordre des lignes.
     shares: tuple[Decimal, ...]
+    #: Hors-taxe et TVA de chaque ligne après répartition, dans l'ordre (ADR 0147).
+    nets: tuple[Decimal, ...] = ()
+    taxes: tuple[Decimal, ...] = ()
 
 
 def _cents(value: Decimal) -> Decimal:
@@ -124,12 +131,16 @@ def compute(
     shares = allocate(rooms, global_discount)
     tax_total = _ZERO
     total = _ZERO
+    nets: list[Decimal] = []
+    taxes: list[Decimal] = []
     for line, share in zip(lines, shares, strict=True):
         # Les colonnes générées : le hors-taxe arrondi, la TVA sur le hors-taxe **exact**.
         net = net_of(line, share)
-        tax = _cents(_raw(line, share) * line.tax_rate)
+        tax = vat.tax_of(_raw(line, share), line.tax_rate, franc=line.whole_franc)
         tax_total += tax
         total += net + tax
+        nets.append(net)
+        taxes.append(tax)
     return QuoteTotals(
         subtotal=sum((_cents(line.qty * line.unit_price) for line in lines), _ZERO),
         discount_total=sum((line.discount for line in lines), _ZERO),
@@ -138,4 +149,6 @@ def compute(
         total=total,
         line_count=len(lines),
         shares=shares,
+        nets=tuple(nets),
+        taxes=tuple(taxes),
     )

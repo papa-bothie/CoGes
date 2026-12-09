@@ -24,6 +24,7 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal } from "@/lib/decimal";
 import { formatAmount, formatClock, formatDate, formatDayMonth, formatQty } from "@/lib/format";
+import { VatRecap } from "@/components/sales/vat-recap";
 import { labels } from "@/lib/labels";
 import { addDays, todayIn } from "@/lib/period";
 import { salePill } from "@/lib/sale-status";
@@ -295,8 +296,11 @@ export function SaleDetailView({ saleId }: { saleId: string }) {
         </section>
 
         <section className="flex min-w-0 flex-[2_1_320px] flex-col gap-3 rounded-carte border border-border bg-card p-carte">
+          <VatRecap sale={data} currency={currency} className="px-4" />
           <div className="flex items-baseline justify-between rounded-champ bg-ventes-teinte px-4 py-3.5">
-            <span className="text-lg font-bold">{t.total}</span>
+            <span className="text-lg font-bold">
+              {data.with_vat ? labels.vat.totalTtc : t.total}
+            </span>
             <span className="text-[30px] leading-tight font-extrabold numeric text-ventes-encre">
               {formatAmount(data.total, currency)}
             </span>

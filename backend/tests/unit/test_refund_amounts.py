@@ -37,6 +37,7 @@ def _line(
                 unit_price=Decimal(unit_price),
                 discount=Decimal(discount),
                 tax_rate=Decimal(tax_rate),
+                tax_whole_franc=False,
             ),
         ),
     )

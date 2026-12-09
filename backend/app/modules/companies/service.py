@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.core import clock, plan_features, renewal
+from app.core import clock, plan_features, renewal, vat
 from app.core.audit import AuditAction, audit_critical
 from app.core.errors import NotFoundError
 from app.core.tenancy import TenantContext
@@ -68,22 +68,19 @@ def receipt_format(session: Session, ctx: TenantContext) -> Literal["ticket", "a
     return "a4" if value == "a4" else "ticket"
 
 
-def is_tax_enabled(session: Session, ctx: TenantContext) -> bool:
-    """La TVA s'applique-t-elle aux ventes de cette entreprise ?
+def tax_mode(session: Session, ctx: TenantContext) -> vat.TaxMode:
+    """Le mode de TVA de la boutique (ADR 0147).
 
-    Façade pour Sales, qui fige `tax_rate` sur chaque ligne à la confirmation.
-    Le paramètre vit dans `settings`, où le § 8.2 range tout ce qui est propre à
-    l'entreprise ; il n'a pas de colonne.
-
-    **Absent vaut « activée »** (ADR 0022). Le vrai interrupteur est déjà le taux
-    du produit, qui vaut 0 par défaut : une entreprise non assujettie ne taxe rien
-    sans avoir rien à paramétrer. Mettre `tax_enabled` à `false` devient alors un
-    geste explicite, qui force 0 même sur un produit à 18 % — et les entreprises
-    créées avant cette phase, dont `settings` vaut `{}`, continuent de vendre
-    comme avant.
+    Façade pour Sales et Quotes, qui figent le taux de chaque ligne à la confirmation.
+    Sans `tax_mode` (boutique d'avant la révision 0057), il se déduit de `tax_enabled`,
+    **absent valant « activée »** (ADR 0022) : « TVA ajoutée aux prix, pour tous ».
     """
-    setting = get_current_company(session, ctx).settings.get("tax_enabled", True)
-    return bool(setting)
+    return vat.mode_of(get_current_company(session, ctx).settings)
+
+
+def is_tax_enabled(session: Session, ctx: TenantContext) -> bool:
+    """Une TVA peut-elle s'appliquer dans cette boutique ? (« Pas de TVA » ⇒ non)."""
+    return tax_mode(session, ctx) != "none"
 
 
 def is_intelligence_enabled(session: Session, ctx: TenantContext) -> bool:

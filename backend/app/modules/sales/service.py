@@ -31,10 +31,16 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import money
+from app.core import money, vat
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import DOCUMENT_PREFIXES, DOCUMENT_WIDTH, next_document_number
-from app.core.errors import BusinessRuleError, NotFoundError, constraint_name, sqlstate
+from app.core.errors import (
+    BusinessRuleError,
+    NotFoundError,
+    ValidationFailedError,
+    constraint_name,
+    sqlstate,
+)
 from app.core.events.outbox import emit
 from app.core.events.types import EventType
 from app.core.tenancy import TenantContext
@@ -98,6 +104,7 @@ from app.modules.sales.schemas import (
     SaleReturnList,
     SaleReturnRead,
     SaleUpdate,
+    TaxLine,
 )
 from app.modules.users import service as users_service
 
@@ -564,6 +571,7 @@ def create_sale(session: Session, ctx: TenantContext, payload: SaleCreate) -> Sa
         tax_total=Decimal("0"),
         paid_total=Decimal("0"),
         created_by=ctx.user_id,
+        with_vat=_with_vat_of(session, ctx, payload.customer_id),
     )
     if payload.sold_at is not None:
         # Sans date saisie, on laisse le `DEFAULT now()` de PostgreSQL : affecter
@@ -584,6 +592,12 @@ def update_sale(session: Session, ctx: TenantContext, sale_id: UUID, payload: Sa
     if changes.get("customer_id") is not None:
         customers_service.assert_exists(session, ctx, changes["customer_id"])
 
+    with_vat = changes.pop("with_vat", None)
+    if with_vat is not None and companies_service.tax_mode(session, ctx) != "business":
+        raise ValidationFailedError(
+            "La TVA par client n'est pas activée dans les réglages.",
+            details={"with_vat": with_vat},
+        )
     for field, value in changes.items():
         if field == "sold_at" and value is None:
             continue
@@ -593,7 +607,14 @@ def update_sale(session: Session, ctx: TenantContext, sale_id: UUID, payload: Sa
         # rapide du devis : sa fiche ne sera pas créée.
         sale.pending_customer_name = None
         sale.pending_customer_phone = None
+        # Changer de client recalcule « Avec TVA » d'après sa fiche (ADR 0147).
+        sale.with_vat = _with_vat_of(session, ctx, sale.customer_id)
+    if with_vat is not None:
+        # Cochée ou décochée pour cette vente seulement.
+        sale.with_vat = with_vat
     _flush(session, sale, details={"sale_id": str(sale.id)})
+    if "customer_id" in changes or with_vat is not None:
+        _retax_draft(session, ctx, sale)
     return sale
 
 
@@ -612,7 +633,7 @@ def add_item(
 
     price = products_service.assert_sellable(session, ctx, payload.product_id)
     _assert_in_stock(session, ctx, sale, payload.product_id, payload.qty)
-    tax_rate = _line_tax_rate(session, ctx, payload.product_id)
+    tax_rate, whole_franc = _line_tax(session, ctx, sale, payload.product_id)
 
     item = SaleItemRepository(session, ctx).add(
         SaleItem(
@@ -626,6 +647,7 @@ def add_item(
             unit_cost=Decimal("0"),
             discount=payload.discount,
             tax_rate=tax_rate,
+            tax_whole_franc=whole_franc,
         )
     )
     _flush(
@@ -775,7 +797,14 @@ def confirm_sale(
         sale.pending_customer_phone = None
 
     summaries = products_service.get_summaries(session, ctx, [item.product_id for item in items])
-    tax_enabled = companies_service.is_tax_enabled(session, ctx)
+    # Mode de TVA relu maintenant (ADR 0147) : « Avec TVA » n'existe qu'en mode entreprises,
+    # et une vente restée sans réponse suit la fiche de son client. Figé ensuite (CG069).
+    mode, default_rate = _tax_context(session, ctx)
+    if mode != "business":
+        sale.with_vat = None
+    elif sale.with_vat is None:
+        sale.with_vat = _with_vat_of(session, ctx, sale.customer_id)
+    whole_franc = vat.whole_franc(mode, sale.with_vat)
 
     lines: list[dict[str, str]] = []
     changed_prices: list[SaleItem] = []
@@ -791,7 +820,8 @@ def confirm_sale(
         else:
             item.unit_price = price.unit_price
             item.price_reason = None
-        item.tax_rate = _tax_rate_for(summaries.get(item.product_id), tax_enabled=tax_enabled)
+        item.tax_rate = _rate_for(summaries.get(item.product_id), mode, sale.with_vat, default_rate)
+        item.tax_whole_franc = whole_franc
 
         # 4-5. Sortie de stock au CMP, puis recopie du coût dans la ligne.
         item.unit_cost, item.cost_unknown = _release_stock(
@@ -1138,6 +1168,8 @@ def _correction_draft(session: Session, ctx: TenantContext, sale: Sale) -> Sale:
             paid_total=Decimal("0"),
             created_by=ctx.user_id,
             corrects_sale_id=sale.id,
+            # La correction garde le choix de la vente d'origine (ADR 0147).
+            with_vat=sale.with_vat,
         )
     )
     _flush(session, draft, details={"sale_id": str(sale.id)})
@@ -1146,6 +1178,7 @@ def _correction_draft(session: Session, ctx: TenantContext, sale: Sale) -> Sale:
     for item in item_repository.for_sale(sale.id):
         price = products_service.assert_sellable(session, ctx, item.product_id)
         typed = item.list_price is not None and item.unit_price != item.list_price
+        tax_rate, whole_franc = _line_tax(session, ctx, draft, item.product_id)
         copy = item_repository.add(
             SaleItem(
                 company_id=ctx.company_id,
@@ -1158,7 +1191,8 @@ def _correction_draft(session: Session, ctx: TenantContext, sale: Sale) -> Sale:
                 price_reason=item.price_reason if typed else None,
                 unit_cost=Decimal("0"),
                 discount=item.discount,
-                tax_rate=_line_tax_rate(session, ctx, item.product_id),
+                tax_rate=tax_rate,
+                tax_whole_franc=whole_franc,
             )
         )
         _flush(
@@ -1180,33 +1214,85 @@ def _get_item(session: Session, ctx: TenantContext, sale: Sale, item_id: UUID) -
     return item
 
 
-def _tax_rate_for(summary: ProductSummary | None, *, tax_enabled: bool) -> Decimal:
-    """Taux à figer sur une ligne.
+def _tax_context(session: Session, ctx: TenantContext) -> tuple[vat.TaxMode, Decimal]:
+    """Mode de TVA et taux par défaut de la boutique, lus ensemble."""
+    return companies_service.tax_mode(session, ctx), companies_service.default_tax_rate(
+        session, ctx
+    )
 
-    Le paramètre d'entreprise l'emporte sur le taux du produit (ADR 0022) : une
-    entreprise non assujettie ne facture aucune taxe, même sur un produit qui en
-    porte une au référentiel. Le taux du produit y reste, pour le jour où elle le
-    deviendra — mais aucune vente passée ne sera recalculée.
+
+def _with_vat_of(session: Session, ctx: TenantContext, customer_id: UUID | None) -> bool | None:
+    """« Avec TVA » d'une vente à ce client : sa case, en mode entreprises ; `None` sinon."""
+    if companies_service.tax_mode(session, ctx) != "business":
+        return None
+    return customer_id is not None and customers_service.is_vat_liable(session, ctx, customer_id)
+
+
+def _rate_for(
+    summary: ProductSummary | None,
+    mode: vat.TaxMode,
+    with_vat: bool | None,
+    default_rate: Decimal,
+) -> Decimal:
+    """Taux à figer sur une ligne (ADR 0022, 0147, `app/core/vat.py`).
+
+    « Pas de TVA » force 0, même sur un produit à 18 % ; « pour tous » prend le taux de
+    l'article ; « clients entreprises » ne taxe que les ventes « Avec TVA ». Aucune vente
+    passée ne sera recalculée.
     """
-    if not tax_enabled or summary is None:
+    if summary is None:
         return Decimal("0")
-    return summary.default_tax_rate
+    return vat.line_rate(
+        mode,
+        with_vat=with_vat,
+        product_rate=summary.default_tax_rate,
+        tax_exempt=summary.tax_exempt,
+        default_rate=default_rate,
+    )
 
 
-def _line_tax_rate(session: Session, ctx: TenantContext, product_id: UUID) -> Decimal:
-    """Taux provisoire d'une ligne de brouillon."""
-    if not companies_service.is_tax_enabled(session, ctx):
-        return Decimal("0")
-    return products_service.get_tax_rate(session, ctx, product_id)
+def _line_tax(
+    session: Session, ctx: TenantContext, sale: Sale, product_id: UUID
+) -> tuple[Decimal, bool]:
+    """Taux provisoire d'une ligne de brouillon, et son arrondi au franc."""
+    mode, default_rate = _tax_context(session, ctx)
+    summary = products_service.get_summaries(session, ctx, [product_id]).get(product_id)
+    return _rate_for(summary, mode, sale.with_vat, default_rate), vat.whole_franc(
+        mode, sale.with_vat
+    )
 
 
-def line_tax_rate(session: Session, ctx: TenantContext, product_id: UUID) -> Decimal:
-    """Taux qu'une ligne de vente prendrait aujourd'hui : la même règle pour un devis.
+def _retax_draft(session: Session, ctx: TenantContext, sale: Sale) -> None:
+    """Recalcule le taux de chaque ligne d'un brouillon : client changé, case changée."""
+    mode, default_rate = _tax_context(session, ctx)
+    items = list(get_items(session, ctx, sale.id))
+    summaries = products_service.get_summaries(session, ctx, [item.product_id for item in items])
+    franc = vat.whole_franc(mode, sale.with_vat)
+    for item in items:
+        item.tax_rate = _rate_for(summaries.get(item.product_id), mode, sale.with_vat, default_rate)
+        item.tax_whole_franc = franc
+    _flush(session, sale, details={"sale_id": str(sale.id)})
 
-    Façade du module Quotes (ADR 0136) : le paramètre d'entreprise l'emporte sur le taux
-    de l'article, exactement comme sur un brouillon de vente (ADR 0022).
-    """
-    return _line_tax_rate(session, ctx, product_id)
+
+def quote_line_tax(
+    session: Session,
+    ctx: TenantContext,
+    product_id: UUID,
+    *,
+    with_vat: bool | None,
+) -> tuple[Decimal, bool]:
+    """Taux et arrondi qu'une ligne de vente prendrait aujourd'hui : la même règle pour un
+    devis (façade du module Quotes, ADR 0136, 0147)."""
+    mode, default_rate = _tax_context(session, ctx)
+    summary = products_service.get_summaries(session, ctx, [product_id]).get(product_id)
+    return _rate_for(summary, mode, with_vat, default_rate), vat.whole_franc(mode, with_vat)
+
+
+def with_vat_for_customer(
+    session: Session, ctx: TenantContext, customer_id: UUID | None
+) -> bool | None:
+    """« Avec TVA » préremplie d'après le client (façade du module Quotes, ADR 0147)."""
+    return _with_vat_of(session, ctx, customer_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1261,6 +1347,7 @@ def open_draft_for_quote(
     customer_id: UUID | None,
     pending_customer: tuple[str, str | None] | None = None,
     lines: Sequence[QuoteDraftLine],
+    with_vat: bool | None = None,
 ) -> Sale:
     """Ouvre le brouillon qui transforme un devis, prérempli (ADR 0136).
 
@@ -1291,6 +1378,8 @@ def open_draft_for_quote(
             paid_total=Decimal("0"),
             created_by=ctx.user_id,
             quote_id=quote_id,
+            # « Avec TVA » du devis, repris tel quel (ADR 0147).
+            with_vat=with_vat if companies_service.tax_mode(session, ctx) == "business" else None,
             pending_customer_name=None if pending_customer is None else pending_customer[0],
             pending_customer_phone=None if pending_customer is None else pending_customer[1],
         )
@@ -1299,6 +1388,7 @@ def open_draft_for_quote(
     repository = SaleItemRepository(session, ctx)
     for line in lines:
         price = products_service.assert_sellable(session, ctx, line.product_id)
+        tax_rate, whole_franc = _line_tax(session, ctx, sale, line.product_id)
         repository.add(
             SaleItem(
                 company_id=ctx.company_id,
@@ -1311,7 +1401,8 @@ def open_draft_for_quote(
                 price_reason=None,
                 unit_cost=Decimal("0"),
                 discount=line.discount,
-                tax_rate=_line_tax_rate(session, ctx, line.product_id),
+                tax_rate=tax_rate,
+                tax_whole_franc=whole_franc,
             )
         )
     _flush(session, sale, details={"quote_id": str(quote_id)})
@@ -1407,6 +1498,7 @@ def build_read(
         delivery_state=sale.delivery_state,
         pending_customer_name=sale.pending_customer_name,
         pending_customer_phone=sale.pending_customer_phone,
+        with_vat=sale.with_vat,
     )
 
 
@@ -1502,13 +1594,29 @@ def build_detail(session: Session, ctx: TenantContext, sale: Sale) -> SaleDetail
         session, ctx, [sale], SaleRepository(session, ctx).returned_totals([sale.id])
     )[0]
     debt = finance_service.debt_for_sale(session, ctx, sale.id)
+    items = get_items(session, ctx, sale.id)
     return SaleDetail(
         **header.model_dump(),
         seller_name=seller_name(session, ctx, sale),
-        items=build_item_reads(session, ctx, get_items(session, ctx, sale.id)),
+        tax_breakdown=tax_breakdown(items),
+        items=build_item_reads(session, ctx, items),
         payments=finance_service.payment_reads_for_sale(session, ctx, sale.id),
         debt=None if debt is None else DebtRead.model_validate(debt),
     )
+
+
+def tax_breakdown(items: Sequence[SaleItem]) -> list[TaxLine]:
+    """TVA par taux : la somme des TVA de ligne, jamais recalculée sur le total (ADR 0147).
+
+    La somme des lignes de ce détail est donc exactement `sales.tax_total`.
+    """
+    groups: dict[Decimal, tuple[Decimal, Decimal]] = {}
+    for item in items:
+        if item.tax_rate <= 0:
+            continue
+        base, tax = groups.get(item.tax_rate, (Decimal("0"), Decimal("0")))
+        groups[item.tax_rate] = (base + item.net_amount, tax + item.tax_amount)
+    return [TaxLine(rate=rate, base=base, tax=tax) for rate, (base, tax) in sorted(groups.items())]
 
 
 def seller_name(session: Session, ctx: TenantContext, sale: Sale) -> str | None:
@@ -1556,7 +1664,12 @@ def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> Receip
     if sale.customer_id is not None:
         record = customers_service.get_customer(session, ctx, sale.customer_id)
         customer = ReceiptCustomer(
-            id=record.id, code=record.code, name=record.name, phone=record.phone
+            id=record.id,
+            code=record.code,
+            name=record.name,
+            phone=record.phone,
+            ninea=record.ninea,
+            trade_register=record.trade_register,
         )
 
     lines: list[ReceiptLine] = []
@@ -1603,6 +1716,8 @@ def build_receipt(session: Session, ctx: TenantContext, sale_id: UUID) -> Receip
             )
             for row in reversed(SaleReturnRepository(session, ctx).for_sale(sale.id))
         ],
+        with_vat=sale.with_vat,
+        tax_breakdown=tax_breakdown(items),
     )
 
 
@@ -1703,7 +1818,8 @@ def _refund_amounts(item: SaleItem, qty: Decimal) -> tuple[Decimal, Decimal]:
     gross = qty * item.unit_price
     prorated_discount = item.discount * qty / item.qty
     net_before_tax = gross - prorated_discount
-    tax_refund = money.amount(net_before_tax * item.tax_rate)
+    # Ligne « Avec TVA » d'un client entreprise : TVA au franc, comme sa colonne (ADR 0147).
+    tax_refund = vat.tax_of(net_before_tax, item.tax_rate, franc=item.tax_whole_franc)
     return money.amount(net_before_tax) + tax_refund, tax_refund
 
 

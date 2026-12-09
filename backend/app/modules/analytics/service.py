@@ -792,6 +792,7 @@ def list_people(
             last_seen_at=last_seen.get(person.id),
             overdue_days=late(person.id),
             last_reminded_at=getattr(person, "last_reminded_at", None) if money else None,
+            vat_liable=bool(getattr(person, "vat_liable", False)),
         )
 
     return PeoplePage(

@@ -10,6 +10,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core import vat
+
 #: Réglages booléens connus ; absents, ils valent « activé » (ADR 0022, 0036).
 BOOLEAN_SETTINGS = ("tax_enabled", "intelligence_enabled")
 #: Seuil d'alerte appliqué à un produit suivi créé sans seuil (ADR 0054).
@@ -21,6 +23,8 @@ DEFAULT_TAX_RATE = "default_tax_rate"
 #: Reçu ouvert par défaut après une vente (écran 24, ADR 0075) ; absent = petit ticket.
 RECEIPT_FORMAT = "receipt_format"
 RECEIPT_FORMATS = ("ticket", "a4")
+#: Mode de TVA (ADR 0147) : « Pas de TVA », « pour tous », « clients entreprises ».
+TAX_MODE = "tax_mode"
 
 
 def _checked_tax_rate(value: Any) -> str | None:
@@ -164,6 +168,13 @@ class CompanyUpdate(BaseModel):
             *RECEIPT_FORMATS,
         ):
             raise ValueError("`receipt_format` vaut « ticket » ou « a4 ».")
+        if TAX_MODE in self.settings:
+            mode = self.settings[TAX_MODE]
+            if mode not in vat.TAX_MODES:
+                raise ValueError("`tax_mode` vaut « none », « all » ou « business ».")
+            # L'ancienne API ne lit que `tax_enabled` : « business » l'écrit à faux, pour
+            # qu'un retour arrière ne taxe personne par erreur (révision 0057).
+            self.settings["tax_enabled"] = mode == "all"
         if DEFAULT_TAX_RATE in self.settings:
             self.settings[DEFAULT_TAX_RATE] = _checked_tax_rate(self.settings[DEFAULT_TAX_RATE])
         if DEFAULT_REORDER_POINT in self.settings:

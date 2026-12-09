@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
+import { ChoiceGroup } from "@/components/kit/choice-group";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { ToggleSwitch } from "@/components/kit/toggle-switch";
@@ -25,6 +26,7 @@ import {
   toInputDecimal,
 } from "@/lib/decimal";
 import { labels } from "@/lib/labels";
+import { TAX_MODES, type TaxMode, taxModeOf } from "@/lib/vat";
 import { cn } from "@/lib/utils";
 
 import { LogoField } from "./logo-field";
@@ -47,7 +49,7 @@ type FieldKey = (typeof FIELDS)[number][0] | "receipt_footer";
 
 type Draft = Record<FieldKey, string> & {
   receiptFormat: ReceiptFormat;
-  taxEnabled: boolean;
+  taxMode: TaxMode;
   intelligenceEnabled: boolean;
   reorderPoint: string;
   taxPercent: string;
@@ -67,8 +69,9 @@ function draftOf(company: Company): Draft {
     rc: company.rc ?? "",
     receipt_footer: company.receipt_footer ?? "",
     receiptFormat: settings.receipt_format === "a4" ? "a4" : "ticket",
-    // Absent vaut « activé » (ADR 0022, 0036) : l'écran montre le comportement réel.
-    taxEnabled: settings.tax_enabled !== false,
+    // Mode de TVA (ADR 0147) ; sans mode, l'interrupteur d'avant : absent vaut « activé »
+    // (ADR 0022, 0036). L'écran montre le comportement réel.
+    taxMode: taxModeOf(settings),
     intelligenceEnabled: settings.intelligence_enabled !== false,
     reorderPoint: typeof reorder === "string" ? toInputDecimal(reorder) : "",
     taxPercent: typeof rate === "string" ? rateToPercent(rate) : "",
@@ -163,7 +166,8 @@ function ShopForm({ company }: { company: Company }) {
       settings: {
         ...company.settings,
         receipt_format: draft.receiptFormat,
-        tax_enabled: draft.taxEnabled,
+        // Le serveur tient `tax_enabled` d'accord avec le mode (ancienne API).
+        tax_mode: draft.taxMode,
         intelligence_enabled: draft.intelligenceEnabled,
         default_reorder_point: reorder,
         default_tax_rate: taxRate,
@@ -251,13 +255,21 @@ function ShopForm({ company }: { company: Company }) {
           </div>
         </div>
         <div>
-          <ToggleSwitch
+          <span id={`${id}-tax-mode`} className="mb-1.5 block font-bold">
+            {t.tax}
+          </span>
+          <ChoiceGroup
             label={t.tax}
-            description={draft.taxEnabled ? t.taxOn : t.taxOff}
-            checked={draft.taxEnabled}
-            disabled={!canEdit}
-            onCheckedChange={(value) => set("taxEnabled", value)}
+            value={draft.taxMode}
+            onValueChange={(value) => set("taxMode", value)}
+            className="flex-col"
+            choices={TAX_MODES.map((mode) => ({
+              value: mode,
+              label: t.taxModes[mode],
+              disabled: !canEdit,
+            }))}
           />
+          <p className="mt-1.5 mb-3 text-muted-foreground">{t.taxModeHints[draft.taxMode]}</p>
           <ToggleSwitch
             label={t.advice}
             description={t.adviceHint}

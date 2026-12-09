@@ -96,6 +96,8 @@ class QuoteCreate(_Customer):
     note: QuoteNote | None = None
     lines: Annotated[list[QuoteLineInput], Field(max_length=MAX_LINES)] = []
     global_discount: GlobalDiscountInput | None = None
+    #: « Avec TVA » (mode « clients entreprises », ADR 0147) ; omis : la case du client.
+    with_vat: bool | None = None
 
     @model_validator(mode="after")
     def _one_customer(self) -> Self:
@@ -115,6 +117,8 @@ class QuoteUpdate(_Customer):
     note: QuoteNote | None = None
     lines: Annotated[list[QuoteLineInput], Field(max_length=MAX_LINES)] | None = None
     global_discount: GlobalDiscountInput | None = None
+    #: « Avec TVA » pour ce devis ; omis, changer de client la remet à sa case.
+    with_vat: bool | None = None
 
     @model_validator(mode="after")
     def _one_customer(self) -> Self:
@@ -201,10 +205,23 @@ class QuoteRead(BaseModel):
     created_at: datetime
     editable: bool
     convertible: bool
+    #: « Avec TVA » (ADR 0147) : `null` hors du mode « clients entreprises ».
+    with_vat: bool | None = None
+
+
+class QuoteTaxLine(BaseModel):
+    """TVA d'un taux, remise globale répartie (ADR 0147)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rate: Rate
+    base: Amount
+    tax: Amount
 
 
 class QuoteDetail(QuoteRead):
     lines: list[QuoteLineRead]
+    tax_breakdown: list[QuoteTaxLine] = []
 
 
 class QuotePage(BaseModel):

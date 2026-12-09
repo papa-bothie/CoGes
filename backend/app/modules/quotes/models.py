@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Computed, Date, DateTime, Integer, Numeric, Text
+from sqlalchemy import Boolean, Computed, Date, DateTime, Integer, Numeric, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +30,8 @@ class Quote(IdentifiedTenantBase):
     global_discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     global_discount_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
     status: Mapped[str] = mapped_column(Text)
+    #: « Avec TVA » (ADR 0147) : comme `sales.with_vat`, repris à la transformation.
+    with_vat: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     #: Posés par `sale_confirm_converts_quote` à la confirmation de la vente, jamais ici.
     sale_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -58,15 +60,23 @@ class QuoteLine(IdentifiedTenantBase):
     net_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), Computed("round(qty * unit_price - discount, 2)", persisted=True)
     )
+    #: TVA de la ligne arrondie au franc : ventes « Avec TVA » des clients entreprises
+    #: (révision 0057, ADR 0147) ; au centime partout ailleurs, comme avant.
+    tax_whole_franc: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
-        Computed("round((qty * unit_price - discount) * tax_rate, 2)", persisted=True),
+        Computed(
+            "round((qty * unit_price - discount) * tax_rate,"
+            " CASE WHEN tax_whole_franc THEN 0 ELSE 2 END)",
+            persisted=True,
+        ),
     )
     line_total: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
         Computed(
             "round(qty * unit_price - discount, 2)"
-            " + round((qty * unit_price - discount) * tax_rate, 2)",
+            " + round((qty * unit_price - discount) * tax_rate,"
+            " CASE WHEN tax_whole_franc THEN 0 ELSE 2 END)",
             persisted=True,
         ),
     )

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.core import pdf, pdf_a4
+from app.core import pdf, pdf_a4, vat
 from app.core.display import amount, amount_in_words
 from app.modules.quotes.schemas import QuoteDetail
 
@@ -86,16 +86,36 @@ def render_quote(
                     f"-{amount(quote.global_discount_total, cur)}",
                 )
             )
-        if quote.tax_total > 0:
+        if quote.with_vat:
+            # « Avec TVA » (ADR 0147) : HT après remises, TVA par taux, puis TTC.
+            before.append(
+                pdf_a4.A4Row(
+                    "Total HT",
+                    amount(quote.total - quote.tax_total, cur),
+                )
+            )
+            before += [
+                pdf_a4.A4Row(vat.rate_label(row.rate), amount(row.tax, cur))
+                for row in quote.tax_breakdown
+            ]
+        elif quote.tax_total > 0:
             before.append(pdf_a4.A4Row("TVA", amount(quote.tax_total, cur)))
     customer_lines = (f"Tél. {quote.customer_phone}",) if quote.customer_phone else ()
     statements = [
         pdf_a4.A4Statement(f"Montant du devis : <b>{pdf.text(amount_in_words(quote.total))}</b>."),
-        pdf_a4.A4Statement(
-            pdf.text(
-                vat_statement(quote.tax_total == 0, rates_all_zero, amount(quote.tax_total, cur))
-            ),
-            tone="grey",
+        *(
+            ()
+            if quote.with_vat
+            else (
+                pdf_a4.A4Statement(
+                    pdf.text(
+                        vat_statement(
+                            quote.tax_total == 0, rates_all_zero, amount(quote.tax_total, cur)
+                        )
+                    ),
+                    tone="grey",
+                ),
+            )
         ),
         pdf_a4.A4Statement(
             pdf.text(f"Valable jusqu'au {date_long(quote.valid_until)}."), tone="strong"
@@ -124,12 +144,14 @@ def render_quote(
                     qty=line.qty,
                     unit_price=line.unit_price,
                     discount=line.discount,
-                    line_total=line.line_total,
+                    line_total=line.net_amount if quote.with_vat else line.line_total,
                 )
                 for line in quote.lines
             ),
             before_total=tuple(before),
-            total=pdf_a4.A4Row("Total", amount(quote.total, cur)),
+            total=pdf_a4.A4Row(
+                "Total TTC" if quote.with_vat else "Total", amount(quote.total, cur)
+            ),
             statements=tuple(statements),
             closing_title="Merci de votre intérêt",
             edited_with="Devis édité avec CoGes",
