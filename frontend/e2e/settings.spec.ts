@@ -46,7 +46,15 @@ test("cocher « Corriger le stock et recevoir des livraisons » donne ses droits
       page.getByRole("button", { name: "Gérer les personnes : Vendeur" }),
     ).toBeDisabled();
   } finally {
-    await client.put(`/roles/${seller.role_id}/abilities`, { abilities: seller.abilities });
+    // Retire seulement la ligne ajoutée ici : réécrire l'état du départ effacerait ce
+    // qu'un autre parcours (l'accueil par rôle) coche en même temps sur le même rôle.
+    const now = ((await client.get("/roles/abilities")) as Grid).roles.find(
+      (role) => role.role_id === seller.role_id,
+    )!;
+    if (!seller.abilities.includes("stock"))
+      await client.put(`/roles/${seller.role_id}/abilities`, {
+        abilities: now.abilities.filter((ability) => ability !== "stock"),
+      });
   }
 });
 

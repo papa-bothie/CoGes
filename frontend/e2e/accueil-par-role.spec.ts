@@ -55,8 +55,12 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.afterAll(async ({ request }) => {
-  const client = await managerApi(request, E2E);
-  await client.put(`/roles/${roleId}/abilities`, { abilities: initial });
+  // Remet seulement les lignes de l'accueil : un autre parcours peut changer le même rôle.
+  const { client, abilities } = await sellerAbilities(request);
+  const ours = new Set<string>([...LINES.map((line) => line.key), "home_trend"]);
+  const kept = abilities.filter((ability) => !ours.has(ability));
+  const restored = initial.filter((ability) => ours.has(ability));
+  await client.put(`/roles/${roleId}/abilities`, { abilities: [...kept, ...restored] });
 });
 
 test("le gérant coche, le vendeur voit ; il décoche, le vendeur ne voit plus", async ({
