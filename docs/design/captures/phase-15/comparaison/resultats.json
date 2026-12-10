@@ -55,13 +55,13 @@
     {
       "file": "14-fiche-client.png",
       "width": 1280,
-      "percent": 5.062219804852321,
+      "percent": 5.061066060126582,
       "missing": []
     },
     {
       "file": "14-fiche-client-390.png",
       "width": 390,
-      "percent": 16.097554406377938
+      "percent": 16.223949809056194
     }
   ],
   "15": [
@@ -107,13 +107,13 @@
     {
       "file": "18-encaisser-dette.png",
       "width": 1280,
-      "percent": 8.261767947103275,
+      "percent": 8.257979770151133,
       "missing": []
     },
     {
       "file": "18-encaisser-dette-390.png",
       "width": 390,
-      "percent": 13.965240700459209
+      "percent": 13.958539318436491
     }
   ],
   "19": [
@@ -159,13 +159,13 @@
     {
       "file": "22-conseils.png",
       "width": 1280,
-      "percent": 7.647264268663194,
+      "percent": 7.644076877170139,
       "missing": []
     },
     {
       "file": "22-conseils-390.png",
       "width": 390,
-      "percent": 15.505743565445057
+      "percent": 15.499243708198932
     }
   ],
   "23": [
@@ -178,20 +178,20 @@
     {
       "file": "23-alertes-390.png",
       "width": 390,
-      "percent": 12.34771192204875
+      "percent": 12.348502823518247
     }
   ],
   "24": [
     {
       "file": "24-reglages-boutique.png",
       "width": 1280,
-      "percent": 5.091329225352113,
+      "percent": 8.623538983762598,
       "missing": []
     },
     {
       "file": "24-reglages-boutique-390.png",
       "width": 390,
-      "percent": 13.867948173090545
+      "percent": 15.009448643841708
     }
   ],
   "25": [
@@ -238,7 +238,7 @@
     {
       "file": "02-nouvelle-vente-390.png",
       "width": 390,
-      "percent": 12.442201703528738
+      "percent": 12.531617691591922
     }
   ],
   "02b": [
@@ -281,76 +281,76 @@
     {
       "file": "03-liste-des-ventes.png",
       "width": 1280,
-      "percent": 2.9723486477446484,
+      "percent": 2.9724830370795106,
       "missing": []
     },
     {
       "file": "03-liste-des-ventes-390.png",
       "width": 390,
-      "percent": 4.486866600960561
+      "percent": 4.485797573045895
     }
   ],
   "04": [
     {
       "file": "04-detail-vente.png",
       "width": 1280,
-      "percent": 4.24453125,
+      "percent": 4.103472222222222,
       "missing": []
     },
     {
       "file": "04-detail-vente-390.png",
       "width": 390,
-      "percent": 8.82121491362792
+      "percent": 8.823262685213626
     }
   ],
   "04b": [
     {
       "file": "04b-detail-vente-annulation.png",
       "width": 1280,
-      "percent": 4.419010416666667
+      "percent": 4.263107638888889
     },
     {
       "file": "04b-detail-vente-annulation-390.png",
       "width": 390,
-      "percent": 14.108534073609743
+      "percent": 14.111519059132563
     }
   ],
   "05": [
     {
       "file": "05-recu-ticket.png",
       "width": 1280,
-      "percent": 5.4578125,
+      "percent": 5.457204861111111,
       "missing": []
     },
     {
       "file": "05-recu-ticket-390.png",
       "width": 390,
-      "percent": 12.422796999216214
+      "percent": 12.42100548650767
     }
   ],
   "05b": [
     {
       "file": "05b-recu-facture-a4.png",
       "width": 1280,
-      "percent": 5.820143641930835
+      "percent": 5.8203125
     },
     {
       "file": "05b-recu-facture-a4-390.png",
       "width": 390,
-      "percent": 12.571868836291914
+      "percent": 12.571745562130177
     }
   ],
   "06": [
     {
       "file": "06-retour-articles.png",
       "width": 1280,
-      "percent": 5.840137569279493,
+      "percent": 5.686361836896279,
       "missing": []
     },
     {
       "file": "06-retour-articles-390.png",
       "width": 390,
-      "percent": 11.001945181255527
+      "percent": 10.973533745947538
     }
   ],
   "07": [
@@ -396,12 +396,12 @@
     {
       "file": "14b-fiche-client-rappel.png",
       "width": 1280,
-      "percent": 6.065861704270749
+      "percent": 6.064099012892829
     },
     {
       "file": "14b-fiche-client-rappel-390.png",
       "width": 390,
-      "percent": 18.334239376642202
+      "percent": 18.48168498168498
     }
   ],
   "17b": [
@@ -420,12 +420,12 @@
     {
       "file": "18b-encaisser-dette-montant-libre.png",
       "width": 1280,
-      "percent": 8.361834855163728
+      "percent": 8.358046678211586
     },
     {
       "file": "18b-encaisser-dette-montant-libre-390.png",
       "width": 390,
-      "percent": 14.021118721461187
+      "percent": 14.015630488233228
     }
   ],
   "21b": [
@@ -480,12 +480,12 @@
     {
       "file": "24c-reglages-droits.png",
       "width": 1280,
-      "percent": 4.945930918663762
+      "percent": 5.010751146788991
     },
     {
       "file": "24c-reglages-droits-390.png",
       "width": 390,
-      "percent": 10.336234916128067
+      "percent": 10.065327453862485
     }
   ],
   "24d": [
