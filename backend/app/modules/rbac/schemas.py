@@ -70,6 +70,9 @@ class AbilityRead(BaseModel):
     #: Vraie pour les lignes qui ne se changent pas : l'accueil et les alertes (à tous),
     #: gérer les personnes et les réglages de l'entreprise (au gérant).
     locked: bool
+    #: Intertitre sous lequel la ligne se range (`home` : « Sur l'accueil », ADR 0146),
+    #: ou `null`.
+    group: str | None = None
 
 
 class RoleAbilities(BaseModel):

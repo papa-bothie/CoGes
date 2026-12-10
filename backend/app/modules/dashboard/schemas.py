@@ -113,20 +113,23 @@ class Dashboard(BaseModel):
     #: ADR 0138). `null` sans `analytics:read`, comme la marge.
     unknown_cost_products: int | None = None
     sales_today: int
-    #: `null` sans `debts:read` (ADR 0072, 0087), comme le nombre et `watch_debt`.
+    #: `null` sans `debts:read` ni `dashboard:receivables` (ADR 0072, 0087, 0146), comme le
+    #: nombre et `watch_debt`.
     receivables_open: Amount | None
     #: Nombre de clients qui doivent encore quelque chose (« 5 clients »).
     receivables_customer_count: int | None
     stock_alert_count: int
     #: Dans la caisse : tout ce qui est entré moins tout ce qui est sorti, depuis le début,
     #: paiements vivants seulement, compensations exclues (ADR 0024, ADR 0070). Aucun fond
-    #: de caisse de départ en V1. `null` sans `analytics:read`, le droit de `/analytics/cash`.
+    #: de caisse de départ en V1. `null` sans `analytics:read` (le droit de `/analytics/cash`)
+    #: ni `dashboard:cash` (le chiffre seul, ADR 0146).
     cash_on_hand: Amount | None
     #: Carte « À surveiller » : articles les plus bas, puis la plus grosse dette client.
     watch_stock: list[WatchStock]
     watch_debt: WatchDebt | None
 
-    revenue_trend: list[RevenuePoint]
+    #: Les trente derniers jours ; `null` sans `dashboard:trend` (ADR 0146).
+    revenue_trend: list[RevenuePoint] | None
     recent_sales: list[RecentSale]
     active_alerts: list[ActiveAlert]
 

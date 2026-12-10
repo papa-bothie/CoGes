@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Minus } from "lucide-react";
+import { Fragment } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
@@ -20,6 +21,13 @@ type Grid = Schemas["AbilityGrid"];
 type RoleAbilities = Schemas["RoleAbilities"];
 type Ability = Schemas["AbilityRead"];
 const t = labels.settingsScreens.rights;
+
+/** Intertitre à poser avant cette ligne : la première d'un groupe (« Sur l'accueil », ADR 0146). */
+function groupBefore(lines: Ability[], index: number) {
+  const group = lines[index]?.group;
+  if (!group || lines[index - 1]?.group === group) return null;
+  return t.groups[group] ? { key: group, ...t.groups[group] } : null;
+}
 
 /**
  * Qui peut faire quoi, maquette v2 (écran 24c) : quatorze gestes, trois rôles (ADR 0099).
@@ -119,18 +127,26 @@ export function RightsView() {
               <section key={role.role_id} className="rounded-tuile border border-border">
                 <h3 className="border-b-2 border-border px-4 py-3 font-extrabold">{role.label}</h3>
                 <ul>
-                  {grid.abilities.map((line) => (
-                    <li
-                      key={line.key}
-                      className="flex items-center justify-between gap-3 border-b border-filet px-4 py-2 last:border-b-0"
-                    >
-                      <span className="font-semibold">
-                        {line.label}
-                        {line.locked && <span className="sr-only"> ({t.locked})</span>}
-                      </span>
-                      <Cell line={line} role={role} {...cellProps} />
-                    </li>
-                  ))}
+                  {grid.abilities.map((line, index) => {
+                    const group = groupBefore(grid.abilities, index);
+                    return (
+                      <Fragment key={line.key}>
+                        {group && (
+                          <li className="border-b border-filet bg-voile px-4 py-2">
+                            <h4 className="font-extrabold">{group.title}</h4>
+                            <p className="text-sm text-muted-foreground">{group.hint}</p>
+                          </li>
+                        )}
+                        <li className="flex items-center justify-between gap-3 border-b border-filet px-4 py-2 last:border-b-0">
+                          <span className="font-semibold">
+                            {line.label}
+                            {line.locked && <span className="sr-only"> ({t.locked})</span>}
+                          </span>
+                          <Cell line={line} role={role} {...cellProps} />
+                        </li>
+                      </Fragment>
+                    );
+                  })}
                 </ul>
               </section>
             ))}
@@ -160,19 +176,38 @@ export function RightsView() {
                 </tr>
               </thead>
               <tbody>
-                {grid.abilities.map((line) => (
-                  <tr key={line.key} className="border-b border-filet">
-                    <th scope="row" className="py-2 text-left font-semibold">
-                      {line.label}
-                      {line.locked && <span className="sr-only"> ({t.locked})</span>}
-                    </th>
-                    {grid.roles.map((role) => (
-                      <td key={role.role_id} className="py-2">
-                        <Cell line={line} role={role} {...cellProps} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {grid.abilities.map((line, index) => {
+                  const group = groupBefore(grid.abilities, index);
+                  return (
+                    <Fragment key={line.key}>
+                      {group && (
+                        <tr className="border-b border-filet bg-voile">
+                          <th
+                            scope="colgroup"
+                            colSpan={grid.roles.length + 1}
+                            className="px-3 py-2 text-left"
+                          >
+                            <span className="block font-extrabold">{group.title}</span>
+                            <span className="block text-sm font-normal text-muted-foreground">
+                              {group.hint}
+                            </span>
+                          </th>
+                        </tr>
+                      )}
+                      <tr className="border-b border-filet">
+                        <th scope="row" className="py-2 text-left font-semibold">
+                          {line.label}
+                          {line.locked && <span className="sr-only"> ({t.locked})</span>}
+                        </th>
+                        {grid.roles.map((role) => (
+                          <td key={role.role_id} className="py-2">
+                            <Cell line={line} role={role} {...cellProps} />
+                          </td>
+                        ))}
+                      </tr>
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

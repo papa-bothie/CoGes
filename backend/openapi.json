@@ -11857,6 +11857,17 @@
           "locked": {
             "type": "boolean",
             "title": "Locked"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
           }
         },
         "additionalProperties": false,
@@ -14340,10 +14351,17 @@
             ]
           },
           "revenue_trend": {
-            "items": {
-              "$ref": "#/components/schemas/RevenuePoint"
-            },
-            "type": "array",
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RevenuePoint"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Revenue Trend"
           },
           "recent_sales": {

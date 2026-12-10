@@ -67,6 +67,7 @@ SALESPERSON_PERMISSIONS: Final[frozenset[str]] = frozenset(
         "inventory:read",
         "payments:read",
         "dashboard:read",
+        "dashboard:trend",
         "notifications:read",
         "notifications:update",
     }
@@ -98,6 +99,9 @@ ACCOUNTANT_PERMISSIONS: Final[frozenset[str]] = frozenset(
         "debts:create",
         "debts:update",
         "dashboard:read",
+        "dashboard:cash",
+        "dashboard:receivables",
+        "dashboard:trend",
         "analytics:read",
         "analytics:export",
         "insights:read",
@@ -138,6 +142,18 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
     "base": (
         "Recevoir ses alertes et voir l’accueil",
         frozenset({"notifications:read", "notifications:update", "dashboard:read"}),
+    ),
+    # Sur l'accueil (ADR 0146) : trois chiffres, et aucun écran. « Voir l'argent » et
+    # « Encaisser une dette » les donnent aussi : la case reste cochée tant qu'une ligne
+    # plus large l'est, la grille ne promet jamais de cacher ce que l'accueil montre.
+    "home_cash": ("Voir la caisse du jour", frozenset({"dashboard:cash"})),
+    "home_receivables": (
+        "Voir le total des dettes clients",
+        frozenset({"dashboard:receivables"}),
+    ),
+    "home_trend": (
+        "Voir le graphique des ventes de la semaine",
+        frozenset({"dashboard:trend"}),
     ),
     "see": (
         "Voir les articles, le stock, les ventes et les fiches",
@@ -224,10 +240,15 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
                 "debts:read",
                 "insights:read",
                 "insights:update",
+                "dashboard:cash",
+                "dashboard:receivables",
             }
         ),
     ),
-    "collect_debt": ("Encaisser une dette", frozenset({"debts:read", "payments:create"})),
+    "collect_debt": (
+        "Encaisser une dette",
+        frozenset({"debts:read", "payments:create", "dashboard:receivables"}),
+    ),
     "manage_money": (
         "Gérer les dettes, les dépenses et les paiements",
         frozenset(
@@ -258,6 +279,14 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
         "Modifier les réglages et voir l’état du système",
         frozenset({"company:update", "system:read"}),
     ),
+}
+
+#: Intertitres de la grille : une ligne qui n'est pas ici n'en a pas. L'écran nomme le
+#: groupe (« Sur l'accueil ») ; le serveur ne donne que sa clé.
+ABILITY_GROUPS: Final[dict[str, str]] = {
+    "home_cash": "home",
+    "home_receivables": "home",
+    "home_trend": "home",
 }
 
 #: Lignes que la grille montre sans permettre de les changer : l'accueil et les alertes
