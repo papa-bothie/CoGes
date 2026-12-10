@@ -84,6 +84,7 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
         default_tax_rate: null,
         opening_qty: "12",
         reorder_point: "3",
+        tax_exempt: false,
       },
     });
   });

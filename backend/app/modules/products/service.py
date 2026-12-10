@@ -231,6 +231,7 @@ def _summary(product: Product) -> ProductSummary:
         unit=product.unit,
         is_stock_tracked=product.is_stock_tracked,
         default_tax_rate=product.default_tax_rate,
+        tax_exempt=product.tax_exempt,
         reorder_point=product.reorder_point,
         photo=photo_of(product),
     )
@@ -369,6 +370,7 @@ def _add_with_codes(
                 unit=payload.unit,
                 is_stock_tracked=payload.is_stock_tracked,
                 default_tax_rate=tax_rate,
+                tax_exempt=payload.tax_exempt,
                 reorder_point=reorder_point,
                 is_active=True,
             )

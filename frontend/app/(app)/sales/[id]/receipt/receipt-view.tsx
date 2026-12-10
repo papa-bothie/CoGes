@@ -19,6 +19,7 @@ import {
   formatFigure,
   formatQty,
 } from "@/lib/format";
+import { customerNumbers, minus, vatRecap } from "@/lib/vat";
 import { labels } from "@/lib/labels";
 import { amountInWords } from "@/lib/number-words";
 import { displayNumber, qtyWithUnit } from "@/lib/units";
@@ -207,6 +208,9 @@ function Ticket({
         right={formatDateTime(receipt.confirmed_at ?? receipt.sold_at, timeZone)}
       />
       {receipt.customer && <div>{t.customer(receipt.customer.name)}</div>}
+      {customerNumbers(receipt.customer).map((number) => (
+        <div key={number}>{number}</div>
+      ))}
       {seller && <div>{t.seller(seller.split(/\s+/)[0] ?? "")}</div>}
       {dash}
       {receipt.lines.map((line) => (
@@ -228,7 +232,7 @@ function Ticket({
       <Totals receipt={receipt} />
       <ReceiptRow
         className="text-base font-bold"
-        left={t.total}
+        left={receipt.with_vat ? labels.vat.totalTtc : t.total}
         right={formatAmount(receipt.total, currency)}
       />
       {methods.length > 0 ? (
@@ -285,8 +289,34 @@ function Totals({ receipt, invoice = false }: { receipt: Receipt; invoice?: bool
   const currency = receipt.company.currency;
   const discounted = positive(receipt.discount_total);
   const taxed = positive(receipt.tax_total);
-  if (!discounted && !taxed) return null;
   const row = invoice ? "flex justify-between py-1.5" : "flex justify-between gap-2";
+  // « Avec TVA » (ADR 0147) : Total HT et une ligne par taux ; le TTC suit, en gras.
+  const recap = vatRecap(receipt)?.filter((item) => !item.strong);
+  if (recap) {
+    return (
+      <>
+        {discounted && (
+          <>
+            <div className={row}>
+              <span>{t.subtotal}</span>
+              <span className="numeric">{formatAmount(receipt.subtotal, currency)}</span>
+            </div>
+            <div className={row}>
+              <span>{t.discounts}</span>
+              <span className="numeric">-{formatAmount(receipt.discount_total, currency)}</span>
+            </div>
+          </>
+        )}
+        {recap.map((item) => (
+          <div key={item.key} className={row}>
+            <span>{item.label}</span>
+            <span className="numeric">{formatAmount(item.amount, currency)}</span>
+          </div>
+        ))}
+      </>
+    );
+  }
+  if (!discounted && !taxed) return null;
   return (
     <>
       <div className={row}>
@@ -388,6 +418,9 @@ function Invoice({
         </h2>
         <div className="text-[17px] font-bold">{receipt.customer?.name ?? t.walkIn}</div>
         {receipt.customer?.phone && <div>{t.phone(receipt.customer.phone)}</div>}
+        {customerNumbers(receipt.customer).map((number) => (
+          <div key={number}>{number}</div>
+        ))}
       </section>
 
       {/* Sur un téléphone, le tableau défile dans son cadre ; imprimé, il tient sur l'A4. */}
@@ -440,7 +473,13 @@ function Invoice({
                 </td>
                 <td className={amount}>{formatAmount(line.unit_price, currency)}</td>
                 <td className={amount}>{qtyWithUnit(line.qty, line.unit)}</td>
-                <td className={amount}>{formatAmount(line.line_total, currency)}</td>
+                <td className={amount}>
+                  {formatAmount(
+                    // « Avec TVA » : la colonne est hors taxe, la TVA vient au récapitulatif.
+                    receipt.with_vat ? minus(line.line_total, line.tax_amount) : line.line_total,
+                    currency,
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -451,7 +490,7 @@ function Invoice({
         <div className="w-[320px]">
           <Totals receipt={receipt} invoice />
           <div className="mt-1 flex justify-between border-y-2 border-facture-filet bg-facture-accent-clair px-3 py-2.5 text-lg font-extrabold text-recu-encre">
-            <span>{t.invoiceTotal}</span>
+            <span>{receipt.with_vat ? labels.vat.totalTtc : t.invoiceTotal}</span>
             <span className="numeric">{formatAmount(receipt.total, currency)}</span>
           </div>
           {!cancelled && (
@@ -496,9 +535,11 @@ function Invoice({
         </p>
       )}
       <p className={cn(cancelled ? "mt-6" : "mt-1.5", "text-recu-gris")}>
-        {positive(receipt.tax_total)
-          ? t.vatIncluded(formatAmount(receipt.tax_total, currency))
-          : t.noVat}
+        {receipt.with_vat
+          ? null
+          : positive(receipt.tax_total)
+            ? t.vatIncluded(formatAmount(receipt.tax_total, currency))
+            : t.noVat}
         {owing && extras.dueDate && ` ${t.remainingBefore(formatDateLong(extras.dueDate))}`}
       </p>
 

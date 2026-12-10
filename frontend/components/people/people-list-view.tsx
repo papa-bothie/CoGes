@@ -305,7 +305,18 @@ function PersonCard({
         {initials(row.name)}
       </span>
       <span className="min-w-[140px] flex-1">
-        <span className="block text-[17px] font-bold break-words">{row.name}</span>
+        <span className="block text-[17px] font-bold break-words">
+          {row.name}
+          {row.vat_liable && (
+            <span
+              title={labels.vat.badgeLabel}
+              className="ml-2 inline-block rounded-full border border-filet px-2 align-middle text-petit font-bold text-muted-foreground"
+            >
+              {labels.vat.badge}
+              <span className="sr-only"> : {labels.vat.badgeLabel}</span>
+            </span>
+          )}
+        </span>
         {row.phone && <span className="block numeric text-muted-foreground">{row.phone}</span>}
       </span>
       <span className="ml-auto text-right">

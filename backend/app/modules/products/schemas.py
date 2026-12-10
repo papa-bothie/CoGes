@@ -139,6 +139,8 @@ class ProductRead(BaseModel):
     unit: ProductUnit
     is_stock_tracked: bool
     default_tax_rate: TaxRate
+    #: « Exonéré de TVA » (ADR 0147).
+    tax_exempt: bool = False
     reorder_point: ReorderPoint | None
     is_active: bool
     created_at: datetime
@@ -163,6 +165,7 @@ class ProductRead(BaseModel):
             unit=product.unit,
             is_stock_tracked=product.is_stock_tracked,
             default_tax_rate=product.default_tax_rate,
+            tax_exempt=product.tax_exempt,
             reorder_point=product.reorder_point,
             is_active=product.is_active,
             created_at=product.created_at,
@@ -195,6 +198,8 @@ class ProductSummary(BaseModel):
     #: Taux **par défaut**, valeur de saisie. Sales le fige sur sa ligne à la
     #: confirmation et ne le relit jamais ensuite (§ 4.5).
     default_tax_rate: TaxRate
+    #: Un 0 % voulu : jamais remplacé par le taux de la boutique (ADR 0147).
+    tax_exempt: bool = False
     reorder_point: ReorderPoint | None
     #: Photo (ADR 0121) : la liste du Stock la montre en vignette.
     photo: ProductPhoto | None = None
@@ -219,6 +224,8 @@ class ProductCreate(BaseModel):
     is_stock_tracked: bool = True
     #: Omis ou nul : le taux par défaut de l'entreprise, 0 sans réglage (ADR 0066).
     default_tax_rate: TaxRate | None = None
+    #: « Exonéré de TVA » (ADR 0147).
+    tax_exempt: bool = False
     reorder_point: ReorderPoint | None = None
     unit_price: SellingPrice
     cost_price: CostPrice | None = None
@@ -240,13 +247,23 @@ class ProductUpdate(BaseModel):
     category_id: UUID | None = None
     is_stock_tracked: bool | None = None
     default_tax_rate: TaxRate | None = None
+    tax_exempt: bool | None = None
     reorder_point: ReorderPoint | None = None
     is_active: bool | None = None
 
     @model_validator(mode="after")
     def _no_null_on_required_fields(self) -> Self:
         reject_explicit_nulls(
-            self, ("sku", "name", "unit", "is_stock_tracked", "default_tax_rate", "is_active")
+            self,
+            (
+                "sku",
+                "name",
+                "unit",
+                "is_stock_tracked",
+                "default_tax_rate",
+                "tax_exempt",
+                "is_active",
+            ),
         )
         return self
 

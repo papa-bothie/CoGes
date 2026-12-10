@@ -13,7 +13,8 @@ import { CustomerPicker, type PickedCustomer } from "@/components/sales/customer
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useCompanyLocale } from "@/hooks/use-me";
+import { ToggleSwitch } from "@/components/kit/toggle-switch";
+import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -135,6 +136,22 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
   const [globalValue, setGlobalValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(quoteId === undefined);
+  // « Avec TVA » (ADR 0147) : `null` = la case de la fiche du client, relue par le serveur.
+  const [withVat, setWithVat] = useState<boolean | null>(null);
+  const { data: me } = useMe();
+  const vatMode = me?.company?.tax_mode === "business";
+  const pickedCustomer = useQuery({
+    queryKey: queryKeys.customers.detail(customer?.id ?? "none"),
+    enabled: vatMode && mode === "existing" && Boolean(customer),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/customers/{customer_id}", {
+          params: { path: { customer_id: customer!.id } },
+        }),
+      ),
+  });
+  const customerVat = mode === "existing" && Boolean(pickedCustomer.data?.vat_liable);
+  const vatChecked = withVat ?? customerVat;
 
   // Le devis chargé remplit le formulaire une fois, pendant le rendu (comme la vente).
   const detail = existing.data;
@@ -148,6 +165,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
       setPhone(detail.customer_phone ?? "");
     }
     setLines(fromDetail(detail));
+    setWithVat(detail.with_vat ?? null);
     setValidity(String(detail.validity_days));
     setNote(detail.note ?? "");
     if (detail.global_discount?.rate) {
@@ -173,6 +191,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
         note: note.trim() || null,
         lines: linesPayload(lines),
         global_discount: globalDiscount,
+        ...(vatMode ? { with_vat: vatChecked } : {}),
       };
       if (quoteId) {
         return unwrap(
@@ -231,7 +250,10 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
               type="button"
               role="radio"
               aria-checked={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                setMode(value);
+                setWithVat(null);
+              }}
               className={cn(
                 "min-h-12 flex-1 rounded-champ border-2 px-3 font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 mode === value
@@ -247,7 +269,14 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
           customer ? (
             <div className="flex items-center justify-between gap-3 rounded-champ bg-muted px-4 py-3">
               <span className="font-bold">{customer.name}</span>
-              <Button type="button" variant="outline" onClick={() => setCustomer(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setCustomer(null);
+                  setWithVat(null);
+                }}
+              >
                 {t.change}
               </Button>
             </div>
@@ -283,6 +312,14 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
             </label>
             <p className="text-muted-foreground sm:col-span-2">{t.quickHint}</p>
           </div>
+        )}
+        {vatMode && (
+          <ToggleSwitch
+            label={labels.vat.withVat}
+            description={labels.vat.quoteWithVatHint}
+            checked={vatChecked}
+            onCheckedChange={(value) => setWithVat(value)}
+          />
         )}
       </section>
 

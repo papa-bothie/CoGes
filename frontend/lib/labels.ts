@@ -6,6 +6,19 @@
 import { TRIAL_DAYS } from "@/lib/trial";
 
 export const labels = {
+  /** TVA par client entreprise (ADR 0147). */
+  vat: {
+    withVat: "Avec TVA",
+    withVatHint: "Prix affichés hors taxe : la TVA s'ajoute pour cette vente.",
+    quoteWithVatHint: "Prix affichés hors taxe : la TVA s'ajoute sur ce devis.",
+    totalTtc: "Total TTC",
+    customerBox: "Facturer avec TVA (client entreprise)",
+    customerBoxHint: "Ses ventes sont hors taxe, la TVA s'ajoute au prix affiché.",
+    ninea: "NINEA du client (facultatif)",
+    tradeRegister: "Registre du commerce du client (facultatif)",
+    badge: "TVA",
+    badgeLabel: "Client facturé avec TVA",
+  },
   app: {
     name: "CoGes",
     tagline: "Votre entreprise sous contrôle",
@@ -1601,6 +1614,7 @@ export const labels = {
     noCategory: "Sans catégorie",
     unitPrice: "Prix de vente",
     taxPercent: "TVA par défaut (%)",
+    taxExempt: "Exonéré de TVA (même pour un client entreprise)",
     reorderLabel: "Seuil d'alerte (facultatif)",
     trackedLabel: "Suivre le stock de ce produit",
     activeLabel: "Produit actif (proposé à la vente)",
@@ -2209,9 +2223,19 @@ export const labels = {
       receipt: "Reçu imprimé par défaut",
       ticket: "Petit ticket",
       a4: "Facture A4",
-      tax: "Appliquer la TVA",
-      taxOn: "Activé : les prix contiennent la TVA de chaque article",
-      taxOff: "Désactivé : aucun prix ne contient de TVA",
+      tax: "TVA",
+      // ADR 0147 : « pour tous » ajoute la TVA au prix affiché (calcul inchangé, mot corrigé).
+      taxModes: {
+        none: "Pas de TVA",
+        all: "TVA ajoutée aux prix, pour tous les clients",
+        business: "TVA ajoutée seulement pour les clients entreprises",
+      },
+      taxModeHints: {
+        none: "Chaque client paie le prix affiché.",
+        all: "La TVA de chaque article s'ajoute au prix affiché, pour tout le monde.",
+        business:
+          "Cochez « Facturer avec TVA » sur la fiche d'un client : pour lui, le prix affiché est hors taxe et la TVA s'ajoute. Les autres paient le prix affiché.",
+      },
       advice: "Recevoir des conseils",
       adviceHint: "CoGes analyse vos ventes chaque nuit",
       more: "Plus de réglages",

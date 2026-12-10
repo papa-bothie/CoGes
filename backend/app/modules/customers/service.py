@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import CODE_ATTEMPTS, format_code
-from app.core.errors import BusinessRuleError, NotFoundError, sqlstate
+from app.core.errors import BusinessRuleError, NotFoundError, PermissionDeniedError, sqlstate
 from app.core.search import normalise_term
 from app.core.tenancy import TenantContext
 from app.modules.customers.models import Customer
@@ -107,6 +108,19 @@ def assert_exists(session: Session, ctx: TenantContext, customer_id: UUID) -> No
     get_customer(session, ctx, customer_id)
 
 
+def is_vat_liable(session: Session, ctx: TenantContext, customer_id: UUID) -> bool:
+    """« Facturer avec TVA » : façade pour Sales et Quotes (ADR 0147)."""
+    return get_customer(session, ctx, customer_id).vat_liable
+
+
+#: Ce qui décide de la TVA facturée : changé, il entre au journal d'audit critique.
+VAT_FIELDS = ("vat_liable", "ninea", "trade_register")
+
+
+def _vat_view(customer: Customer) -> dict[str, Any]:
+    return {field: getattr(customer, field) for field in VAT_FIELDS}
+
+
 def find_or_create(
     session: Session, ctx: TenantContext, *, name: str, phone: str | None
 ) -> Customer:
@@ -155,6 +169,12 @@ def create_customer(session: Session, ctx: TenantContext, payload: CustomerCreat
     simultanées peuvent viser le même numéro : `customers_code_uq` en refuse une,
     et la boucle en calcule un autre. L'unicité vient de la base, jamais du calcul.
     """
+    # « Facturer avec TVA » se règle par qui peut modifier un client (ADR 0147), même à la
+    # création : un vendeur qui crée un client à la caisse ne coche pas la case.
+    if (payload.vat_liable or payload.ninea or payload.trade_register) and not ctx.has_permission(
+        "customers:update"
+    ):
+        raise PermissionDeniedError(details={"permission": "customers:update"})
     repository = CustomerRepository(session, ctx)
     if payload.code is not None:
         _assert_code_is_free(repository, payload.code)
@@ -170,6 +190,9 @@ def create_customer(session: Session, ctx: TenantContext, payload: CustomerCreat
                 phone=payload.phone,
                 email=None if payload.email is None else str(payload.email),
                 credit_limit=payload.credit_limit,
+                vat_liable=payload.vat_liable,
+                ninea=payload.ninea,
+                trade_register=payload.trade_register,
             )
         )
         try:
@@ -184,6 +207,16 @@ def create_customer(session: Session, ctx: TenantContext, payload: CustomerCreat
                 raise CustomerCodeTakenError(details={"code": code}) from exc
             continue
         savepoint.commit()
+        if customer.vat_liable or customer.ninea or customer.trade_register:
+            audit_critical(
+                session,
+                ctx,
+                action=AuditAction.INSERT,
+                entity_table="customers",
+                entity_id=customer.id,
+                before=None,
+                after={"name": customer.name, **_vat_view(customer)},
+            )
         return customer
 
     raise AssertionError("boucle de numérotation sortie sans résultat")  # pragma: no cover
@@ -204,9 +237,21 @@ def update_customer(
     if "email" in changes and changes["email"] is not None:
         changes["email"] = str(changes["email"])
 
+    before = _vat_view(customer)
     for field, value in changes.items():
         setattr(customer, field, value)
     session.flush()
+    after = _vat_view(customer)
+    if after != before:
+        audit_critical(
+            session,
+            ctx,
+            action=AuditAction.UPDATE,
+            entity_table="customers",
+            entity_id=customer.id,
+            before=before,
+            after=after,
+        )
     return customer
 
 

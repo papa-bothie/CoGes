@@ -10,6 +10,8 @@ import { FieldError } from "@/components/field-error";
 import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { Button } from "@/components/ui/button";
 import { useDraft } from "@/hooks/use-draft";
+import { useMe } from "@/hooks/use-me";
+import { usePermission } from "@/hooks/use-permission";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -65,18 +67,36 @@ export function PersonForm({
   const [address, setAddress] = useState(
     person && "address" in person ? (person.address ?? "") : "",
   );
+  const customer = person && "vat_liable" in person ? person : undefined;
+  const [vatLiable, setVatLiable] = useState(customer?.vat_liable ?? false);
+  const [ninea, setNinea] = useState(customer?.ninea ?? "");
+  const [tradeRegister, setTradeRegister] = useState(customer?.trade_register ?? "");
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  // « Facturer avec TVA » (ADR 0147) : mode « clients entreprises » seulement, et réservé à
+  // qui peut modifier un client (le serveur refuse les autres, même à la création).
+  const { data: me } = useMe();
+  const canSetVat = usePermission("customers:update");
+  const vatFields = kind === "customer" && me?.company?.tax_mode === "business" && canSetVat;
   // Brouillon d'une fiche client ou fournisseur (ADR 0101), un par fiche modifiée.
   const draft = useDraft(
     {
       formId: person ? `person-${kind}` : "person-new",
-      version: 1,
-      fields: ["kind", "name", "phone", "email", "address"],
-      meaningful: ["name", "phone", "email", "address"],
+      version: 2,
+      fields: ["kind", "name", "phone", "email", "address", "vat", "ninea", "rc"],
+      meaningful: ["name", "phone", "email", "address", "ninea", "rc"],
       objectId: person?.id,
     },
-    { kind: fixedKind || person ? "" : chosenKind, name, phone, email, address },
+    {
+      kind: fixedKind || person ? "" : chosenKind,
+      name,
+      phone,
+      email,
+      address,
+      vat: vatLiable === (customer?.vat_liable ?? false) ? "" : vatLiable ? "yes" : "no",
+      ninea,
+      rc: tradeRegister,
+    },
     (fields) => {
       const savedKind = draftOneOf(fields.kind, ["customer", "supplier"] as const);
       if (savedKind && !fixedKind && !person) setKind(savedKind);
@@ -84,6 +104,10 @@ export function PersonForm({
       setPhone(draftString(fields.phone) ?? "");
       setEmail(draftString(fields.email) ?? "");
       setAddress(draftString(fields.address) ?? "");
+      const vat = draftOneOf(fields.vat, ["yes", "no"] as const);
+      if (vat) setVatLiable(vat === "yes");
+      setNinea(draftString(fields.ninea) ?? "");
+      setTradeRegister(draftString(fields.rc) ?? "");
     },
   );
   const t = labels.people;
@@ -95,15 +119,25 @@ export function PersonForm({
     mutationFn: async (): Promise<SavedPerson> => {
       const common = { name: name.trim(), phone: phone || null };
       if (kind === "customer") {
-        const body = editing ? { ...common, email: email.trim() || null } : common;
+        const vat = vatFields
+          ? {
+              vat_liable: vatLiable,
+              ninea: ninea.trim() || null,
+              trade_register: tradeRegister.trim() || null,
+            }
+          : {};
         const saved = person
           ? await unwrap(
               api.PATCH("/api/v1/customers/{customer_id}", {
                 params: { path: { customer_id: person.id } },
-                body,
+                body: { ...common, email: email.trim() || null, ...vat },
               }),
             )
-          : await unwrap(api.POST("/api/v1/customers", { body }));
+          : await unwrap(
+              api.POST("/api/v1/customers", {
+                body: { ...common, vat_liable: false, ...vat },
+              }),
+            );
         return { kind, person: saved };
       }
       const saved = person
@@ -155,6 +189,9 @@ export function PersonForm({
             setPhone(formatPhone(person?.phone ?? ""));
             setEmail(person && "email" in person ? (person.email ?? "") : "");
             setAddress(person && "address" in person ? (person.address ?? "") : "");
+            setVatLiable(customer?.vat_liable ?? false);
+            setNinea(customer?.ninea ?? "");
+            setTradeRegister(customer?.trade_register ?? "");
             draft.clear();
           }}
         />
@@ -229,6 +266,54 @@ export function PersonForm({
         </div>
         <FieldError message={phoneError} />
       </div>
+
+      {vatFields && (
+        <fieldset className="space-y-3 rounded-champ border-2 border-input px-4 py-3">
+          <legend className="sr-only">{labels.vat.customerBox}</legend>
+          <label className="flex min-h-cible items-start gap-3">
+            <input
+              type="checkbox"
+              checked={vatLiable}
+              onChange={(event) => setVatLiable(event.target.checked)}
+              className="mt-1 size-5 shrink-0 accent-primary"
+            />
+            <span>
+              <span className="block text-libelle">{labels.vat.customerBox}</span>
+              <span className="block text-petit text-muted-foreground">
+                {labels.vat.customerBoxHint}
+              </span>
+            </span>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor={`${moreId}-ninea`} className="block text-petit font-bold">
+                {labels.vat.ninea}
+              </label>
+              <input
+                id={`${moreId}-ninea`}
+                value={ninea}
+                maxLength={30}
+                autoComplete="off"
+                onChange={(event) => setNinea(event.target.value)}
+                className={cn(fieldClasses(rubrique), "min-h-cible px-4 text-corps")}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={`${moreId}-rc`} className="block text-petit font-bold">
+                {labels.vat.tradeRegister}
+              </label>
+              <input
+                id={`${moreId}-rc`}
+                value={tradeRegister}
+                maxLength={40}
+                autoComplete="off"
+                onChange={(event) => setTradeRegister(event.target.value)}
+                className={cn(fieldClasses(rubrique), "min-h-cible px-4 text-corps")}
+              />
+            </div>
+          </div>
+        </fieldset>
+      )}
 
       {editing && (
         <details className="rounded-champ border-2 border-input px-4 py-3">

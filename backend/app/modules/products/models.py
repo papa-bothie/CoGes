@@ -34,6 +34,9 @@ class Product(IdentifiedTenantBase):
     #: Taux appliqué **par défaut** à la saisie d'une vente. Jamais relu ensuite :
     #: la ligne de vente fige son propre taux à la confirmation (§ 4.2).
     default_tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+    #: « Exonéré de TVA » (ADR 0147) : un 0 % voulu. Sans cette case, un article à 0 %
+    #: prend le taux par défaut de la boutique pour un client entreprise.
+    tax_exempt: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     reorder_point: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

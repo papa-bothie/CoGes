@@ -68,6 +68,7 @@ const schema = z.object({
   unit: z.enum(UNITS),
   is_stock_tracked: z.boolean(),
   is_active: z.boolean(),
+  tax_exempt: z.boolean(),
   tax_percent: decimal(labels.sales.invalidNumber).refine((value) => {
     const rate = percentToRate(value);
     // Borne de l'API : 0 ≤ taux < 1 (moins de 100 %).
@@ -87,6 +88,7 @@ const DRAFT_FIELDS = [
   "unit",
   "is_stock_tracked",
   "is_active",
+  "tax_exempt",
   "tax_percent",
   "reorder_point",
 ] as const satisfies readonly (keyof Values)[];
@@ -128,6 +130,7 @@ export function ProductForm({ product }: { product: Product }) {
       unit: product.unit,
       is_stock_tracked: product.is_stock_tracked,
       is_active: product.is_active,
+      tax_exempt: product.tax_exempt,
       tax_percent: rateToPercent(product.default_tax_rate),
       reorder_point: product.reorder_point ? toInputDecimal(product.reorder_point) : "",
     },
@@ -135,7 +138,7 @@ export function ProductForm({ product }: { product: Product }) {
 
   const watched = useWatch({ control });
   const draft = useDraft(
-    { formId: "product-edit", version: 1, fields: DRAFT_FIELDS, objectId: product.id },
+    { formId: "product-edit", version: 2, fields: DRAFT_FIELDS, objectId: product.id },
     watched,
     (fields) => {
       // Chaque champ est revérifié par le schéma du formulaire : une valeur mal formée est ignorée.
@@ -159,6 +162,7 @@ export function ProductForm({ product }: { product: Product }) {
         category_id: values.category_id === NONE ? null : values.category_id,
         is_stock_tracked: values.is_stock_tracked,
         default_tax_rate: percentToRate(values.tax_percent) ?? "0",
+        tax_exempt: values.tax_exempt,
         reorder_point: values.reorder_point.trim() ? parseDecimalInput(values.reorder_point) : null,
       };
       return unwrap(
@@ -317,6 +321,14 @@ export function ProductForm({ product }: { product: Product }) {
                   {...register("tax_percent")}
                 />
               </Field>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  {...register("tax_exempt")}
+                />
+                {labels.products.taxExempt}
+              </label>
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <input
                   type="checkbox"

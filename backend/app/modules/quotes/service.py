@@ -48,6 +48,7 @@ from app.modules.quotes.schemas import (
     QuoteSaleLink,
     QuoteStatus,
     QuoteStatusChange,
+    QuoteTaxLine,
     QuoteUpdate,
 )
 from app.modules.sales import service as sales_service
@@ -219,6 +220,7 @@ def build_detail(session: Session, ctx: TenantContext, quote: Quote) -> QuoteDet
     lines = QuoteLineRepository(session, ctx).live_for(quote.id)
     return QuoteDetail(
         **head.model_dump(),
+        tax_breakdown=tax_breakdown(lines, totals_of(quote, lines)),
         lines=[
             QuoteLineRead(
                 id=line.id,
@@ -242,9 +244,26 @@ def build_detail(session: Session, ctx: TenantContext, quote: Quote) -> QuoteDet
 def _priced(lines: Sequence[QuoteLine]) -> list[discount.PricedLine]:
     return [
         discount.PricedLine(
-            qty=line.qty, unit_price=line.unit_price, discount=line.discount, tax_rate=line.tax_rate
+            qty=line.qty,
+            unit_price=line.unit_price,
+            discount=line.discount,
+            tax_rate=line.tax_rate,
+            whole_franc=line.tax_whole_franc,
         )
         for line in lines
+    ]
+
+
+def tax_breakdown(lines: Sequence[QuoteLine], totals: discount.QuoteTotals) -> list[QuoteTaxLine]:
+    """TVA par taux, remise globale répartie : la somme est le `tax_total` du devis."""
+    groups: dict[Decimal, tuple[Decimal, Decimal]] = {}
+    for line, net, tax in zip(lines, totals.nets, totals.taxes, strict=True):
+        if line.tax_rate <= 0:
+            continue
+        base, total = groups.get(line.tax_rate, (Decimal("0"), Decimal("0")))
+        groups[line.tax_rate] = (base + net, total + tax)
+    return [
+        QuoteTaxLine(rate=rate, base=base, tax=tax) for rate, (base, tax) in sorted(groups.items())
     ]
 
 
@@ -311,6 +330,7 @@ def _read(
         created_at=quote.created_at,
         editable=status in EDITABLE_STATUSES,
         convertible=status in CONVERTIBLE_STATUSES and totals.line_count > 0,
+        with_vat=quote.with_vat,
     )
 
 
@@ -335,6 +355,9 @@ def _write_lines(
     for position, line in enumerate(inputs, start=1):
         price = products_service.assert_sellable(session, ctx, line.product_id)
         summary = summaries[line.product_id]
+        tax_rate, whole_franc = sales_service.quote_line_tax(
+            session, ctx, line.product_id, with_vat=quote.with_vat
+        )
         repository.add(
             QuoteLine(
                 company_id=ctx.company_id,
@@ -346,7 +369,8 @@ def _write_lines(
                 qty=line.qty,
                 unit_price=price.unit_price if line.unit_price is None else line.unit_price,
                 discount=line.discount,
-                tax_rate=sales_service.line_tax_rate(session, ctx, line.product_id),
+                tax_rate=tax_rate,
+                tax_whole_franc=whole_franc,
             )
         )
     _flush(session, details={"quote_id": str(quote.id)})
@@ -390,6 +414,29 @@ def _check_global_discount(session: Session, ctx: TenantContext, quote: Quote) -
         ) from exc
 
 
+def _with_vat(
+    session: Session, ctx: TenantContext, quote: Quote, wanted: bool | None
+) -> bool | None:
+    """« Avec TVA » du devis (ADR 0147) : la case envoyée, sinon celle du client.
+
+    Hors du mode « clients entreprises », toujours `None`. Un client rapide n'a pas de
+    fiche, donc pas de case : sans TVA, sauf si le commerçant la coche.
+    """
+    default = sales_service.with_vat_for_customer(session, ctx, quote.customer_id)
+    if default is None:
+        return None
+    return default if wanted is None else wanted
+
+
+def _retax_lines(session: Session, ctx: TenantContext, quote: Quote) -> None:
+    """Taux et arrondi des lignes vivantes, après un changement de « Avec TVA »."""
+    for line in QuoteLineRepository(session, ctx).live_for(quote.id):
+        line.tax_rate, line.tax_whole_franc = sales_service.quote_line_tax(
+            session, ctx, line.product_id, with_vat=quote.with_vat
+        )
+    _flush(session, details={"quote_id": str(quote.id)})
+
+
 def create_quote(session: Session, ctx: TenantContext, payload: QuoteCreate) -> Quote:
     """Nouveau devis brouillon, numéroté tout de suite (comme une vente, ADR 0021)."""
     issued = today(session, ctx)
@@ -411,6 +458,7 @@ def create_quote(session: Session, ctx: TenantContext, payload: QuoteCreate) -> 
         phone=payload.customer_phone,
     )
     _set_global_discount(quote, payload.global_discount)
+    quote.with_vat = _with_vat(session, ctx, quote, payload.with_vat)
     QuoteRepository(session, ctx).add(quote)
     _flush(session, details={})
     if payload.lines:
@@ -452,9 +500,16 @@ def update_quote(
         quote.note = payload.note or None
     if "global_discount" in fields:
         _set_global_discount(quote, payload.global_discount)
+    retax = False
+    if "with_vat" in fields or fields & {"customer_id", "customer_name", "customer_phone"}:
+        before = quote.with_vat
+        quote.with_vat = _with_vat(session, ctx, quote, payload.with_vat)
+        retax = quote.with_vat != before
     _flush(session, details={"quote_id": str(quote.id)})
     if payload.lines is not None:
         _write_lines(session, ctx, quote, payload.lines)
+    elif retax:
+        _retax_lines(session, ctx, quote)
     _check_global_discount(session, ctx, quote)
     session.refresh(quote)
     return quote
@@ -519,6 +574,7 @@ def duplicate_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quo
             customer_phone=source.customer_phone,
             validity_days=(source.valid_until - source.issued_on).days,
             note=source.note,
+            with_vat=source.with_vat,
             lines=[
                 QuoteLineInput(product_id=line.product_id, qty=line.qty, discount=Decimal("0"))
                 for line in lines
@@ -565,6 +621,7 @@ def convert_quote(session: Session, ctx: TenantContext, quote_id: UUID) -> Quote
         quote_id=quote.id,
         customer_id=quote.customer_id,
         pending_customer=pending,
+        with_vat=quote.with_vat,
         lines=[
             sales_service.QuoteDraftLine(
                 product_id=line.product_id,

@@ -13753,6 +13753,31 @@
                 "type": "null"
               }
             ]
+          },
+          "vat_liable": {
+            "type": "boolean",
+            "title": "Vat Liable",
+            "default": false
+          },
+          "ninea": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ninea"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trade_register": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeRegister"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -13870,6 +13895,33 @@
               }
             ],
             "title": "Last Reminded At"
+          },
+          "vat_liable": {
+            "type": "boolean",
+            "title": "Vat Liable",
+            "default": false
+          },
+          "ninea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ninea"
+          },
+          "trade_register": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Register"
           }
         },
         "additionalProperties": false,
@@ -14211,6 +14263,37 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CreditLimit-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vat_liable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Liable"
+          },
+          "ninea": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ninea"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trade_register": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeRegister"
               },
               {
                 "type": "null"
@@ -17758,6 +17841,16 @@
             "type": "boolean",
             "title": "Tax Enabled"
           },
+          "tax_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "all",
+              "business"
+            ],
+            "title": "Tax Mode",
+            "default": "all"
+          },
           "receipt_format": {
             "type": "string",
             "enum": [
@@ -18720,6 +18813,11 @@
               }
             ]
           },
+          "tax_exempt": {
+            "type": "boolean",
+            "title": "Tax Exempt",
+            "default": false
+          },
           "reorder_point": {
             "anyOf": [
               {
@@ -18920,6 +19018,11 @@
         ],
         "title": "NextWeekRow",
         "description": "« La semaine prochaine, vous devriez vendre environ 7 sacs (entre 5 et 9) »."
+      },
+      "Ninea": {
+        "type": "string",
+        "maxLength": 30,
+        "minLength": 1
       },
       "Note": {
         "type": "string",
@@ -20299,6 +20402,11 @@
               }
             ],
             "title": "Last Reminded At"
+          },
+          "vat_liable": {
+            "type": "boolean",
+            "title": "Vat Liable",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -20727,6 +20835,11 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_exempt": {
+            "type": "boolean",
+            "title": "Tax Exempt",
+            "default": false
           },
           "reorder_point": {
             "anyOf": [
@@ -21285,6 +21398,11 @@
           "default_tax_rate": {
             "$ref": "#/components/schemas/TaxRate-Output"
           },
+          "tax_exempt": {
+            "type": "boolean",
+            "title": "Tax Exempt",
+            "default": false
+          },
           "reorder_point": {
             "anyOf": [
               {
@@ -21447,6 +21565,17 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_exempt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Exempt"
           },
           "reorder_point": {
             "anyOf": [
@@ -21854,6 +21983,17 @@
                 "type": "null"
               }
             ]
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
           }
         },
         "additionalProperties": false,
@@ -22024,12 +22164,31 @@
             "type": "boolean",
             "title": "Convertible"
           },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/QuoteLineRead"
             },
             "type": "array",
             "title": "Lines"
+          },
+          "tax_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteTaxLine"
+            },
+            "type": "array",
+            "title": "Tax Breakdown",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -22372,6 +22531,17 @@
           "convertible": {
             "type": "boolean",
             "title": "Convertible"
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
           }
         },
         "additionalProperties": false,
@@ -22470,6 +22640,28 @@
           "refused"
         ]
       },
+      "QuoteTaxLine": {
+        "properties": {
+          "rate": {
+            "$ref": "#/components/schemas/Rate-Output"
+          },
+          "base": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rate",
+          "base",
+          "tax"
+        ],
+        "title": "QuoteTaxLine",
+        "description": "TVA d'un taux, remise globale répartie (ADR 0147)."
+      },
       "QuoteUpdate": {
         "properties": {
           "customer_id": {
@@ -22548,6 +22740,17 @@
                 "type": "null"
               }
             ]
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
           }
         },
         "additionalProperties": false,
@@ -22767,6 +22970,28 @@
               }
             ],
             "title": "Phone"
+          },
+          "ninea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ninea"
+          },
+          "trade_register": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Register"
           }
         },
         "additionalProperties": false,
@@ -22976,6 +23201,25 @@
             },
             "type": "array",
             "title": "Returns"
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
+          },
+          "tax_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/TaxLine"
+            },
+            "type": "array",
+            "title": "Tax Breakdown",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -24238,6 +24482,17 @@
             "title": "Payment Methods",
             "default": []
           },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
+          },
           "seller_name": {
             "anyOf": [
               {
@@ -24272,6 +24527,14 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/TaxLine"
+            },
+            "type": "array",
+            "title": "Tax Breakdown",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -24796,6 +25059,17 @@
             "type": "array",
             "title": "Payment Methods",
             "default": []
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
           }
         },
         "additionalProperties": false,
@@ -25164,6 +25438,17 @@
               }
             ],
             "title": "Sold At"
+          },
+          "with_vat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "With Vat"
           }
         },
         "additionalProperties": false,
@@ -28104,6 +28389,28 @@
         ],
         "title": "SuspendedCompany"
       },
+      "TaxLine": {
+        "properties": {
+          "rate": {
+            "$ref": "#/components/schemas/Rate-Output"
+          },
+          "base": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rate",
+          "base",
+          "tax"
+        ],
+        "title": "TaxLine",
+        "description": "Une ligne « TVA (18 %) » du récapitulatif : un taux, sa base hors taxe, sa TVA."
+      },
       "TaxRate-Input": {
         "$ref": "#/components/schemas/Rate-Input",
         "ge": "0",
@@ -28438,6 +28745,11 @@
         ],
         "title": "TokenResponse",
         "description": "Le refresh token n'apparaît pas ici : il part en cookie `httpOnly`."
+      },
+      "TradeRegister": {
+        "type": "string",
+        "maxLength": 40,
+        "minLength": 1
       },
       "TrialEnding": {
         "properties": {

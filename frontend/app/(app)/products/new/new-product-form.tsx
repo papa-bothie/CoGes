@@ -278,6 +278,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       // fiche les change dans « Plus d'infos ».
       is_stock_tracked: true,
       default_tax_rate: null,
+      tax_exempt: false,
       // Reçu par une livraison : créé à zéro, la quantité passe par la livraison (voie b).
       opening_qty: intake ? "0" : opening,
       reorder_point: warnAt.trim() ? parseDecimalInput(warnAt) : null,

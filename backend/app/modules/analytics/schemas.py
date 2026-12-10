@@ -276,6 +276,8 @@ class PersonRow(BaseModel):
     overdue_days: int | None = None
     #: Client : sa dernière relance WhatsApp (ADR 0143) ; `null` sans le droit des dettes.
     last_reminded_at: datetime | None = None
+    #: Client « Facturer avec TVA » (ADR 0147) : la petite mention « TVA » de la liste.
+    vat_liable: bool = False
 
 
 class PeoplePage(BaseModel):

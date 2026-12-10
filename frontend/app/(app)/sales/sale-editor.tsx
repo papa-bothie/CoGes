@@ -13,6 +13,8 @@ import { PaymentAmount } from "@/components/kit/payment-amount";
 import { PaymentMethodChips } from "@/components/kit/payment-method-chips";
 import { PaymentSplit } from "@/components/kit/payment-split";
 import { CustomerPicker, type PickedCustomer } from "@/components/sales/customer-picker";
+import { VatRecap } from "@/components/sales/vat-recap";
+import { ToggleSwitch } from "@/components/kit/toggle-switch";
 import { RecentSales } from "@/components/sales/recent-sales";
 import { DraftBanner } from "@/components/draft-banner";
 import { Button } from "@/components/ui/button";
@@ -314,6 +316,23 @@ export function SaleEditor({
           body: { customer_id: customer?.id ?? null },
         }),
       ),
+    onSuccess: (updated) => queryClient.setQueryData(queryKeys.sales.detail(updated.id), updated),
+  });
+
+  // « Avec TVA » pour cette vente seulement (ADR 0147) : le serveur recalcule les lignes.
+  // Sans brouillon encore, le cocher l'ouvre : le choix vit avec la vente.
+  const vatMode = me?.company?.tax_mode === "business";
+  const setWithVat = useMutation({
+    mutationKey: ["sale-editor", "with-vat"],
+    mutationFn: async (withVat: boolean) => {
+      const id = await ensureSale();
+      return unwrap(
+        api.PATCH("/api/v1/sales/{sale_id}", {
+          params: { path: { sale_id: id } },
+          body: { with_vat: withVat },
+        }),
+      );
+    },
     onSuccess: (updated) => queryClient.setQueryData(queryKeys.sales.detail(updated.id), updated),
   });
 
@@ -670,8 +689,21 @@ export function SaleEditor({
             )}
           </div>
 
+          {vatMode && (
+            <ToggleSwitch
+              label={labels.vat.withVat}
+              description={labels.vat.withVatHint}
+              checked={Boolean(data?.with_vat)}
+              disabled={setWithVat.isPending || loadingDraft}
+              onCheckedChange={(value) => setWithVat.mutate(value)}
+            />
+          )}
+          {data && <VatRecap sale={data} currency={currency} className="px-[18px]" />}
+
           <div className="flex items-baseline justify-between rounded-[18px] bg-ventes-teinte px-[18px] py-4">
-            <span className="text-xl font-bold">{t.total}</span>
+            <span className="text-xl font-bold">
+              {data?.with_vat ? labels.vat.totalTtc : t.total}
+            </span>
             <span
               aria-live="polite"
               aria-busy={busy}

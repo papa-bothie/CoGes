@@ -22,7 +22,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.core import pdf, pdf_a4
+from app.core import pdf, pdf_a4, vat
 from app.core.display import PAYMENT_METHODS, amount, amount_in_words, figure, qty
 from app.modules.sales.schemas import ReceiptCompany, ReceiptRead, SaleReturnDetail
 
@@ -96,6 +96,28 @@ def _paid_by_method(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
     return [(PAYMENT_METHODS.get(method, method), total) for method, total in totals.items()]
 
 
+def vat_rows(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
+    """Récapitulatif d'une vente « Avec TVA » : Total HT puis une ligne par taux.
+
+    Lu sur le reçu, donc sur les lignes figées : la somme des TVA est `tax_total`.
+    """
+    rows = [("Total HT", receipt.subtotal - receipt.discount_total)]
+    rows += [(vat.rate_label(line.rate), line.tax) for line in receipt.tax_breakdown]
+    return rows
+
+
+def customer_numbers(receipt: ReceiptRead) -> tuple[str, ...]:
+    """NINEA et RC du client entreprise, s'ils sont renseignés."""
+    if receipt.customer is None:
+        return ()
+    numbers = []
+    if receipt.customer.ninea:
+        numbers.append(f"NINEA {receipt.customer.ninea}")
+    if receipt.customer.trade_register:
+        numbers.append(f"RC {receipt.customer.trade_register}")
+    return tuple(numbers)
+
+
 def _seller(receipt: ReceiptRead) -> str:
     """Nom du vendeur sans espaces autour ; vide s'il n'y en a pas."""
     return (receipt.seller_name or "").strip()
@@ -132,8 +154,16 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
     customer_lines: tuple[str, ...] = ()
     if receipt.customer and receipt.customer.phone:
         customer_lines = (f"Tél. {receipt.customer.phone}",)
+    customer_lines += customer_numbers(receipt)
+    with_vat = bool(receipt.with_vat)
     before: list[pdf_a4.A4Row] = []
-    if receipt.discount_total > 0 or receipt.tax_total > 0:
+    if with_vat:
+        # Client entreprise « Avec TVA » (ADR 0147) : HT, TVA par taux, puis TTC.
+        before.append(pdf_a4.A4Row("Sous-total", amount(receipt.subtotal, cur)))
+        if receipt.discount_total > 0:
+            before.append(pdf_a4.A4Row("Remises", f"-{amount(receipt.discount_total, cur)}"))
+        before += [pdf_a4.A4Row(label, amount(value, cur)) for label, value in vat_rows(receipt)]
+    elif receipt.discount_total > 0 or receipt.tax_total > 0:
         before.append(pdf_a4.A4Row("Sous-total", amount(receipt.subtotal, cur)))
         if receipt.discount_total > 0:
             before.append(pdf_a4.A4Row("Remises", f"-{amount(receipt.discount_total, cur)}"))
@@ -168,12 +198,13 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
                 f"<b>{pdf.text(amount_in_words(receipt.total))}</b>."
             )
         )
-    vat = (
-        f"Dont TVA : {amount(receipt.tax_total, cur)}."
-        if receipt.tax_total > 0
-        else "TVA non applicable."
-    )
-    statements.append(pdf_a4.A4Statement(pdf.text(vat), tone="grey"))
+    if not with_vat:
+        vat_text = (
+            f"Dont TVA : {amount(receipt.tax_total, cur)}."
+            if receipt.tax_total > 0
+            else "TVA non applicable."
+        )
+        statements.append(pdf_a4.A4Statement(pdf.text(vat_text), tone="grey"))
     methods = _paid_by_method(receipt)
     closing: tuple[tuple[str, tuple[str, ...]], ...] = ()
     if methods:
@@ -210,12 +241,13 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
                     qty=line.qty,
                     unit_price=line.unit_price,
                     discount=line.discount,
-                    line_total=line.line_total,
+                    # « Avec TVA » : la colonne est hors taxe, la TVA vient au récapitulatif.
+                    line_total=line.line_total - line.tax_amount if with_vat else line.line_total,
                 )
                 for line in receipt.lines
             ),
             before_total=tuple(before),
-            total=pdf_a4.A4Row("Total", amount(receipt.total, cur)),
+            total=pdf_a4.A4Row("Total TTC" if with_vat else "Total", amount(receipt.total, cur)),
             after_total=tuple(after),
             sections=sections,
             statements=tuple(statements),
@@ -308,6 +340,7 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
     ]
     if receipt.customer:
         story.append(pdf.para(pdf.text(f"Client : {receipt.customer.name}"), plain))
+        story += [pdf.para(pdf.text(number), plain) for number in customer_numbers(receipt)]
     if seller := _seller(receipt):
         story.append(pdf.para(pdf.text(f"Servi par : {seller.split()[0]}"), plain))
     story.append(ticket_dash())
@@ -323,13 +356,20 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
         if line.discount > 0:
             story.append(ticket_row("remise", f"-{figure(line.discount)}", indent=True))
     story.append(ticket_dash())
-    if receipt.discount_total > 0 or receipt.tax_total > 0:
-        story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
+    if receipt.with_vat:
         if receipt.discount_total > 0:
+            story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
             story.append(ticket_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
-        if receipt.tax_total > 0:
-            story.append(ticket_row("TVA", amount(receipt.tax_total, cur)))
-    story.append(ticket_row("TOTAL", amount(receipt.total, cur), strong=True))
+        story += [ticket_row(label, amount(value, cur)) for label, value in vat_rows(receipt)]
+        story.append(ticket_row("Total TTC", amount(receipt.total, cur), strong=True))
+    else:
+        if receipt.discount_total > 0 or receipt.tax_total > 0:
+            story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
+            if receipt.discount_total > 0:
+                story.append(ticket_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
+            if receipt.tax_total > 0:
+                story.append(ticket_row("TVA", amount(receipt.tax_total, cur)))
+        story.append(ticket_row("TOTAL", amount(receipt.total, cur), strong=True))
     methods = _paid_by_method(receipt)
     if methods:
         story += [

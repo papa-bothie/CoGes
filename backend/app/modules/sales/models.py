@@ -42,6 +42,9 @@ class Sale(IdentifiedTenantBase):
     #: Maintenu par `sale_paid_rollup` depuis `payments`, jamais écrit ici.
     paid_total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: « Avec TVA » (ADR 0147) : mode « clients entreprises » seulement, `NULL` sinon.
+    #: Figé à la confirmation (`sales_with_vat_frozen`, CG069).
+    with_vat: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: La vente annulée que ce brouillon remplace (« Corriger cette vente », ADR 0119).
@@ -88,15 +91,23 @@ class SaleItem(IdentifiedTenantBase):
     net_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), Computed("round(qty * unit_price - discount, 2)", persisted=True)
     )
+    #: TVA de la ligne arrondie au franc : ventes « Avec TVA » des clients entreprises
+    #: (révision 0057, ADR 0147) ; au centime partout ailleurs, comme avant.
+    tax_whole_franc: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     tax_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
-        Computed("round((qty * unit_price - discount) * tax_rate, 2)", persisted=True),
+        Computed(
+            "round((qty * unit_price - discount) * tax_rate,"
+            " CASE WHEN tax_whole_franc THEN 0 ELSE 2 END)",
+            persisted=True,
+        ),
     )
     line_total: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
         Computed(
             "round(qty * unit_price - discount, 2)"
-            " + round((qty * unit_price - discount) * tax_rate, 2)",
+            " + round((qty * unit_price - discount) * tax_rate,"
+            " CASE WHEN tax_whole_franc THEN 0 ELSE 2 END)",
             persisted=True,
         ),
     )

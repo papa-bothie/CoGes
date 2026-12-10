@@ -33,6 +33,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal } from "@/lib/decimal";
 import { saveBlob } from "@/lib/files";
 import { formatAmount, formatDate, formatQty } from "@/lib/format";
+import { VatRecap } from "@/components/sales/vat-recap";
 import { labels } from "@/lib/labels";
 import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
 import { displayNumber } from "@/lib/units";
@@ -340,11 +341,17 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
               value={`-${formatAmount(data.global_discount_total, currency)}`}
             />
           )}
-          {compareDecimal(data.tax_total, "0") === 1 && (
-            <Row label={t.tax} value={formatAmount(data.tax_total, currency)} />
+          {data.with_vat ? (
+            <VatRecap sale={data} currency={currency} />
+          ) : (
+            compareDecimal(data.tax_total, "0") === 1 && (
+              <Row label={t.tax} value={formatAmount(data.tax_total, currency)} />
+            )
           )}
           <div className="flex items-baseline justify-between rounded-champ bg-ventes-teinte px-4 py-3.5">
-            <span className="text-lg font-bold">{t.total}</span>
+            <span className="text-lg font-bold">
+              {data.with_vat ? labels.vat.totalTtc : t.total}
+            </span>
             <span className="text-[30px] leading-tight font-extrabold numeric text-ventes-encre">
               {formatAmount(data.total, currency)}
             </span>
