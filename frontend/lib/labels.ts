@@ -1330,6 +1330,8 @@ export const labels = {
       supplier_return_out: "Retour fournisseur",
       adjustment: "Ajustement",
       loss: "Perte",
+      transfer_out: "Sortie vers un autre lieu",
+      transfer_in: "Entrée depuis un autre lieu",
     },
     form: {
       title: "Corriger le stock",
@@ -1449,6 +1451,8 @@ export const labels = {
           home_use: "Pris pour la maison",
         },
         lossUnknown: "Perte",
+        transferOut: "Déplacé vers un autre lieu",
+        transferIn: "Reçu d'un autre lieu",
         countError: "Correction : erreur de comptage",
         correction: "Correction",
         reversed: "Correction annulée",

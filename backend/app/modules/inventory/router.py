@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
 
 from app.core import costs, idempotency
-from app.core.deps import TenantSession, client_ip, require_permission
+from app.core.deps import TenantSession, client_ip, require_feature, require_permission
 from app.core.idempotency import IdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
 from app.modules.inventory import service
@@ -21,6 +21,8 @@ from app.modules.inventory.schemas import (
     CostPendingPage,
     DeliveryCreate,
     DeliveryRead,
+    LocationPage,
+    LocationRead,
     MovementCreate,
     MovementPage,
     MovementRead,
@@ -33,6 +35,9 @@ from app.modules.inventory.schemas import (
     StockFilter,
     StockPage,
     StockSummary,
+    TransferCreate,
+    TransferPage,
+    TransferRead,
 )
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
@@ -260,3 +265,81 @@ def give_purchase_cost(
         ),
         tenant.ctx,
     )
+
+
+# ------------------------------------------------------- lieux et transferts (ADR 0148)
+
+
+@router.get("/locations", response_model=LocationPage)
+def list_locations(
+    tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+) -> LocationPage:
+    """Les lieux de stock : le Magasin, et la Réserve si elle est activée."""
+    return service.list_locations(tenant.session, tenant.ctx, page=page, page_size=page_size)
+
+
+@router.post("/locations/reserve", response_model=LocationRead, status_code=status.HTTP_201_CREATED)
+def activate_reserve(
+    request: Request,
+    response: Response,
+    tenant: Annotated[TenantSession, Depends(require_permission("company:update"))],
+    _plan: Annotated[None, Depends(require_feature("stock_locations"))],
+) -> LocationRead:
+    """« Activer la réserve » : gérant, offre Business. Déjà active : 200, rien de créé."""
+    location, created = service.activate_reserve(
+        tenant.session, tenant.ctx, ip_address=client_ip(request)
+    )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return location
+
+
+#: Identifie l'écriture dans `idempotency_keys` : rejoué après une coupure, un transfert
+#: déplacerait deux fois (ADR 0027).
+TRANSFER_ENDPOINT = "POST /api/v1/inventory/transfers"
+
+
+@router.post("/transfers", response_model=TransferRead, status_code=status.HTTP_201_CREATED)
+def transfer_stock(
+    payload: TransferCreate,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("inventory:transfer"))],
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """Transfère entre le Magasin et la Réserve, en une transaction, tout ou rien.
+
+    Vers la Réserve : offre Business. De la Réserve vers le Magasin : toujours permis, même
+    à une boutique repassée sur Pro. Pas assez au départ : 409
+    `insufficient_stock_at_location`, rien d'écrit.
+    """
+    replay = idempotency.reserve(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        endpoint=TRANSFER_ENDPOINT,
+        payload=payload,
+    )
+    if replay is not None:
+        return idempotency.replay_response(replay)
+    transfer = service.transfer_stock(
+        tenant.session, tenant.ctx, payload, ip_address=client_ip(request)
+    )
+    return idempotency.completed(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        status_code=status.HTTP_201_CREATED,
+        model=transfer,
+    )
+
+
+@router.get("/transfers", response_model=TransferPage)
+def list_transfers(
+    tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
+) -> TransferPage:
+    """Historique des transferts : qui, quand, quoi, du plus récent au plus ancien."""
+    return service.list_transfers(tenant.session, tenant.ctx, page=page, page_size=page_size)

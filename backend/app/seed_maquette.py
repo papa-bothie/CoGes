@@ -899,6 +899,8 @@ RESTAMPED_TABLES = (
     "products",
     "product_prices",
     "product_stock",
+    "stock_locations",
+    "product_location_stock",
     "customers",
     "suppliers",
     "sales",
@@ -1062,6 +1064,19 @@ _RESTAMP_SQL = (
         WHERE m.company_id = :co AND m.product_id = ps.product_id
     )
     WHERE ps.company_id = :co;
+    """,
+    # Lieux de stock (ADR 0148) : le Magasin naît avec la boutique, chaque lieu d'un
+    # article a bougé à son dernier mouvement.
+    """
+    UPDATE stock_locations SET created_at = :opening WHERE company_id = :co;
+    """,
+    """
+    UPDATE product_location_stock pls SET updated_at = COALESCE((
+        SELECT max(m.occurred_at) FROM inventory_movements m
+        WHERE m.company_id = :co AND m.product_id = pls.product_id
+            AND m.location_id = pls.location_id
+    ), :opening)
+    WHERE pls.company_id = :co;
     """,
     # Dépenses : enregistrées à l'heure de leur paiement, sinon le jour de la dépense.
     """

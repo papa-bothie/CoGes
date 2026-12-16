@@ -72,3 +72,10 @@ des droits est livré par migration.
 - Le rôle `coges_analytics` du § 8.11 est reporté en phase 08, avec les tables analytiques.
 - En production, la création des rôles est une étape d'infrastructure documentée dans
   `deploy/README-infra.md`, pas une étape de déploiement applicatif.
+
+## Amendement (2026-12-16, ADR 0148)
+
+Les tables du dépôt-réserve (`stock_locations`, `product_location_stock`, `stock_transfers`,
+`stock_transfer_lines`) suivent le même gabarit : RLS FORCE, FK composites, aucun DELETE,
+`coges_analytics` sans accès. Le Magasin d'une entreprise nouvelle naît dans la transaction
+qui la crée, sous le contexte de l'UUID pré-généré (trigger `companies_create_store`).

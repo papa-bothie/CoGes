@@ -217,6 +217,11 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
         "Corriger le stock et recevoir des livraisons",
         frozenset({"inventory:create", "inventory:update", "debts:create"}),
     ),
+    # Le dépôt-réserve (ADR 0148) : au gérant d'office, qu'il peut donner.
+    "transfer": (
+        "Transférer entre le magasin et la réserve",
+        frozenset({"inventory:transfer"}),
+    ),
     "parties": (
         "Gérer les clients et les fournisseurs",
         frozenset(

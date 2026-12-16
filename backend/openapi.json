@@ -3316,6 +3316,182 @@
         }
       }
     },
+    "/api/v1/inventory/locations": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "List Locations",
+        "description": "Les lieux de stock : le Magasin, et la Réserve si elle est activée.",
+        "operationId": "list_locations_api_v1_inventory_locations_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/locations/reserve": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Activate Reserve",
+        "description": "« Activer la réserve » : gérant, offre Business. Déjà active : 200, rien de créé.",
+        "operationId": "activate_reserve_api_v1_inventory_locations_reserve_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/transfers": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Transfer Stock",
+        "description": "Transfère entre le Magasin et la Réserve, en une transaction, tout ou rien.\n\nVers la Réserve : offre Business. De la Réserve vers le Magasin : toujours permis, même\nà une boutique repassée sur Pro. Pas assez au départ : 409\n`insufficient_stock_at_location`, rien d'écrit.",
+        "operationId": "transfer_stock_api_v1_inventory_transfers_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "List Transfers",
+        "description": "Historique des transferts : qui, quand, quoi, du plus récent au plus ancien.",
+        "operationId": "list_transfers_api_v1_inventory_transfers_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales": {
       "post": {
         "tags": [
@@ -14945,6 +15121,18 @@
               }
             ],
             "title": "Due Date"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
           }
         },
         "additionalProperties": false,
@@ -15721,6 +15909,18 @@
             },
             "type": "array",
             "title": "Lines"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
           }
         },
         "additionalProperties": false,
@@ -17753,6 +17953,115 @@
         "$ref": "#/components/schemas/Amount-Input",
         "ge": "0"
       },
+      "LocationKind": {
+        "type": "string",
+        "enum": [
+          "store",
+          "reserve"
+        ]
+      },
+      "LocationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LocationRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "LocationPage"
+      },
+      "LocationQty": {
+        "properties": {
+          "location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Location Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "qty_on_hand": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location_id",
+          "kind",
+          "name",
+          "qty_on_hand"
+        ],
+        "title": "LocationQty",
+        "description": "Ce qu'un lieu contient d'un article (« Magasin 8 · Réserve 30 », ADR 0148)."
+      },
+      "LocationRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LocationKind"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "product_count": {
+            "type": "integer",
+            "title": "Product Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "is_active",
+          "created_at",
+          "product_count"
+        ],
+        "title": "LocationRead",
+        "description": "Un lieu de stock : le Magasin, ou la Réserve."
+      },
       "LoginRequest": {
         "properties": {
           "company_slug": {
@@ -18544,6 +18853,18 @@
               }
             ],
             "title": "Occurred At"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
           }
         },
         "additionalProperties": false,
@@ -18715,6 +19036,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
           }
         },
         "additionalProperties": false,
@@ -18747,7 +19080,9 @@
           "customer_return_in",
           "supplier_return_out",
           "adjustment",
-          "loss"
+          "loss",
+          "transfer_out",
+          "transfer_in"
         ]
       },
       "MovementUnitCost": {
@@ -18828,6 +19163,16 @@
               }
             ]
           },
+          "store_reorder_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReorderPoint-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unit_price": {
             "$ref": "#/components/schemas/SellingPrice-Input"
           },
@@ -18845,6 +19190,18 @@
             "$ref": "#/components/schemas/Quantity-Input",
             "default": "0",
             "ge": "0"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
           }
         },
         "additionalProperties": false,
@@ -20851,6 +21208,16 @@
               }
             ]
           },
+          "store_reorder_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReorderPoint-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unit_price": {
             "$ref": "#/components/schemas/SellingPrice-Input"
           },
@@ -21413,6 +21780,16 @@
               }
             ]
           },
+          "store_reorder_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReorderPoint-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
@@ -21578,6 +21955,16 @@
             "title": "Tax Exempt"
           },
           "reorder_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReorderPoint-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "store_reorder_point": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReorderPoint-Input"
@@ -26969,6 +27356,23 @@
                 "type": "null"
               }
             ]
+          },
+          "store_reorder_point": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/LocationQty"
+            },
+            "type": "array",
+            "title": "Locations"
           }
         },
         "additionalProperties": false,
@@ -28750,6 +29154,205 @@
         "type": "string",
         "maxLength": 40,
         "minLength": 1
+      },
+      "TransferCreate": {
+        "properties": {
+          "from_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "From Location Id"
+          },
+          "to_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "To Location Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransferLineCreate"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MovementNote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_location_id",
+          "to_location_id",
+          "lines"
+        ],
+        "title": "TransferCreate",
+        "description": "Déplacer du stock d'un lieu à l'autre, en une transaction (ADR 0148).\n\nDaté de l'instant, sans antidatage : un déplacement glissé avant une vente pourrait\nfaire passer un lieu sous zéro dans le passé reconstitué."
+      },
+      "TransferLineCreate": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity-Input",
+            "gt": "0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "TransferLineCreate"
+      },
+      "TransferLineRead": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "from_qty_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_qty_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "TransferLineRead"
+      },
+      "TransferPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "TransferPage"
+      },
+      "TransferRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "from_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "From Location Id"
+          },
+          "to_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "To Location Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransferLineRead"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "from_location_id",
+          "to_location_id",
+          "note",
+          "created_by",
+          "created_at",
+          "lines"
+        ],
+        "title": "TransferRead"
       },
       "TrialEnding": {
         "properties": {

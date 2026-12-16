@@ -202,3 +202,10 @@ Voir l'ADR 0134.
 - `offres.json` gagne `semiannual`.
 - La bascule de la vitrine reste à deux positions, et une ligne sous les cartes dit les trois
   durées.
+
+## Amendement (2026-12-16, ADR 0148)
+
+`stock_locations` protège maintenant l'activation de la Réserve et tout mouvement qui la
+touche, sauf le transfert Réserve → Magasin : une boutique repassée sur Pro garde sa Réserve
+et ne peut que la vider. Le contrôle est fait par le service (le sens du transfert ou le lieu
+d'une livraison décide), et par `require_feature` sur `POST /inventory/locations/reserve`.

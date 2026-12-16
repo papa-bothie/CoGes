@@ -35,6 +35,29 @@ CHECKS: dict[str, str] = {
         WHERE s.qty_on_hand <> coalesce(m.total, 0)
     """,
     "stock jamais négatif": "SELECT product_id::text FROM product_stock WHERE qty_on_hand < 0",
+    # Le dépôt-réserve (ADR 0148) : la somme des lieux vaut le total, chaque lieu vaut la
+    # somme de ses mouvements, aucun n'est négatif.
+    "stock : somme des lieux = total": """
+        SELECT s.product_id::text FROM product_stock s
+        LEFT JOIN (SELECT product_id, sum(qty_on_hand) AS total FROM product_location_stock
+                   GROUP BY product_id) l ON l.product_id = s.product_id
+        WHERE s.qty_on_hand <> coalesce(l.total, 0)
+    """,
+    "stock par lieu = somme de ses mouvements": """
+        SELECT coalesce(l.product_id, m.product_id)::text FROM product_location_stock l
+        FULL JOIN (SELECT product_id, location_id, sum(qty_delta) AS total
+                     FROM inventory_movements GROUP BY product_id, location_id) m
+          ON m.product_id = l.product_id AND m.location_id = l.location_id
+        WHERE coalesce(l.qty_on_hand, 0) <> coalesce(m.total, 0)
+    """,
+    "stock par lieu jamais négatif": (
+        "SELECT product_id::text FROM product_location_stock WHERE qty_on_hand < 0"
+    ),
+    "transfert : chaque ligne a ses deux moitiés": """
+        SELECT l.id::text FROM stock_transfer_lines l
+        WHERE (SELECT count(*) FROM inventory_movements m
+                WHERE m.ref_type = 'transfer_line' AND m.ref_id = l.id) <> 2
+    """,
     # Structurel (`stock_value` est une colonne générée), gardé pour que le recoupement
     # échoue si la projection change de forme ; le CMP, lui, n'est jamais négatif (ADR 0087).
     "valeur du stock = quantité × CMP": """

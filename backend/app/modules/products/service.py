@@ -233,6 +233,7 @@ def _summary(product: Product) -> ProductSummary:
         default_tax_rate=product.default_tax_rate,
         tax_exempt=product.tax_exempt,
         reorder_point=product.reorder_point,
+        store_reorder_point=product.store_reorder_point,
         photo=photo_of(product),
     )
 
@@ -372,6 +373,7 @@ def _add_with_codes(
                 default_tax_rate=tax_rate,
                 tax_exempt=payload.tax_exempt,
                 reorder_point=reorder_point,
+                store_reorder_point=payload.store_reorder_point,
                 is_active=True,
             )
         )

@@ -25,3 +25,10 @@ l'inverse est interdit.
   `inventory_movements`, reconstructible, et aucun code n'écrit `product_stock` à la main.
 - `product_stock` n'est **pas** créée par la migration 0003 : sans le trigger qui l'alimente,
   elle laisserait croire qu'on peut l'écrire. Elle arrive avec le § 8.5, en phase 04.
+
+## Amendement (2026-12-16, ADR 0148)
+
+`product_stock` reste le **total** d'un article (quantité, coût moyen unique, valeur). La
+quantité par lieu (Magasin, Réserve) vit dans `product_location_stock`, projection tenue par
+le même trigger sous le même verrou ; la somme des lieux vaut le total. La vue « produits +
+stock » gagne `locations` et `store_reorder_point`.

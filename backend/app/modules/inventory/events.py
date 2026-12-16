@@ -27,15 +27,23 @@ def stock_updated_payload(
     avg_cost: Decimal,
     movement_id: UUID,
     below_reorder_point: bool,
+    transfer: bool = False,
 ) -> dict[str, str | bool]:
-    """Corps de `stock.updated`, tel que les abonnés de la phase 08 le liront."""
-    return {
+    """Corps de `stock.updated`, tel que les abonnés de la phase 08 le liront.
+
+    `transfer` n'apparaît que pour un transfert entre lieux (ADR 0148) : le total n'a pas
+    bougé, l'abonné des alertes l'ignore.
+    """
+    payload: dict[str, str | bool] = {
         "product_id": str(product_id),
         "qty_on_hand": serialize(qty_on_hand),
         "avg_cost": serialize(avg_cost),
         "movement_id": str(movement_id),
         "below_reorder_point": below_reorder_point,
     }
+    if transfer:
+        payload["transfer"] = True
+    return payload
 
 
 def cost_valued_payload(

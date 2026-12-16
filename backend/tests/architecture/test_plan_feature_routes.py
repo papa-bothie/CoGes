@@ -39,6 +39,9 @@ FEATURE_ROUTES: dict[tuple[str, str], str] = {
     ("PATCH", "/api/v1/delivery-notes/{note_id}"): "documents",
     ("POST", "/api/v1/delivery-notes/{note_id}/status"): "documents",
     ("GET", "/api/v1/delivery-notes/{note_id}/pdf"): "documents",
+    # Dépôt-réserve (ADR 0148) : l'activation seule ; le reste se décide au service
+    # (la Réserve se vide vers le Magasin sur toute offre).
+    ("POST", "/api/v1/inventory/locations/reserve"): "stock_locations",
 }
 
 #: Les préfixes dont chaque route exige un droit précis.

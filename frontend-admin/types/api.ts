@@ -1135,6 +1135,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/inventory/locations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Locations
+     * @description Les lieux de stock : le Magasin, et la Réserve si elle est activée.
+     */
+    get: operations["list_locations_api_v1_inventory_locations_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inventory/locations/reserve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Activate Reserve
+     * @description « Activer la réserve » : gérant, offre Business. Déjà active : 200, rien de créé.
+     */
+    post: operations["activate_reserve_api_v1_inventory_locations_reserve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/inventory/transfers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Transfers
+     * @description Historique des transferts : qui, quand, quoi, du plus récent au plus ancien.
+     */
+    get: operations["list_transfers_api_v1_inventory_transfers_get"];
+    put?: never;
+    /**
+     * Transfer Stock
+     * @description Transfère entre le Magasin et la Réserve, en une transaction, tout ou rien.
+     *
+     *     Vers la Réserve : offre Business. De la Réserve vers le Magasin : toujours permis, même
+     *     à une boutique repassée sur Pro. Pas assez au départ : 409
+     *     `insufficient_stock_at_location`, rien d'écrit.
+     */
+    post: operations["transfer_stock_api_v1_inventory_transfers_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sales": {
     parameters: {
       query?: never;
@@ -5254,6 +5322,8 @@ export interface components {
       method: components["schemas"]["PaymentMethod"];
       /** Due Date */
       due_date?: string | null;
+      /** Location Id */
+      location_id?: string | null;
     };
     /**
      * DeliveryLineCreate
@@ -5460,6 +5530,8 @@ export interface components {
       due_date: string | null;
       /** Lines */
       lines: components["schemas"]["app__modules__inventory__schemas__DeliveryLineRead"][];
+      /** Location Id */
+      location_id?: string | null;
     };
     /**
      * DeliveryRemaining
@@ -6232,6 +6304,57 @@ export interface components {
     LegalAcceptance: Record<string, never>;
     LineDiscount: components["schemas"]["Amount-Input"];
     LinePrice: components["schemas"]["Amount-Input"];
+    /** @enum {string} */
+    LocationKind: "store" | "reserve";
+    /** LocationPage */
+    LocationPage: {
+      /** Items */
+      items: components["schemas"]["LocationRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /**
+     * LocationQty
+     * @description Ce qu'un lieu contient d'un article (« Magasin 8 · Réserve 30 », ADR 0148).
+     */
+    LocationQty: {
+      /**
+       * Location Id
+       * Format: uuid
+       */
+      location_id: string;
+      kind: components["schemas"]["LocationKind"];
+      /** Name */
+      name: string;
+      qty_on_hand: components["schemas"]["Quantity-Output"];
+    };
+    /**
+     * LocationRead
+     * @description Un lieu de stock : le Magasin, ou la Réserve.
+     */
+    LocationRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      kind: components["schemas"]["LocationKind"];
+      /** Is Active */
+      is_active: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Product Count */
+      product_count: number;
+    };
     /**
      * LoginRequest
      * @description L'identifiant de connexion est le **couple** (slug d'entreprise, e-mail ou
@@ -6545,6 +6668,8 @@ export interface components {
       reason_code?: components["schemas"]["StockReason"] | null;
       /** Occurred At */
       occurred_at?: string | null;
+      /** Location Id */
+      location_id?: string | null;
     };
     MovementNote: string;
     /** MovementPage */
@@ -6604,6 +6729,8 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /** Location Id */
+      location_id?: string | null;
     };
     /** @enum {string} */
     MovementType:
@@ -6613,7 +6740,9 @@ export interface components {
       | "customer_return_in"
       | "supplier_return_out"
       | "adjustment"
-      | "loss";
+      | "loss"
+      | "transfer_out"
+      | "transfer_in";
     MovementUnitCost: components["schemas"]["UnitCost-Input"];
     /**
      * NewProductCreate
@@ -6643,10 +6772,13 @@ export interface components {
        */
       tax_exempt: boolean;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
+      store_reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       unit_price: components["schemas"]["SellingPrice-Input"];
       cost_price?: components["schemas"]["CostPrice-Input"] | null;
       /** @default 0 */
       opening_qty: components["schemas"]["Quantity-Input"];
+      /** Location Id */
+      location_id?: string | null;
     };
     /** NewProductRead */
     NewProductRead: {
@@ -7393,6 +7525,7 @@ export interface components {
        */
       tax_exempt: boolean;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
+      store_reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       unit_price: components["schemas"]["SellingPrice-Input"];
       cost_price?: components["schemas"]["CostPrice-Input"] | null;
     };
@@ -7617,6 +7750,7 @@ export interface components {
        */
       tax_exempt: boolean;
       reorder_point: components["schemas"]["ReorderPoint-Output"] | null;
+      store_reorder_point?: components["schemas"]["ReorderPoint-Output"] | null;
       /** Is Active */
       is_active: boolean;
       /**
@@ -7648,6 +7782,7 @@ export interface components {
       /** Tax Exempt */
       tax_exempt?: boolean | null;
       reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
+      store_reorder_point?: components["schemas"]["ReorderPoint-Input"] | null;
       /** Is Active */
       is_active?: boolean | null;
     };
@@ -9571,6 +9706,9 @@ export interface components {
       /** Is Stock Tracked */
       is_stock_tracked: boolean;
       photo?: components["schemas"]["ProductPhoto"] | null;
+      store_reorder_point?: components["schemas"]["Quantity-Output"] | null;
+      /** Locations */
+      locations?: components["schemas"]["LocationQty"][];
     };
     /** StockPage */
     StockPage: {
@@ -10259,6 +10397,88 @@ export interface components {
       expires_in: number;
     };
     TradeRegister: string;
+    /**
+     * TransferCreate
+     * @description Déplacer du stock d'un lieu à l'autre, en une transaction (ADR 0148).
+     *
+     *     Daté de l'instant, sans antidatage : un déplacement glissé avant une vente pourrait
+     *     faire passer un lieu sous zéro dans le passé reconstitué.
+     */
+    TransferCreate: {
+      /**
+       * From Location Id
+       * Format: uuid
+       */
+      from_location_id: string;
+      /**
+       * To Location Id
+       * Format: uuid
+       */
+      to_location_id: string;
+      /** Lines */
+      lines: components["schemas"]["TransferLineCreate"][];
+      note?: components["schemas"]["MovementNote"] | null;
+    };
+    /** TransferLineCreate */
+    TransferLineCreate: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      qty: components["schemas"]["Quantity-Input"];
+    };
+    /** TransferLineRead */
+    TransferLineRead: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      qty: components["schemas"]["Quantity-Output"];
+      from_qty_after?: components["schemas"]["Quantity-Output"] | null;
+      to_qty_after?: components["schemas"]["Quantity-Output"] | null;
+    };
+    /** TransferPage */
+    TransferPage: {
+      /** Items */
+      items: components["schemas"]["TransferRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** TransferRead */
+    TransferRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * From Location Id
+       * Format: uuid
+       */
+      from_location_id: string;
+      /**
+       * To Location Id
+       * Format: uuid
+       */
+      to_location_id: string;
+      /** Note */
+      note: string | null;
+      /** Created By */
+      created_by: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Lines */
+      lines: components["schemas"]["TransferLineRead"][];
+    };
     /** TrialEnding */
     TrialEnding: {
       /**
@@ -12752,6 +12972,123 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PurchaseCostRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_locations_api_v1_inventory_locations_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LocationPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  activate_reserve_api_v1_inventory_locations_reserve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LocationRead"];
+        };
+      };
+    };
+  };
+  list_transfers_api_v1_inventory_transfers_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TransferPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  transfer_stock_api_v1_inventory_transfers_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TransferCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TransferRead"];
         };
       };
       /** @description Validation Error */
