@@ -990,14 +990,29 @@ def test_the_code_in_production_keeps_working_after_0058(
 ) -> None:
     """Pendant le déploiement, l'ancienne image tourne sur la base migrée : ses
     mouvements, sans `location_id`, sont acceptés et rangés au Magasin ; son inverse
-    suit l'origine ; son appel du recalcul (colonnes lues par nom) marche toujours."""
+    suit l'origine ; son appel du recalcul (colonnes lues par nom) marche toujours.
+
+    Une transaction par mouvement, comme le vrai code : `now()` est l'heure de la
+    transaction, et le recalcul rejoue `(occurred_at, id)`. Deux mouvements d'une même
+    transaction seraient rejoués dans l'ordre de leurs UUID, tirés au hasard."""
+
+    def step(write: Any) -> Any:
+        with tenant_transaction(tenant_a.ctx, session_factory=session_factory) as session:
+            return write(session)
+
+    product_id = step(lambda session: make_product(session, tenant_a))
+    store, reserve = step(lambda session: _store_and_reserve(session, tenant_a.company_id))
+    step(lambda s: _production_insert(s, tenant_a, product_id, "purchase_in", "10", cost="500"))
+    step(
+        lambda s: _production_insert(
+            s, tenant_a, product_id, "sale_out", "-3", ref_type="sale_item"
+        )
+    )
+    lost = step(
+        lambda s: _production_insert(s, tenant_a, product_id, "loss", "-1", reason="damaged")
+    )
+    step(lambda s: _production_insert(s, tenant_a, product_id, "adjustment", "1", reversal=lost))
     with tenant_transaction(tenant_a.ctx, session_factory=session_factory) as session:
-        product_id = make_product(session, tenant_a)
-        store, reserve = _store_and_reserve(session, tenant_a.company_id)
-        _production_insert(session, tenant_a, product_id, "purchase_in", "10", cost="500")
-        _production_insert(session, tenant_a, product_id, "sale_out", "-3", ref_type="sale_item")
-        lost = _production_insert(session, tenant_a, product_id, "loss", "-1", reason="damaged")
-        _production_insert(session, tenant_a, product_id, "adjustment", "1", reversal=lost)
         placed = (
             session.execute(
                 text("SELECT DISTINCT location_id FROM inventory_movements WHERE product_id = :p"),
@@ -1010,15 +1025,21 @@ def test_the_code_in_production_keeps_working_after_0058(
         assert _at(session, product_id, store) == Decimal("7")
         assert read_stock(session, product_id).qty_on_hand == Decimal("7")
 
-        # L'inverse écrit par l'ancien code d'un mouvement de la Réserve y retourne.
-        _put(session, tenant_a, product_id, reserve, "4", "500")
-        in_reserve = session.execute(
+    # L'inverse écrit par l'ancien code d'un mouvement de la Réserve y retourne.
+    step(lambda s: _put(s, tenant_a, product_id, reserve, "4", "500"))
+    in_reserve = step(
+        lambda s: s.execute(
             text("SELECT id FROM inventory_movements WHERE product_id = :p AND location_id = :l"),
             {"p": product_id, "l": reserve},
         ).scalar_one()
-        _production_insert(session, tenant_a, product_id, "adjustment", "-4", reversal=in_reserve)
+    )
+    step(
+        lambda s: _production_insert(
+            s, tenant_a, product_id, "adjustment", "-4", reversal=in_reserve
+        )
+    )
+    with tenant_transaction(tenant_a.ctx, session_factory=session_factory) as session:
         assert _at(session, product_id, reserve) == Decimal("0")
-
         rows = session.execute(
             text("SELECT * FROM rebuild_product_stock(:c)"), {"c": tenant_a.company_id}
         ).all()
