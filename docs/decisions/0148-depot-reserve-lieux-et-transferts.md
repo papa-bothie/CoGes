@@ -156,6 +156,12 @@ propose le transfert). Brouillons : `transfer` (nouveau), `delivery` et `stock-c
 gagnent `place`, `product-edit` passe en version 3 (`store_reorder_point`).
 
 e2e (`e2e/depot-reserve.spec.ts`) sur deux boutiques Business à part (`depot-e2e`,
-`depot-pro-e2e`) et la boutique Pro `offres-e2e` ; `e2e.sh system plan <code> <offre>`. L'alerte
+`depot-pro-e2e`) et la boutique Pro `offres-e2e` ; `e2e.sh system plan <code> <offre>`, et
+`e2e.sh system reserve-off <code>` au début du parcours d'activation : ce qui reste en Réserve
+revient au Magasin par un vrai transfert (service, triggers, audit), puis la Réserve vide est
+fermée, sans rien effacer du journal. Les cinq parcours passent ainsi dans n'importe quel ordre
+et sur une base déjà servie. L'historique des transferts montre un article par ligne (un
+transfert de plusieurs articles débordait à 360 px : `numeric` interdit le retour à la
+ligne). L'alerte
 elle-même n'a pas de parcours e2e (l'API des parcours tourne sans worker) : elle est prouvée
 par la suite backend (`test_stock_locations_screens.py`) et par Vitest (lien et action).

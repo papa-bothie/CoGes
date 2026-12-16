@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -131,6 +131,45 @@ describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
     expect(screen.getByText("Réserve → Magasin")).toBeInTheDocument();
     expect(screen.getByText(t.emptyOnly)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.swap })).toBeNull();
+  });
+
+  it("historique : un article par ligne, seule la quantité reste insécable", async () => {
+    const line = (product_id: string, product_name: string, qty: string) => ({
+      product_id,
+      product_name,
+      qty,
+      unit: "sac",
+    });
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/inventory/transfers"
+        ? {
+            items: [
+              {
+                id: "t9",
+                from_location_id: "loc-r",
+                to_location_id: "loc-s",
+                note: null,
+                created_by: "awa",
+                created_by_name: "Awa",
+                created_at: "2026-12-16T10:00:00Z",
+                lines: [
+                  line("riz", "Riz brisé 25 kg", "4.000"),
+                  line("sucre", "Sucre en poudre 50 kg", "6.000"),
+                ],
+              },
+            ],
+            page: 1,
+            page_size: 10,
+            total: 1,
+          }
+        : { items: [riz], page: 1, page_size: 100, total: 1 }) as never);
+    renderWithClient(<TransferForm />);
+    const history = await screen.findByRole("region", { name: t.history });
+    const riceLine = await within(history).findByText(/Riz brisé 25 kg/);
+    expect(riceLine.tagName).toBe("LI");
+    expect(riceLine.className).not.toMatch(/numeric/);
+    expect(within(riceLine).getByText("4 sacs")).toHaveClass("numeric");
+    expect(within(history).getByText(/Sucre en poudre 50 kg/).tagName).toBe("LI");
   });
 
   it("sans réserve, dit d'abord de l'activer", async () => {

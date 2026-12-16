@@ -514,14 +514,16 @@ export function TransferForm({ productId }: { productId?: string }) {
                   <p className="font-bold">
                     {t.direction(placeName(item.from_location_id), placeName(item.to_location_id))}
                   </p>
-                  <p className="numeric">
-                    {item.lines
-                      .map(
-                        (line) =>
-                          `${line.product_name ?? t.unknownProduct} ${qtyWithUnit(line.qty, line.unit ?? "piece")}`,
-                      )
-                      .join(", ")}
-                  </p>
+                  <ul>
+                    {item.lines.map((line) => (
+                      <li key={line.product_id} className="break-words">
+                        {line.product_name ?? t.unknownProduct}{" "}
+                        <span className="numeric">
+                          {qtyWithUnit(line.qty, line.unit ?? "piece")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                   <p className="text-petit text-muted-foreground">
                     {t.historyLine(
                       item.created_by_name ?? null,

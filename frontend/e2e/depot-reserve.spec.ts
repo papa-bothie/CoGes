@@ -93,6 +93,10 @@ async function ensureReserve(request: APIRequestContext, company: Credentials) {
 }
 
 test("le gérant Business active la réserve depuis le Stock et les réglages", async ({ page }) => {
+  // Rejouable sur une base déjà servie : la réserve revient au magasin, puis se ferme.
+  execFileSync("../deploy/scripts/e2e.sh", ["system", "reserve-off", DEPOT.slug], {
+    stdio: "inherit",
+  });
   await page.setViewportSize({ width: 360, height: 800 });
   await login(page, DEPOT);
   await page.goto("/products");

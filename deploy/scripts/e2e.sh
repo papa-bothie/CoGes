@@ -10,6 +10,7 @@
 #   deploy/scripts/e2e.sh system legal-stale <e-mail>        # textes légaux à réaccepter (ADR 0117)
 #   deploy/scripts/e2e.sh system signup-link <e-mail>        # lien de vérification d'une demande (ADR 0118)
 #   deploy/scripts/e2e.sh system plan <code> <offre>         # change l'offre d'une boutique (ADR 0148)
+#   deploy/scripts/e2e.sh system reserve-off <code>          # réserve vidée au magasin puis fermée (ADR 0148)
 #   deploy/scripts/e2e.sh maquette        # ajoute l'entreprise `maquette` (seed de la maquette v2)
 #   deploy/scripts/e2e.sh maquette-api    # API sur :8101, heure figée au 6 octobre 2026 10 h 45
 #   deploy/scripts/e2e.sh maquette-front  # front sur :3101, branché sur l'API de la maquette
