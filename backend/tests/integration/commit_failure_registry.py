@@ -40,6 +40,7 @@ KEYED = frozenset(
         "/api/v1/sale-returns/{return_id}/refunds",
         "/api/v1/imports/{kind}",
         "/api/v1/inventory/deliveries",
+        "/api/v1/inventory/transfers",
         "/api/v1/exports/pdf",
     }
 )
@@ -230,6 +231,26 @@ class World:
             )["id"]
         )
 
+    # -- dépôt-réserve (ADR 0148) -----------------------------------------------------
+    def location(self, kind: str) -> str:
+        places = self.get("/api/v1/inventory/locations")["items"]
+        return str(next(place["id"] for place in places if place["kind"] == kind))
+
+    def reserve(self) -> str:
+        return str(self.post("/api/v1/inventory/locations/reserve")["id"])
+
+    def close_reserve(self) -> None:
+        """Ferme la Réserve active, vide (aucune route ne le fait encore) : l'activation
+        écrit alors à nouveau. Le trigger refuse une Réserve garnie (`CG071`)."""
+        ctx = TenantContext(user_id=self.company.manager_id, company_id=self.company.company_id)
+        with tenant_transaction(ctx, session_factory=self.session_factory) as session:
+            session.execute(
+                text(
+                    "UPDATE stock_locations SET is_active = false "
+                    "WHERE kind = 'reserve' AND is_active"
+                )
+            )
+
     # -- semés hors API (aucune route ne les crée) ---------------------------------------
     def notification(self) -> str:
         ctx = TenantContext(user_id=self.company.manager_id, company_id=self.company.company_id)
@@ -281,6 +302,36 @@ def _delivery(w: World) -> Call:
             "lines": [{"product_id": w.product(), "qty": "5", "unit_cost": "650"}],
             "payment_mode": "now",
             "method": "cash",
+        },
+    )
+
+
+def _activate_reserve(w: World) -> Call:
+    w.close_reserve()
+    return Call("POST", "/api/v1/inventory/locations/reserve")
+
+
+def _transfer(w: World) -> Call:
+    """Tout le contenu de la Réserve vers le Magasin : elle reste vide, et se referme."""
+    reserve = w.reserve()
+    product = w.product(stock="0")
+    w.post(
+        "/api/v1/inventory/deliveries",
+        {
+            "supplier_id": w.supplier(),
+            "lines": [{"product_id": product, "qty": "5", "unit_cost": "650"}],
+            "payment_mode": "now",
+            "method": "cash",
+            "location_id": reserve,
+        },
+    )
+    return Call(
+        "POST",
+        "/api/v1/inventory/transfers",
+        {
+            "from_location_id": reserve,
+            "to_location_id": w.location("store"),
+            "lines": [{"product_id": product, "qty": "5"}],
         },
     )
 
@@ -684,6 +735,8 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ("POST", "/api/v1/inventory/deliveries"): Critical(_delivery),
     ("POST", "/api/v1/inventory/products"): Critical(_new_product_with_stock),
     ("POST", "/api/v1/inventory/products/{product_id}/purchase-cost"): Critical(_purchase_cost),
+    ("POST", "/api/v1/inventory/locations/reserve"): Critical(_activate_reserve),
+    ("POST", "/api/v1/inventory/transfers"): Critical(_transfer),
     # --- Référentiels
     ("POST", "/api/v1/products"): Critical(
         lambda w: Call(

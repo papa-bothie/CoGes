@@ -31,13 +31,14 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import clock, money
+from app.core import clock, money, plan_features
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import scanned_code_candidates
 from app.core.display import qty_with_unit
 from app.core.errors import (
     BusinessRuleError,
     NotFoundError,
+    PlanFeatureRequiredError,
     ValidationFailedError,
     constraint_name,
     sqlstate,
@@ -53,12 +54,22 @@ from app.modules.inventory.events import (
     cost_valued_payload,
     stock_updated_payload,
 )
-from app.modules.inventory.models import InventoryMovement, ProductStock
+from app.modules.inventory.models import (
+    InventoryMovement,
+    ProductStock,
+    StockLocation,
+    StockTransfer,
+    StockTransferLine,
+)
 from app.modules.inventory.repository import (
     CostValuationRepository,
     InventoryMovementRepository,
+    LocationStockRepository,
     ProductStockRepository,
     StockHistoryRepository,
+    StockLocationRepository,
+    StockTransferLineRepository,
+    StockTransferRepository,
 )
 from app.modules.inventory.schemas import (
     CORRECTION_TYPES,
@@ -68,6 +79,9 @@ from app.modules.inventory.schemas import (
     DeliveryCreate,
     DeliveryLineRead,
     DeliveryRead,
+    LocationPage,
+    LocationQty,
+    LocationRead,
     MovementCreate,
     MovementRead,
     NewProductCreate,
@@ -78,6 +92,10 @@ from app.modules.inventory.schemas import (
     StockLine,
     StockRebuildLine,
     StockSummary,
+    TransferCreate,
+    TransferLineRead,
+    TransferPage,
+    TransferRead,
 )
 from app.modules.products import service as products_service
 from app.modules.products.schemas import ProductPriceCreate, ProductRead, ProductSummary
@@ -92,22 +110,67 @@ class InsufficientStockError(BusinessRuleError):
 
 
 def _not_enough(
-    product_id: UUID, unit: str, requested: Decimal, available: Decimal
+    product_id: UUID,
+    unit: str,
+    requested: Decimal,
+    available: Decimal,
+    *,
+    in_reserve: Decimal | None = None,
 ) -> InsufficientStockError:
-    """« Il n'en reste que 3 sacs. » : le même refus au panier et à la confirmation."""
-    message = (
-        "Cet article est épuisé : il n'en reste plus."
-        if available <= 0
-        else f"Il n'en reste que {qty_with_unit(available, unit)}."
-    )
-    return InsufficientStockError(
-        message,
-        details={
-            "product_id": str(product_id),
-            "requested": str(requested),
-            "available": str(available),
-        },
-    )
+    """« Il n'en reste que 3 sacs. » : le même refus au panier et à la confirmation.
+
+    Avec une Réserve (ADR 0148), `available` est ce que contient le Magasin, d'où l'on
+    vend, et `details.in_reserve` dit ce que la Réserve garde : l'écran propose le
+    transfert. Sans Réserve, rien ne change.
+    """
+    if in_reserve is None:
+        message = (
+            "Cet article est épuisé : il n'en reste plus."
+            if available <= 0
+            else f"Il n'en reste que {qty_with_unit(available, unit)}."
+        )
+    else:
+        message = (
+            "Il n'en reste plus au magasin."
+            if available <= 0
+            else f"Il n'en reste que {qty_with_unit(available, unit)} au magasin."
+        )
+        if in_reserve > 0:
+            message += f" {qty_with_unit(in_reserve, unit)} dans la réserve."
+    details = {
+        "product_id": str(product_id),
+        "requested": str(requested),
+        "available": str(available),
+    }
+    if in_reserve is not None:
+        details["in_reserve"] = str(in_reserve)
+    return InsufficientStockError(message, details=details)
+
+
+class InsufficientStockAtLocationError(BusinessRuleError):
+    """Le lieu de départ n'a pas assez (`CG070`, ADR 0148). Rien n'est écrit."""
+
+    code = "insufficient_stock_at_location"
+    default_message = "Ce lieu n'a pas assez de stock pour ce mouvement."
+
+
+class LocationUnavailableError(BusinessRuleError):
+    """Lieu fermé, ou mouvement qui ne peut pas y aller (`CG071`, ADR 0148)."""
+
+    code = "location_unavailable"
+    default_message = "Ce lieu de stock n'est pas ouvert."
+
+
+class InvalidTransferError(BusinessRuleError):
+    """Transfert incomplet ou différent de sa ligne (`CG072`), ou qu'on voudrait annuler."""
+
+    code = "invalid_transfer"
+    default_message = "Un transfert ne s'annule pas : faites le transfert inverse."
+
+
+class LocationNotFoundError(NotFoundError):
+    code = "location_not_found"
+    default_message = "Lieu de stock introuvable."
 
 
 class ProductNotStockTrackedError(BusinessRuleError):
@@ -187,6 +250,9 @@ _TRIGGER_ERRORS: dict[str, type[BusinessRuleError]] = {
     "CG020": InsufficientStockError,
     "CG021": ProductNotStockTrackedError,
     "CG022": EntryReversalSupersededError,
+    "CG070": InsufficientStockAtLocationError,
+    "CG071": LocationUnavailableError,
+    "CG072": InvalidTransferError,
 }
 _UNIQUE_VIOLATION = "23505"
 
@@ -195,6 +261,14 @@ SALE_ITEM_REF = "sale_item"
 
 #: `ref_type` des mouvements nés d'une ligne de retour client (§ 5.3 étape 3).
 SALE_RETURN_ITEM_REF = "sale_return_item"
+
+#: `ref_type` des deux moitiés d'un transfert (ADR 0148).
+TRANSFER_LINE_REF = "transfer_line"
+#: Natures de lieu.
+STORE = "store"
+RESERVE = "reserve"
+#: Le droit d'offre des lieux de stock (ADR 0132, 0148).
+LOCATIONS_FEATURE: plan_features.FeatureCode = "stock_locations"
 
 _REBUILD_SQL = text("SELECT * FROM rebuild_product_stock(:company_id)")
 
@@ -406,6 +480,9 @@ def get_stock(
     prices = products_service.current_unit_prices(session, ctx, shown_ids)
     since = clock.now() - timedelta(days=LEVEL_WINDOW_DAYS)
     highest = stock_repository.highest_on_hand_since(shown_ids, since)
+    places = _location_quantities(
+        session, ctx, shown_ids, StockLocationRepository(session, ctx).all()
+    )
 
     lines = [
         StockLine(
@@ -430,6 +507,8 @@ def get_stock(
             level=_level(row.qty_on_hand, highest.get(row.product_id)),
             is_stock_tracked=summary.is_stock_tracked,
             photo=summary.photo,
+            store_reorder_point=summary.store_reorder_point,
+            locations=places.get(row.product_id, []) if summary.is_stock_tracked else [],
         )
         for row, summary, state in shown
     ]
@@ -514,6 +593,157 @@ def stock_summary(session: Session, ctx: TenantContext) -> StockSummary:
 # ------------------------------------------------------------------- écritures
 
 
+# ------------------------------------------------------------- lieux (ADR 0148)
+
+
+def store_location(session: Session, ctx: TenantContext) -> StockLocation:
+    """Le Magasin de l'entreprise : il naît avec elle (`companies_create_store`)."""
+    store = StockLocationRepository(session, ctx).of_kind(STORE)
+    if store is None:  # pragma: no cover - la base le crée avec l'entreprise
+        raise LocationUnavailableError("Cette boutique n'a pas de magasin.")
+    return store
+
+
+def reserve_location(session: Session, ctx: TenantContext) -> StockLocation | None:
+    """La Réserve active, s'il y en a une."""
+    return StockLocationRepository(session, ctx).of_kind(RESERVE)
+
+
+def has_reserve(session: Session, ctx: TenantContext) -> bool:
+    return reserve_location(session, ctx) is not None
+
+
+def _location(session: Session, ctx: TenantContext, location_id: UUID | None) -> StockLocation:
+    """Le lieu demandé, le Magasin s'il manque. Celui d'une autre entreprise : 404."""
+    if location_id is None:
+        return store_location(session, ctx)
+    location = StockLocationRepository(session, ctx).get(location_id)
+    if location is None:
+        raise LocationNotFoundError(details={"location_id": str(location_id)})
+    return location
+
+
+def _has_locations_feature(session: Session) -> bool:
+    plan = plan_features.read_current_plan(session)
+    return plan is not None and plan.has(LOCATIONS_FEATURE)
+
+
+def _locations_feature_required() -> PlanFeatureRequiredError:
+    return PlanFeatureRequiredError(
+        details={
+            "feature": LOCATIONS_FEATURE,
+            "required_plan": plan_features.REQUIRED_PLAN.get(LOCATIONS_FEATURE, "business"),
+        }
+    )
+
+
+def _assert_usable(session: Session, location: StockLocation, *, entering: bool) -> None:
+    """Un mouvement ordinaire dans ce lieu est-il permis ?
+
+    Le Magasin, toujours. Tout autre lieu demande l'offre Business (`stock_locations`) :
+    une boutique repassée sur Pro garde sa Réserve, et ne peut plus que la vider vers le
+    Magasin par un transfert (ADR 0148). Rien n'entre dans un lieu fermé.
+    """
+    if location.kind == STORE:
+        return
+    if entering and not location.is_active:
+        raise LocationUnavailableError(details={"location_id": str(location.id)})
+    if not _has_locations_feature(session):
+        raise _locations_feature_required()
+
+
+def _place(location: StockLocation) -> str:
+    return "au magasin" if location.kind == STORE else "dans la réserve"
+
+
+def _location_quantities(
+    session: Session,
+    ctx: TenantContext,
+    product_ids: Sequence[UUID],
+    locations: Sequence[StockLocation],
+) -> dict[UUID, list[LocationQty]]:
+    """Quantité de chaque article dans chaque lieu ouvert (ou fermé mais encore garni)."""
+    stored = LocationStockRepository(session, ctx).by_product(product_ids)
+    result: dict[UUID, list[LocationQty]] = {}
+    for product_id in product_ids:
+        quantities = stored.get(product_id, {})
+        result[product_id] = [
+            LocationQty(
+                location_id=location.id,
+                kind=location.kind,
+                name=location.name,
+                qty_on_hand=quantities.get(location.id, Decimal("0")),
+            )
+            for location in locations
+            if location.is_active or quantities.get(location.id, Decimal("0")) > 0
+        ]
+    return result
+
+
+def list_locations(
+    session: Session, ctx: TenantContext, *, page: int, page_size: int
+) -> LocationPage:
+    """Les lieux de l'entreprise, Magasin d'abord (`inventory:read`)."""
+    locations = list(StockLocationRepository(session, ctx).all())
+    stock = LocationStockRepository(session, ctx)
+    shown = locations[(page - 1) * page_size : page * page_size]
+    return LocationPage(
+        items=[_location_read(location, stock.products_at(location.id)) for location in shown],
+        page=page,
+        page_size=page_size,
+        total=len(locations),
+    )
+
+
+def _location_read(location: StockLocation, product_count: int) -> LocationRead:
+    return LocationRead(
+        id=location.id,
+        name=location.name,
+        kind=location.kind,
+        is_active=location.is_active,
+        created_at=location.created_at,
+        product_count=product_count,
+    )
+
+
+def activate_reserve(
+    session: Session, ctx: TenantContext, *, ip_address: str | None = None
+) -> tuple[LocationRead, bool]:
+    """« Activer la réserve » (gérant, Business ; vérifié par le router).
+
+    Une Réserve déjà active est rendue telle quelle (`False`) : un second appui ne crée
+    rien. Deux appuis simultanés : l'index `stock_locations_one_reserve` n'en laisse
+    passer qu'un, l'autre relit celle qui vient d'être créée.
+    """
+    repository = StockLocationRepository(session, ctx)
+    stock = LocationStockRepository(session, ctx)
+    existing = repository.of_kind(RESERVE)
+    if existing is not None:
+        return _location_read(existing, stock.products_at(existing.id)), False
+    try:
+        with session.begin_nested():
+            reserve = repository.add(
+                StockLocation(company_id=ctx.company_id, name="Réserve", kind=RESERVE)
+            )
+            session.flush()
+    except IntegrityError:
+        concurrent = repository.of_kind(RESERVE)
+        if concurrent is None:  # pragma: no cover - seul l'index unique refuse ici
+            raise
+        return _location_read(concurrent, stock.products_at(concurrent.id)), False
+    session.refresh(reserve)
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.INSERT,
+        entity_table="stock_locations",
+        entity_id=reserve.id,
+        after={"name": reserve.name, "kind": reserve.kind},
+        ip_address=ip_address,
+    )
+    return _location_read(reserve, 0), True
+
+
 def _reference(
     payload: MovementCreate, idempotency_key: UUID | None
 ) -> tuple[str | None, UUID | None]:
@@ -575,11 +805,15 @@ def record_movement(
         # avec un message qui nomme le produit.
         raise ProductNotStockTrackedError(details={"product_id": str(payload.product_id)})
 
+    location = _location(session, ctx, payload.location_id)
+    _assert_usable(session, location, entering=payload.qty_delta > 0)
+
     stock_repository = ProductStockRepository(session, ctx)
     current = stock_repository.get(payload.product_id)
     # Capturés avant le `flush` risqué : après un rejet, la transaction est morte et
     # relire un attribut expiré échouerait à son tour (ADR 0010).
     available = Decimal("0") if current is None else current.qty_on_hand
+    at_location = LocationStockRepository(session, ctx).qty(payload.product_id, location.id)
     ref_type, ref_id = reference or _reference(payload, idempotency_key)
 
     unit_cost, cost_unknown = _entry_unit_cost(payload, current)
@@ -595,6 +829,7 @@ def record_movement(
         supplier_id=payload.supplier_id,
         note=payload.note,
         reason_code=payload.reason_code,
+        location_id=location.id,
         created_by=ctx.user_id,
     )
     if payload.occurred_at is not None:
@@ -609,6 +844,8 @@ def record_movement(
             "product_id": str(payload.product_id),
             "ref_type": ref_type,
             "available": str(available),
+            "location_id": str(location.id),
+            "available_at_location": str(at_location),
         },
     )
 
@@ -653,6 +890,7 @@ def create_product_with_stock(
                 type="initial",
                 qty_delta=payload.opening_qty,
                 unit_cost=payload.cost_price,
+                location_id=payload.location_id,
             ),
             ip_address=ip_address,
         )
@@ -695,6 +933,9 @@ def receive_delivery(
     Une seule transaction : un refus à n'importe quelle étape n'en laisse aucune trace.
     Inventory appelle Finance par sa façade, comme la confirmation d'une vente.
     """
+    # « Où rangez-vous cette livraison ? » (ADR 0148) : vérifié avant toute écriture.
+    location = _location(session, ctx, payload.location_id)
+    _assert_usable(session, location, entering=True)
     # La dette porte les lignes dont le prix est connu ; une ligne sans prix entre en
     # stock à coût inconnu, et la dette se complète à la main (ADR 0138).
     total = money.amount(
@@ -745,6 +986,7 @@ def receive_delivery(
                 qty_delta=line.qty,
                 unit_cost=line.unit_cost,
                 supplier_id=payload.supplier_id,
+                location_id=location.id,
             ),
             reference=None if debt is None else (DELIVERY_REF_TYPE, debt.id),
             ip_address=ip_address,
@@ -779,6 +1021,7 @@ def receive_delivery(
         balance=total - paid,
         due_date=None if debt is None else debt.due_date,
         lines=lines,
+        location_id=location.id,
     )
 
 
@@ -804,6 +1047,7 @@ def reverse_movement(
         raise FlowMovementNotReversibleError(
             details={"movement_id": str(origin.id), "type": origin.type}
         )
+    _assert_usable(session, _location(session, ctx, origin.location_id), entering=False)
     reversal = _write_reversal(session, ctx, origin)
 
     audit_critical(
@@ -831,10 +1075,24 @@ def assert_available(
     summary = products_service.get_summaries(session, ctx, [product_id]).get(product_id)
     if summary is None or not summary.is_stock_tracked:
         return
-    current = ProductStockRepository(session, ctx).get(product_id)
-    available = Decimal("0") if current is None else current.qty_on_hand
+    store = store_location(session, ctx)
+    available = LocationStockRepository(session, ctx).qty(product_id, store.id)
     if qty > available:
-        raise _not_enough(product_id, summary.unit, qty, available)
+        raise _not_enough(
+            product_id,
+            summary.unit,
+            qty,
+            available,
+            in_reserve=_in_reserve(session, ctx, product_id),
+        )
+
+
+def _in_reserve(session: Session, ctx: TenantContext, product_id: UUID) -> Decimal | None:
+    """Ce que la Réserve garde de cet article, ou `None` sans Réserve (ADR 0148)."""
+    reserve = StockLocationRepository(session, ctx).of_kind(RESERVE, active_only=False)
+    if reserve is None:
+        return None
+    return LocationStockRepository(session, ctx).qty(product_id, reserve.id)
 
 
 def record_sale_out(
@@ -868,12 +1126,20 @@ def record_sale_out(
     stock_repository = ProductStockRepository(session, ctx)
     # Verrouillée d'abord : le reste lu est exact, même quand une autre caisse vient de
     # vendre le même article, et le refus le dit en mots (ADR 0109). `CG020` reste
-    # l'autorité si quelqu'un écrit sans passer par ici.
-    current = stock_repository.get_for_update(product_id)
-    available = Decimal("0") if current is None else current.qty_on_hand
+    # l'autorité si quelqu'un écrit sans passer par ici. On vend depuis le Magasin
+    # (ADR 0148) : c'est lui qui doit suffire, lu sous le verrou de l'article.
+    stock_repository.get_for_update(product_id)
+    store = store_location(session, ctx)
+    available = LocationStockRepository(session, ctx).qty(product_id, store.id)
     if qty > available:
         summary = products_service.get_summaries(session, ctx, [product_id]).get(product_id)
-        raise _not_enough(product_id, "" if summary is None else summary.unit, qty, available)
+        raise _not_enough(
+            product_id,
+            "" if summary is None else summary.unit,
+            qty,
+            available,
+            in_reserve=_in_reserve(session, ctx, product_id),
+        )
 
     movement = InventoryMovementRepository(session, ctx).add(
         InventoryMovement(
@@ -884,6 +1150,7 @@ def record_sale_out(
             unit_cost=Decimal("0"),
             ref_type=SALE_ITEM_REF,
             ref_id=sale_item_id,
+            location_id=store.id,
             created_by=ctx.user_id,
         )
     )
@@ -941,6 +1208,8 @@ def record_customer_return_in(
             type="customer_return_in",
             qty_delta=qty,
             unit_cost=unit_cost,
+            # Un retour client rentre au Magasin (ADR 0148).
+            location_id=store_location(session, ctx).id,
             # Une ligne vendue à coût inconnu rentre à coût inconnu (ADR 0138).
             cost_unknown=cost_unknown,
             ref_type=SALE_RETURN_ITEM_REF,
@@ -1115,7 +1384,10 @@ def rebuild_stock(session: Session, ctx: TenantContext) -> list[StockRebuildLine
     rows = session.execute(_REBUILD_SQL, {"company_id": ctx.company_id}).all()
     gaps = [
         StockRebuildLine(
-            product_id=row.product_id, qty_ecart=row.qty_ecart, avg_ecart=row.avg_ecart
+            product_id=row.product_id,
+            qty_ecart=row.qty_ecart,
+            avg_ecart=row.avg_ecart,
+            location_ecart=row.location_ecart,
         )
         for row in rows
     ]
@@ -1128,7 +1400,11 @@ def rebuild_stock(session: Session, ctx: TenantContext) -> list[StockRebuildLine
             action=AuditAction.REBUILD,
             entity_table="product_stock",
             entity_id=gap.product_id,
-            after={"qty_ecart": str(gap.qty_ecart), "avg_ecart": str(gap.avg_ecart)},
+            after={
+                "qty_ecart": str(gap.qty_ecart),
+                "avg_ecart": str(gap.avg_ecart),
+                "location_ecart": str(gap.location_ecart),
+            },
         )
     return gaps
 
@@ -1180,6 +1456,8 @@ def _write_reversal(
             qty_delta=-origin.qty_delta,
             # Écrasés par `t10_inv_check_reversal`, qui reprend ceux de l'origine.
             unit_cost=origin.unit_cost,
+            # Là d'où la marchandise est partie (repris aussi par le trigger, ADR 0148).
+            location_id=origin.location_id,
             reversal_of_movement_id=origin.id,
             note=f"Annulation du mouvement {origin.id}",
             created_by=ctx.user_id,
@@ -1200,11 +1478,18 @@ def _audited(movement: InventoryMovement) -> dict[str, Any]:
         "unit_cost": str(movement.unit_cost),
         "note": movement.note,
         "reason_code": movement.reason_code,
+        "location_id": None if movement.location_id is None else str(movement.location_id),
     }
 
 
-def _emit_stock_updated(session: Session, ctx: TenantContext, movement: InventoryMovement) -> None:
-    """Relit la projection et pose `stock.updated` dans la transaction."""
+def _emit_stock_updated(
+    session: Session, ctx: TenantContext, movement: InventoryMovement, *, transfer: bool = False
+) -> None:
+    """Relit la projection et pose `stock.updated` dans la transaction.
+
+    Un transfert le dit (`transfer`) : le total n'a pas bougé, aucune alerte « à commander »
+    n'est à refaire (ADR 0148).
+    """
     stock = ProductStockRepository(session, ctx).get(movement.product_id)
     if stock is None:  # pragma: no cover - le trigger vient de la créer
         raise NotFoundError("Projection de stock introuvable après le mouvement.")
@@ -1228,6 +1513,7 @@ def _emit_stock_updated(session: Session, ctx: TenantContext, movement: Inventor
             avg_cost=stock.avg_cost,
             movement_id=movement.id,
             below_reorder_point=(reorder_point is not None and stock.qty_on_hand <= reorder_point),
+            transfer=transfer,
         ),
     )
 
@@ -1376,4 +1662,174 @@ def give_purchase_cost(
         movements_valued=valued.movements,
         sale_lines_valued=valued.sale_lines,
         return_lines_valued=valued.return_lines,
+    )
+
+
+# ------------------------------------------------------- transferts (ADR 0148)
+
+
+def transfer_stock(
+    session: Session,
+    ctx: TenantContext,
+    payload: TransferCreate,
+    *,
+    ip_address: str | None = None,
+) -> TransferRead:
+    """Déplace du stock d'un lieu à l'autre, en une transaction, tout ou rien.
+
+    Pour chaque article, dans l'ordre des `product_id` (celui des ventes et des
+    livraisons) : verrou de l'article, puis lecture du lieu de départ ; s'il n'a pas
+    assez, 409 `insufficient_stock_at_location` et rien n'est écrit. Sinon une ligne et
+    sa paire de mouvements (`transfer_out` au départ, `transfer_in` à l'arrivée) : ni le
+    total, ni le coût moyen, ni la valeur ne bougent. Audit critique, `stock.updated`.
+
+    Offre : aller vers la Réserve demande Business ; la vider vers le Magasin reste
+    permis à une boutique repassée sur Pro.
+    """
+    origin = _location(session, ctx, payload.from_location_id)
+    target = _location(session, ctx, payload.to_location_id)
+    if not target.is_active:
+        raise LocationUnavailableError(details={"location_id": str(target.id)})
+    if target.kind != STORE and not _has_locations_feature(session):
+        raise _locations_feature_required()
+
+    product_ids = [line.product_id for line in payload.lines]
+    summaries = products_service.get_summaries(session, ctx, product_ids)
+    for product_id in product_ids:
+        summary = summaries.get(product_id)
+        if summary is None:
+            raise NotFoundError("Article introuvable.", details={"product_id": str(product_id)})
+        if not summary.is_stock_tracked:
+            raise ProductNotStockTrackedError(details={"product_id": str(product_id)})
+
+    transfer = StockTransferRepository(session, ctx).add(
+        StockTransfer(
+            company_id=ctx.company_id,
+            from_location_id=origin.id,
+            to_location_id=target.id,
+            note=payload.note,
+            created_by=ctx.user_id,
+        )
+    )
+    session.flush()
+
+    stock_repository = ProductStockRepository(session, ctx)
+    places = LocationStockRepository(session, ctx)
+    lines_repository = StockTransferLineRepository(session, ctx)
+    movements = InventoryMovementRepository(session, ctx)
+    written: dict[UUID, TransferLineRead] = {}
+    for line in sorted(payload.lines, key=lambda item: str(item.product_id)):
+        stock_repository.get_for_update(line.product_id)
+        available = places.qty(line.product_id, origin.id)
+        if line.qty > available:
+            unit = summaries[line.product_id].unit
+            raise InsufficientStockAtLocationError(
+                (
+                    f"Il n'y en a plus {_place(origin)}."
+                    if available <= 0
+                    else f"Il n'en reste que {qty_with_unit(available, unit)} {_place(origin)}."
+                ),
+                details={
+                    "product_id": str(line.product_id),
+                    "location_id": str(origin.id),
+                    "requested": str(line.qty),
+                    "available": str(available),
+                },
+            )
+        transfer_line = lines_repository.add(
+            StockTransferLine(
+                company_id=ctx.company_id,
+                transfer_id=transfer.id,
+                product_id=line.product_id,
+                qty=line.qty,
+            )
+        )
+        session.flush()
+        details = {
+            "product_id": str(line.product_id),
+            "location_id": str(origin.id),
+            "requested": str(line.qty),
+            "available": str(available),
+        }
+        for kind, location, delta in (
+            ("transfer_out", origin, -line.qty),
+            ("transfer_in", target, line.qty),
+        ):
+            movement = movements.add(
+                InventoryMovement(
+                    company_id=ctx.company_id,
+                    product_id=line.product_id,
+                    type=kind,
+                    qty_delta=delta,
+                    # Timbré au coût moyen par `t20_inv_apply` : un déplacement.
+                    unit_cost=Decimal("0"),
+                    ref_type=TRANSFER_LINE_REF,
+                    ref_id=transfer_line.id,
+                    location_id=location.id,
+                    note=payload.note,
+                    created_by=ctx.user_id,
+                )
+            )
+            _flush(session, movement, details=details)
+        _emit_stock_updated(session, ctx, movement, transfer=True)
+        written[line.product_id] = TransferLineRead(
+            product_id=line.product_id,
+            qty=line.qty,
+            from_qty_after=places.qty(line.product_id, origin.id),
+            to_qty_after=places.qty(line.product_id, target.id),
+        )
+
+    session.refresh(transfer)
+    lines = [written[line.product_id] for line in payload.lines]
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.INSERT,
+        entity_table="stock_transfers",
+        entity_id=transfer.id,
+        after={
+            "from_location_id": str(origin.id),
+            "to_location_id": str(target.id),
+            "note": payload.note,
+            "lines": [{"product_id": str(line.product_id), "qty": str(line.qty)} for line in lines],
+        },
+        ip_address=ip_address,
+    )
+    return TransferRead(
+        id=transfer.id,
+        from_location_id=origin.id,
+        to_location_id=target.id,
+        note=transfer.note,
+        created_by=transfer.created_by,
+        created_at=transfer.created_at,
+        lines=lines,
+    )
+
+
+def list_transfers(
+    session: Session, ctx: TenantContext, *, page: int, page_size: int
+) -> TransferPage:
+    """Historique des transferts, du plus récent au plus ancien (qui, quand, quoi)."""
+    repository = StockTransferRepository(session, ctx)
+    transfers = repository.page(page=page, page_size=page_size)
+    lines = StockTransferLineRepository(session, ctx).for_transfers([t.id for t in transfers])
+    return TransferPage(
+        items=[
+            TransferRead(
+                id=transfer.id,
+                from_location_id=transfer.from_location_id,
+                to_location_id=transfer.to_location_id,
+                note=transfer.note,
+                created_by=transfer.created_by,
+                created_at=transfer.created_at,
+                lines=[
+                    TransferLineRead(product_id=line.product_id, qty=line.qty)
+                    for line in sorted(lines.get(transfer.id, []), key=lambda item: str(item.id))
+                ],
+            )
+            for transfer in transfers
+        ],
+        page=page,
+        page_size=page_size,
+        total=repository.count(),
     )

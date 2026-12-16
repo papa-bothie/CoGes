@@ -142,6 +142,8 @@ class ProductRead(BaseModel):
     #: « Exonéré de TVA » (ADR 0147).
     tax_exempt: bool = False
     reorder_point: ReorderPoint | None
+    #: Seuil Magasin (ADR 0148), `null` sans alerte Magasin.
+    store_reorder_point: ReorderPoint | None = None
     is_active: bool
     created_at: datetime
     #: Intervalle ouvert de `product_prices`. `null` signale un produit non tarifé,
@@ -167,6 +169,7 @@ class ProductRead(BaseModel):
             default_tax_rate=product.default_tax_rate,
             tax_exempt=product.tax_exempt,
             reorder_point=product.reorder_point,
+            store_reorder_point=product.store_reorder_point,
             is_active=product.is_active,
             created_at=product.created_at,
             unit_price=None if price is None else price.unit_price,
@@ -201,6 +204,8 @@ class ProductSummary(BaseModel):
     #: Un 0 % voulu : jamais remplacé par le taux de la boutique (ADR 0147).
     tax_exempt: bool = False
     reorder_point: ReorderPoint | None
+    #: Seuil Magasin (ADR 0148).
+    store_reorder_point: ReorderPoint | None = None
     #: Photo (ADR 0121) : la liste du Stock la montre en vignette.
     photo: ProductPhoto | None = None
 
@@ -227,6 +232,8 @@ class ProductCreate(BaseModel):
     #: « Exonéré de TVA » (ADR 0147).
     tax_exempt: bool = False
     reorder_point: ReorderPoint | None = None
+    #: Seuil Magasin, facultatif (ADR 0148).
+    store_reorder_point: ReorderPoint | None = None
     unit_price: SellingPrice
     cost_price: CostPrice | None = None
     # `barcode` omis : le serveur génère un EAN-13 interne (préfixe 2, ADR 0066). Un code
@@ -249,6 +256,8 @@ class ProductUpdate(BaseModel):
     default_tax_rate: TaxRate | None = None
     tax_exempt: bool | None = None
     reorder_point: ReorderPoint | None = None
+    #: `null` retire le seuil Magasin (ADR 0148).
+    store_reorder_point: ReorderPoint | None = None
     is_active: bool | None = None
 
     @model_validator(mode="after")

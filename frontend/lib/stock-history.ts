@@ -34,6 +34,10 @@ export function historyPhrase(item: Item): string {
       if (item.reason_code === "found") return labels.stock.reasons.found;
       if (item.reason_code === "supplier_gift") return labels.stock.reasons.supplier_gift;
       return item.reason_code === "count_error" ? t.countError : t.correction;
+    case "transfer_out":
+      return t.transferOut;
+    case "transfer_in":
+      return t.transferIn;
   }
 }
 

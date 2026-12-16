@@ -38,6 +38,9 @@ class Product(IdentifiedTenantBase):
     #: prend le taux par défaut de la boutique pour un client entreprise.
     tax_exempt: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     reorder_point: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
+    #: Seuil Magasin, facultatif (ADR 0148) : « À sortir de la réserve » quand le rayon se
+    #: vide alors que la Réserve a du stock. `NULL` : pas d'alerte Magasin.
+    store_reorder_point: Mapped[Decimal | None] = mapped_column(Numeric(14, 3), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)

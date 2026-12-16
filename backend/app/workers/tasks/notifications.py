@@ -58,6 +58,10 @@ def on_stock_updated(self: Any, **message: Any) -> str:
 
     def _alert(session: Session, ctx: TenantContext, received: Event) -> None:
         payload = received.payload
+        if payload.get("transfer"):
+            # Un transfert entre lieux ne change pas le total : rien n'a franchi le seuil
+            # « à commander » (ADR 0148).
+            return
         on_hand = Decimal(str(payload.get("qty_on_hand", "0")))
         below = bool(payload.get("below_reorder_point", False))
         if on_hand > 0 and not below:

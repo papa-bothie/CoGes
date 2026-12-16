@@ -40,7 +40,8 @@ type ManualMovementType = Literal[
 MANUAL_MOVEMENT_TYPES: frozenset[str] = frozenset(
     {"initial", "purchase_in", "supplier_return_out", "adjustment", "loss"}
 )
-#: Les sept valeurs de l'ENUM `movement_type`, pour la lecture et les filtres.
+#: Les valeurs de l'ENUM `movement_type`, pour la lecture et les filtres. Les deux moitiés
+#: d'un transfert ne s'écrivent que par `POST /inventory/transfers` (ADR 0148).
 type MovementType = Literal[
     "initial",
     "purchase_in",
@@ -49,7 +50,14 @@ type MovementType = Literal[
     "supplier_return_out",
     "adjustment",
     "loss",
+    "transfer_out",
+    "transfer_in",
 ]
+
+#: Nature d'un lieu de stock (ADR 0148) : le Magasin, où l'on vend, et la Réserve.
+type LocationKind = Literal["store", "reserve"]
+#: Plafond de lignes d'un transfert, comme une livraison.
+MAX_TRANSFER_LINES = 100
 
 #: Statut d'un article au regard de son seuil de réapprovisionnement.
 type StockStatus = Literal["ok", "low", "out"]
@@ -103,6 +111,8 @@ class MovementCreate(BaseModel):
     #: Date métier. Par défaut `now()`. Bornée des deux côtés (ADR 0015) : 48 h
     #: d'antidatage au plus, et jamais dans le futur.
     occurred_at: datetime | None = None
+    #: Lieu du mouvement (ADR 0148) ; absent : le Magasin, comme avant.
+    location_id: UUID | None = None
 
     @model_validator(mode="after")
     def _check_coherence(self) -> Self:
@@ -175,6 +185,8 @@ class MovementRead(BaseModel):
     occurred_at: datetime
     created_by: UUID | None
     created_at: datetime
+    #: Lieu du mouvement (ADR 0148).
+    location_id: UUID | None = None
 
 
 class MovementPage(BaseModel):
@@ -184,6 +196,17 @@ class MovementPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class LocationQty(BaseModel):
+    """Ce qu'un lieu contient d'un article (« Magasin 8 · Réserve 30 », ADR 0148)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: UUID
+    kind: LocationKind
+    name: str
+    qty_on_hand: Quantity
 
 
 class StockLine(BaseModel):
@@ -222,6 +245,11 @@ class StockLine(BaseModel):
     is_stock_tracked: bool
     #: Vignette de l'article (ADR 0121), `null` sans photo.
     photo: ProductPhoto | None = None
+    #: Seuil Magasin (ADR 0148), `null` sans alerte Magasin.
+    store_reorder_point: Quantity | None = None
+    #: Quantité par lieu, Magasin d'abord (ADR 0148) ; la somme vaut `qty_on_hand`. Vide
+    #: pour un article non suivi.
+    locations: list[LocationQty] = Field(default_factory=list)
 
 
 class ScannedProduct(BaseModel):
@@ -266,6 +294,8 @@ class StockRebuildLine(BaseModel):
     product_id: UUID
     qty_ecart: Quantity
     avg_ecart: Annotated[UnitCost | None, ARTICLE_COST]
+    #: Somme des écarts, lieu par lieu (ADR 0148).
+    location_ecart: Quantity = Decimal("0")
 
 
 class NewProductCreate(ProductCreate):
@@ -276,6 +306,8 @@ class NewProductCreate(ProductCreate):
     """
 
     opening_qty: Annotated[Quantity, Field(ge=Decimal("0"))] = Decimal("0")
+    #: Où ranger le stock d'ouverture (ADR 0148) ; absent : le Magasin.
+    location_id: UUID | None = None
 
     @model_validator(mode="after")
     def _opening_stock_is_tracked(self) -> Self:
@@ -286,7 +318,7 @@ class NewProductCreate(ProductCreate):
 
     def product(self) -> ProductCreate:
         """La fiche seule, telle que Products la reçoit."""
-        return ProductCreate.model_validate(self.model_dump(exclude={"opening_qty"}))
+        return ProductCreate.model_validate(self.model_dump(exclude={"opening_qty", "location_id"}))
 
 
 class NewProductRead(BaseModel):
@@ -350,6 +382,8 @@ class DeliveryCreate(BaseModel):
     method: PaymentMethod = "cash"
     #: Échéance du reste (« À payer avant »), pour « Une partie » ou « Plus tard ».
     due_date: date | None = None
+    #: « Où rangez-vous cette livraison ? » (ADR 0148) ; absent : le Magasin.
+    location_id: UUID | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -389,6 +423,8 @@ class DeliveryRead(BaseModel):
     balance: Amount
     due_date: date | None
     lines: list[DeliveryLineRead]
+    #: Le lieu où la livraison est rangée (ADR 0148).
+    location_id: UUID | None = None
 
 
 class CostPendingRow(BaseModel):
@@ -437,3 +473,92 @@ class PurchaseCostRead(BaseModel):
     movements_valued: int
     sale_lines_valued: int
     return_lines_valued: int
+
+
+# ---------------------------------------------------------- lieux et transferts (ADR 0148)
+
+
+class LocationRead(BaseModel):
+    """Un lieu de stock : le Magasin, ou la Réserve."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    name: str
+    kind: LocationKind
+    is_active: bool
+    created_at: datetime
+    #: Articles qui y ont encore du stock (« Votre réserve contient encore N articles »).
+    product_count: int
+
+
+class LocationPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[LocationRead]
+    page: int
+    page_size: int
+    total: int
+
+
+class TransferLineCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    qty: Annotated[Quantity, Field(gt=Decimal("0"))]
+
+
+class TransferCreate(BaseModel):
+    """Déplacer du stock d'un lieu à l'autre, en une transaction (ADR 0148).
+
+    Daté de l'instant, sans antidatage : un déplacement glissé avant une vente pourrait
+    faire passer un lieu sous zéro dans le passé reconstitué.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    from_location_id: UUID
+    to_location_id: UUID
+    lines: Annotated[list[TransferLineCreate], Field(min_length=1, max_length=MAX_TRANSFER_LINES)]
+    note: MovementNote | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.from_location_id == self.to_location_id:
+            raise ValueError("Un transfert va d'un lieu à un autre.")
+        products = [line.product_id for line in self.lines]
+        if len(set(products)) != len(products):
+            raise ValueError("Un article ne figure qu'une fois dans un transfert.")
+        return self
+
+
+class TransferLineRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    qty: Quantity
+    #: Ce qui reste au départ et ce qu'il y a à l'arrivée, après le transfert (lu en
+    #: réponse seulement : l'historique ne les garde pas).
+    from_qty_after: Quantity | None = None
+    to_qty_after: Quantity | None = None
+
+
+class TransferRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    from_location_id: UUID
+    to_location_id: UUID
+    note: str | None
+    created_by: UUID | None
+    created_at: datetime
+    lines: list[TransferLineRead]
+
+
+class TransferPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[TransferRead]
+    page: int
+    page_size: int
+    total: int

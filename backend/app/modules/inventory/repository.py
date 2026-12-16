@@ -17,7 +17,17 @@ from sqlalchemy.orm import Session
 
 from app.core.repository import MAX_PAGE_SIZE, TenantRepository
 from app.core.tenancy import TenantContext
-from app.modules.inventory.models import InventoryMovement, ProductStock
+from app.modules.inventory.models import (
+    InventoryMovement,
+    ProductLocationStock,
+    ProductStock,
+    StockLocation,
+    StockTransfer,
+    StockTransferLine,
+)
+
+#: Les deux moitiés d'un transfert : leur somme est nulle, le total n'en dépend pas.
+TRANSFER_TYPES: tuple[str, ...] = ("transfer_out", "transfer_in")
 
 
 def _check_page(page: int, page_size: int) -> None:
@@ -259,6 +269,9 @@ class ProductStockRepository:
             .where(
                 InventoryMovement.company_id == self.ctx.company_id,
                 InventoryMovement.product_id.in_(list(product_ids)),
+                # Les deux moitiés d'un transfert ont la même date : rangées par `id`,
+                # l'entrée pourrait passer avant la sortie et gonfler le plus haut.
+                InventoryMovement.type.not_in(TRANSFER_TYPES),
             )
             .subquery()
         )
@@ -474,3 +487,111 @@ class CostValuationRepository:
             text("SELECT * FROM value_unknown_cost(:company_id, :product_id, :cost)"),
             {"company_id": self.ctx.company_id, "product_id": product_id, "cost": cost},
         ).one()
+
+
+class StockLocationRepository(TenantRepository[StockLocation]):
+    """Les lieux de l'entreprise (ADR 0148) : le Magasin, la Réserve s'il y en a une."""
+
+    model = StockLocation
+
+    def all(self) -> Sequence[StockLocation]:
+        """Magasin d'abord, puis par date de création : une boutique en a deux au plus."""
+        stmt = self._select().order_by(
+            (StockLocation.kind != "store").asc(), StockLocation.created_at.asc()
+        )
+        return self.session.execute(stmt).scalars().all()
+
+    def of_kind(self, kind: str, *, active_only: bool = True) -> StockLocation | None:
+        """Le Magasin, ou la Réserve active (au plus une, index partiel)."""
+        stmt = self._select().where(StockLocation.kind == kind)
+        if active_only:
+            stmt = stmt.where(StockLocation.is_active.is_(True))
+        stmt = stmt.order_by(StockLocation.created_at.desc()).limit(1)
+        return self.session.execute(stmt).scalar_one_or_none()
+
+
+class LocationStockRepository:
+    """Quantités par lieu. En lecture seule : `t20_inv_apply` est le seul à les écrire."""
+
+    def __init__(self, session: Session, ctx: TenantContext) -> None:
+        self.session = session
+        self.ctx = ctx
+
+    def _select(self) -> Select[tuple[ProductLocationStock]]:
+        return select(ProductLocationStock).where(
+            ProductLocationStock.company_id == self.ctx.company_id
+        )
+
+    def qty(self, product_id: UUID, location_id: UUID) -> Decimal:
+        stmt = (
+            self._select()
+            .where(
+                ProductLocationStock.product_id == product_id,
+                ProductLocationStock.location_id == location_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        row = self.session.execute(stmt).scalar_one_or_none()
+        return Decimal("0") if row is None else row.qty_on_hand
+
+    def by_product(self, product_ids: Sequence[UUID]) -> dict[UUID, dict[UUID, Decimal]]:
+        """`{article: {lieu: quantité}}` pour une page d'articles, en une requête."""
+        if not product_ids:
+            return {}
+        stmt = self._select().where(ProductLocationStock.product_id.in_(list(product_ids)))
+        result: dict[UUID, dict[UUID, Decimal]] = {}
+        for row in self.session.execute(stmt).scalars().all():
+            result.setdefault(row.product_id, {})[row.location_id] = row.qty_on_hand
+        return result
+
+    def all(self) -> dict[UUID, dict[UUID, Decimal]]:
+        result: dict[UUID, dict[UUID, Decimal]] = {}
+        for row in self.session.execute(self._select()).scalars().all():
+            result.setdefault(row.product_id, {})[row.location_id] = row.qty_on_hand
+        return result
+
+    def total_at(self, location_id: UUID) -> Decimal:
+        """Quantité totale rangée dans un lieu, tous articles confondus."""
+        stmt = select(func.coalesce(func.sum(ProductLocationStock.qty_on_hand), 0)).where(
+            ProductLocationStock.company_id == self.ctx.company_id,
+            ProductLocationStock.location_id == location_id,
+        )
+        return Decimal(self.session.execute(stmt).scalar_one())
+
+    def products_at(self, location_id: UUID) -> int:
+        """Articles qui ont encore du stock dans ce lieu."""
+        stmt = select(func.count()).where(
+            ProductLocationStock.company_id == self.ctx.company_id,
+            ProductLocationStock.location_id == location_id,
+            ProductLocationStock.qty_on_hand > 0,
+        )
+        return int(self.session.execute(stmt).scalar_one())
+
+
+class StockTransferRepository(TenantRepository[StockTransfer]):
+    """Les transferts, du plus récent au plus ancien."""
+
+    model = StockTransfer
+
+    def page(self, *, page: int = 1, page_size: int = 20) -> Sequence[StockTransfer]:
+        _check_page(page, page_size)
+        stmt = (
+            self._select()
+            .order_by(StockTransfer.created_at.desc(), StockTransfer.id.desc())
+            .limit(page_size)
+            .offset((page - 1) * page_size)
+        )
+        return self.session.execute(stmt).scalars().all()
+
+
+class StockTransferLineRepository(TenantRepository[StockTransferLine]):
+    model = StockTransferLine
+
+    def for_transfers(self, transfer_ids: Sequence[UUID]) -> dict[UUID, list[StockTransferLine]]:
+        if not transfer_ids:
+            return {}
+        stmt = self._select().where(StockTransferLine.transfer_id.in_(list(transfer_ids)))
+        result: dict[UUID, list[StockTransferLine]] = {}
+        for line in self.session.execute(stmt).scalars().all():
+            result.setdefault(line.transfer_id, []).append(line)
+        return result

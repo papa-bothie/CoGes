@@ -1,6 +1,6 @@
 """Modèles du module Inventory. Privés : aucun autre module ne les importe.
 
-Deux tables aux statuts opposés :
+Deux tables aux statuts opposés (et, depuis l'ADR 0148, les lieux et leurs transferts) :
 
 * `inventory_movements` est la **source de vérité**, append-only. Elle ne se corrige
   pas : on lui ajoute un mouvement inverse ou un ajustement.
@@ -32,6 +32,9 @@ MOVEMENT_TYPE = PG_ENUM(
     "supplier_return_out",
     "adjustment",
     "loss",
+    # Les deux moitiés d'un transfert entre lieux (révision 0058, ADR 0148).
+    "transfer_out",
+    "transfer_in",
     name="movement_type",
     create_type=False,
 )
@@ -72,6 +75,9 @@ class InventoryMovement(IdentifiedTenantBase):
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     reason_code: Mapped[str | None] = mapped_column(STOCK_REASON, nullable=True)
+    #: Le lieu du mouvement (ADR 0148). Laissé vide, `t20_inv_apply` y met le Magasin ; un
+    #: inverse reprend celui de son origine. Toujours rempli une fois écrit.
+    location_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     #: Date **métier** du mouvement, qui fixe l'ordre canonique du recalcul (§ 5.7).
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
     created_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
@@ -100,3 +106,53 @@ class ProductStock(TenantBase):
     #: Des unités sans prix d'achat sont en stock : l'article attend son prix (ADR 0138).
     cost_pending: Mapped[bool] = mapped_column(Boolean, server_default="false")
     recomputed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class StockLocation(IdentifiedTenantBase):
+    """Un lieu où dort le stock : le Magasin (on y vend) ou la Réserve (ADR 0148).
+
+    Créé par la base : le Magasin avec l'entreprise (`companies_create_store`), la Réserve
+    par `activate_reserve`. Un lieu ne change ni de nature ni d'entreprise.
+    """
+
+    __tablename__ = "stock_locations"
+
+    name: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true", default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class ProductLocationStock(TenantBase):
+    """Quantité d'un article dans un lieu. Projection, comme `product_stock` : seul
+    `t20_inv_apply` l'écrit, et la somme des lieux vaut le total."""
+
+    __tablename__ = "product_location_stock"
+
+    product_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    location_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    qty_on_hand: Mapped[Decimal] = mapped_column(Numeric(14, 3), server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class StockTransfer(IdentifiedTenantBase):
+    """Un transfert entre deux lieux : qui, quand, de, vers. Écrit une fois."""
+
+    __tablename__ = "stock_transfers"
+
+    from_location_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    to_location_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+
+
+class StockTransferLine(IdentifiedTenantBase):
+    """Un article transféré. Ses deux mouvements (`transfer_out`, `transfer_in`) le
+    désignent par `ref_type = 'transfer_line'` ; la base exige la paire au COMMIT."""
+
+    __tablename__ = "stock_transfer_lines"
+
+    transfer_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    product_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
+    qty: Mapped[Decimal] = mapped_column(Numeric(14, 3))

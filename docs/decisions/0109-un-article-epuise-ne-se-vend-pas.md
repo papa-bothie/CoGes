@@ -62,3 +62,10 @@ l'encaissement, avec « Stock insuffisant : cette sortie rendrait la quantité n
   réel (deux caisses, perte saisie entre-temps).
 - Le contrôle du panier n'est pas une réservation : deux caisses peuvent chacune mettre le
   dernier sac au panier ; la seconde confirmation est refusée, en mots.
+
+## Amendement (2026-12-16, ADR 0148)
+
+Avec une Réserve, le panier et la confirmation comparent la demande au **Magasin**, d'où
+l'on vend. Le refus garde son code (`insufficient_stock`) ; `details.available` est le
+Magasin, `details.in_reserve` ce que garde la Réserve, et le message le dit (« Il n'en reste
+plus au magasin. 12 sacs dans la réserve. »). Sans Réserve, rien ne change.
