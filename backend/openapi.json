@@ -2706,7 +2706,7 @@
           "inventory"
         ],
         "summary": "List Stock",
-        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.",
+        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` ne garde que les articles qui ont du stock au Magasin ou dans la Réserve\n(ADR 0148).",
         "operationId": "list_stock_api_v1_inventory_stock_get",
         "parameters": [
           {
@@ -2801,6 +2801,22 @@
                 }
               ],
               "title": "Search"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocationKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
             }
           }
         ],
@@ -19506,7 +19522,8 @@
           "login_failures",
           "trial_ending",
           "support_access",
-          "quote_expiring"
+          "quote_expiring",
+          "stock_to_move"
         ],
         "title": "NotificationType",
         "description": "Liste **fermée**, identique au `CHECK` de `notifications.type` (§ 8.8).\n\nLes deux dernières valeurs appartiennent à CoGes Intelligence (phase 09) ; elles\nfigurent ici parce que le `CHECK` les porte déjà, et qu'une énumération qui\ndiverge de la base est un 500 qui attend son heure."
@@ -29227,6 +29244,28 @@
           "qty": {
             "$ref": "#/components/schemas/Quantity-Output"
           },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
           "from_qty_after": {
             "anyOf": [
               {
@@ -29327,6 +29366,17 @@
               }
             ],
             "title": "Created By"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
           },
           "created_at": {
             "type": "string",

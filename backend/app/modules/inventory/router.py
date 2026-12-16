@@ -21,6 +21,7 @@ from app.modules.inventory.schemas import (
     CostPendingPage,
     DeliveryCreate,
     DeliveryRead,
+    LocationKind,
     LocationPage,
     LocationRead,
     MovementCreate,
@@ -52,6 +53,7 @@ def list_stock(
     stock_status: Annotated[StockFilter | None, Query(alias="status")] = None,
     category_id: Annotated[UUID | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=120)] = None,
+    location: Annotated[LocationKind | None, Query()] = None,
 ) -> StockPage:
     """Stock valorisé, article par article, ruptures en tête.
 
@@ -60,6 +62,8 @@ def list_stock(
     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
+    `location` ne garde que les articles qui ont du stock au Magasin ou dans la Réserve
+    (ADR 0148).
     """
     items, total = service.get_stock(
         tenant.session,
@@ -70,6 +74,7 @@ def list_stock(
         status=stock_status,
         category_id=category_id,
         search=search,
+        location=location,
     )
     return costs.mask(
         StockPage(items=items, page=page, page_size=page_size, total=total), tenant.ctx

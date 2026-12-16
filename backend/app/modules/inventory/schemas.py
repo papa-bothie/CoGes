@@ -537,6 +537,9 @@ class TransferLineRead(BaseModel):
 
     product_id: UUID
     qty: Quantity
+    #: Nom et unité de l'article, pour l'historique (supprimé depuis : son nom reste).
+    product_name: str | None = None
+    unit: str | None = None
     #: Ce qui reste au départ et ce qu'il y a à l'arrivée, après le transfert (lu en
     #: réponse seulement : l'historique ne les garde pas).
     from_qty_after: Quantity | None = None
@@ -551,6 +554,8 @@ class TransferRead(BaseModel):
     to_location_id: UUID
     note: str | None
     created_by: UUID | None
+    #: Qui a transféré, pour l'historique (« qui, quand, quoi »).
+    created_by_name: str | None = None
     created_at: datetime
     lines: list[TransferLineRead]
 

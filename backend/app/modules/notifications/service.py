@@ -79,6 +79,8 @@ RECIPIENT_PERMISSION: dict[NotificationType, str] = {
     NotificationType.SUPPORT_ACCESS: "users:update",
     # Qui peut relancer le client et modifier le devis (ADR 0136).
     NotificationType.QUOTE_EXPIRING: "quotes:update",
+    # Qui peut sortir la marchandise de la réserve (ADR 0148).
+    NotificationType.STOCK_TO_MOVE: "inventory:transfer",
 }
 
 

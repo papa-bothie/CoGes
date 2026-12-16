@@ -159,8 +159,14 @@ def business(
     api_client: TestClient, platform_session_factory: sessionmaker[Any]
 ) -> tuple[DemoCompany, str]:
     """Une boutique neuve sur Business, et le jeton de sa gérante."""
+    return new_business_shop(api_client, platform_session_factory)
+
+
+def new_business_shop(
+    client: TestClient, platform_session_factory: sessionmaker[Any]
+) -> tuple[DemoCompany, str]:
     shop, _ = _business_shop(platform_session_factory)
-    return shop, login_token(api_client, shop)
+    return shop, login_token(client, shop)
 
 
 def _activate(client: TestClient, token: str) -> dict[str, Any]:
@@ -710,7 +716,14 @@ def test_a_replayed_transfer_moves_once(
     history = api_client.get("/api/v1/inventory/transfers", headers=auth_headers(token)).json()
     assert history["total"] == 1
     assert history["items"][0]["lines"] == [
-        {"product_id": product_id, "qty": "4.000", "from_qty_after": None, "to_qty_after": None}
+        {
+            "product_id": product_id,
+            "qty": "4.000",
+            "product_name": history["items"][0]["lines"][0]["product_name"],
+            "unit": "sac",
+            "from_qty_after": None,
+            "to_qty_after": None,
+        }
     ]
 
 

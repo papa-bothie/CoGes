@@ -27,6 +27,7 @@ from app.core.money import serialize
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.modules.finance import service as finance_service
 from app.modules.notifications import service as notifications_service
+from app.modules.notifications.push import PushMessage
 from app.modules.notifications.schemas import NotificationType
 from app.modules.products import service as products_service
 from app.modules.users import service as users_service
@@ -58,56 +59,81 @@ def on_stock_updated(self: Any, **message: Any) -> str:
 
     def _alert(session: Session, ctx: TenantContext, received: Event) -> None:
         payload = received.payload
-        if payload.get("transfer"):
-            # Un transfert entre lieux ne change pas le total : rien n'a franchi le seuil
-            # « à commander » (ADR 0148).
-            return
+        product_id = UUID(str(payload["product_id"]))
         on_hand = Decimal(str(payload.get("qty_on_hand", "0")))
         below = bool(payload.get("below_reorder_point", False))
-        if on_hand > 0 and not below:
+        # Un transfert entre lieux ne change pas le total : rien n'a franchi le seuil
+        # « à commander » (ADR 0148). Il peut en revanche vider le Magasin.
+        total_alert = not payload.get("transfer") and (on_hand <= 0 or below)
+        move_alert = bool(payload.get("below_store_point")) and (
+            Decimal(str(payload.get("reserve_qty", "0"))) > 0
+        )
+        if not total_alert and not move_alert:
             # Situation normale : pas d'alerte, mais la marque d'idempotence est
             # tout de même posée. C'est voulu — « rien à faire » est un traitement.
             return
 
-        product_id = UUID(str(payload["product_id"]))
         names = products_service.get_summaries(session, ctx, [product_id])
         summary = names.get(product_id)
         label = summary.name if summary is not None else "Produit"
+        unit = summary.unit if summary is not None else ""
+        texts = notifications_service.push_texts
 
+        alerts: list[tuple[NotificationType, str, str, PushMessage]] = []
         # Mots de la maquette v2 (écran 23, ADR 0074), sans accord : on ne connaît pas
         # le genre d'un article (« Huile », « Riz »).
-        texts = notifications_service.push_texts
-        if on_hand <= 0:
-            kind = NotificationType.STOCK_OUT
-            title = f"{label} : plus en stock"
-            body = "Vous ne pouvez plus en vendre."
-            push = texts.stock_out(label, product_id)
-        else:
-            kind = NotificationType.STOCK_LOW
-            threshold = summary.reorder_point if summary is not None else None
-            title = f"{label} : plus que {qty(on_hand)}"
-            body = (
-                f"Sous votre seuil d'alerte de {qty(threshold)}"
-                if threshold is not None
-                else "Sous votre seuil d'alerte"
+        if total_alert and on_hand <= 0:
+            alerts.append(
+                (
+                    NotificationType.STOCK_OUT,
+                    f"{label} : plus en stock",
+                    "Vous ne pouvez plus en vendre.",
+                    texts.stock_out(label, product_id),
+                )
             )
-            unit = summary.unit if summary is not None else ""
-            push = texts.stock_low(label, qty_with_unit(on_hand, unit), product_id)
+        elif total_alert:
+            threshold = summary.reorder_point if summary is not None else None
+            alerts.append(
+                (
+                    NotificationType.STOCK_LOW,
+                    f"{label} : plus que {qty(on_hand)}",
+                    f"Sous votre seuil d'alerte de {qty(threshold)}"
+                    if threshold is not None
+                    else "Sous votre seuil d'alerte",
+                    texts.stock_low(label, qty_with_unit(on_hand, unit), product_id),
+                )
+            )
+        if move_alert:
+            store_qty = Decimal(str(payload.get("store_qty", "0")))
+            reserve_qty = Decimal(str(payload.get("reserve_qty", "0")))
+            alerts.append(
+                (
+                    NotificationType.STOCK_TO_MOVE,
+                    f"{label} : à sortir de la réserve",
+                    f"Magasin {qty(store_qty)} · Réserve {qty(reserve_qty)}",
+                    texts.stock_to_move(label, product_id),
+                )
+            )
 
-        sent = notifications_service.notify(
-            session,
-            ctx,
-            notification_type=kind,
-            title=title,
-            body=body,
-            entity_id=str(product_id),
-            data={"product_id": str(product_id), "qty_on_hand": serialize(on_hand)},
-            push=push,
-        )
-        logger.info(
-            "Alerte de stock",
-            extra={"company_id": str(ctx.company_id), "type": kind.value, "recipients": sent},
-        )
+        for kind, title, body, push in alerts:
+            data = {"product_id": str(product_id), "qty_on_hand": serialize(on_hand)}
+            if kind is NotificationType.STOCK_TO_MOVE:
+                data["store_qty"] = str(payload.get("store_qty", "0"))
+                data["reserve_qty"] = str(payload.get("reserve_qty", "0"))
+            sent = notifications_service.notify(
+                session,
+                ctx,
+                notification_type=kind,
+                title=title,
+                body=body,
+                entity_id=str(product_id),
+                data=data,
+                push=push,
+            )
+            logger.info(
+                "Alerte de stock",
+                extra={"company_id": str(ctx.company_id), "type": kind.value, "recipients": sent},
+            )
 
     try:
         fresh = handle(event, consumer=STOCK_CONSUMER, handler=_alert)

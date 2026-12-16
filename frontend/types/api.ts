@@ -942,6 +942,8 @@ export interface paths {
      *     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
      *     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
      *     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
+     *     `location` ne garde que les articles qui ont du stock au Magasin ou dans la Réserve
+     *     (ADR 0148).
      */
     get: operations["list_stock_api_v1_inventory_stock_get"];
     put?: never;
@@ -6897,7 +6899,8 @@ export interface components {
       | "login_failures"
       | "trial_ending"
       | "support_access"
-      | "quote_expiring";
+      | "quote_expiring"
+      | "stock_to_move";
     /**
      * NotificationUpdate
      * @description Marquer comme lue, ou revenir en non lu.
@@ -10436,6 +10439,10 @@ export interface components {
        */
       product_id: string;
       qty: components["schemas"]["Quantity-Output"];
+      /** Product Name */
+      product_name?: string | null;
+      /** Unit */
+      unit?: string | null;
       from_qty_after?: components["schemas"]["Quantity-Output"] | null;
       to_qty_after?: components["schemas"]["Quantity-Output"] | null;
     };
@@ -10471,6 +10478,8 @@ export interface components {
       note: string | null;
       /** Created By */
       created_by: string | null;
+      /** Created By Name */
+      created_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -12672,6 +12681,7 @@ export interface operations {
         status?: components["schemas"]["StockFilter"] | null;
         category_id?: string | null;
         search?: string | null;
+        location?: components["schemas"]["LocationKind"] | null;
       };
       header?: never;
       path?: never;

@@ -99,6 +99,7 @@ from app.modules.inventory.schemas import (
 )
 from app.modules.products import service as products_service
 from app.modules.products.schemas import ProductPriceCreate, ProductRead, ProductSummary
+from app.modules.users import service as users_service
 
 # --------------------------------------------------------------- erreurs métier
 # Une classe par règle, avec son code stable en anglais et son message en français.
@@ -421,6 +422,7 @@ def get_stock(
     status: str | None = None,
     category_id: UUID | None = None,
     search: str | None = None,
+    location: str | None = None,
 ) -> tuple[list[StockLine], int]:
     """Stock valorisé, joint aux fiches produit, filtré et trié (ADR 0012, ADR 0071).
 
@@ -434,6 +436,12 @@ def get_stock(
     stock_repository = ProductStockRepository(session, ctx)
     rows, summaries = _stock_rows(session, ctx, product_ids)
     matching = None if not search else products_service.ids_matching(session, ctx, search)
+    # « Magasin » ou « Réserve » : les articles qui ont du stock dans ce lieu (ADR 0148).
+    placed: set[UUID] | None = None
+    if location is not None:
+        place = StockLocationRepository(session, ctx).of_kind(location, active_only=False)
+        stocks = LocationStockRepository(session, ctx)
+        placed = set() if place is None else stocks.product_ids_at(place.id)
     selected: list[tuple[_StockRow, ProductSummary, str]] = []
     for row in rows:
         summary = summaries.get(row.product_id)
@@ -450,6 +458,8 @@ def get_stock(
         if category_id is not None and summary.category_id != category_id:
             continue
         if matching is not None and row.product_id not in matching:
+            continue
+        if placed is not None and row.product_id not in placed:
             continue
         selected.append((row, summary, state))
     # Une recherche met d'abord le nom exact, puis ceux qui commencent par le terme
@@ -1500,6 +1510,7 @@ def _emit_stock_updated(
     summary = summaries.get(movement.product_id)
     if summary is not None:
         reorder_point = summary.reorder_point
+    places = _places_for_alert(session, ctx, movement.product_id, summary)
 
     emit(
         session,
@@ -1514,8 +1525,29 @@ def _emit_stock_updated(
             movement_id=movement.id,
             below_reorder_point=(reorder_point is not None and stock.qty_on_hand <= reorder_point),
             transfer=transfer,
+            places=places,
         ),
     )
+
+
+QTY_STEP = Decimal("0.001")
+
+
+def _places_for_alert(
+    session: Session, ctx: TenantContext, product_id: UUID, summary: ProductSummary | None
+) -> tuple[Decimal, Decimal, bool] | None:
+    """Magasin, Réserve, et « Magasin au seuil magasin » (à 0 sans seuil), pour une
+    boutique qui a une Réserve, même fermée ou repassée sur Pro (ADR 0148)."""
+    reserve = StockLocationRepository(session, ctx).of_kind(RESERVE, active_only=False)
+    if reserve is None:
+        return None
+    stocks = LocationStockRepository(session, ctx)
+    # Quantités à trois décimales, comme `qty_on_hand` : un lieu jamais garni vaut 0.000.
+    store_qty = stocks.qty(product_id, store_location(session, ctx).id).quantize(QTY_STEP)
+    reserve_qty = stocks.qty(product_id, reserve.id).quantize(QTY_STEP)
+    point = summary.store_reorder_point if summary is not None else None
+    threshold = point if point is not None else Decimal("0")
+    return store_qty, reserve_qty, store_qty <= threshold
 
 
 class DeliveryLine(NamedTuple):
@@ -1813,6 +1845,21 @@ def list_transfers(
     repository = StockTransferRepository(session, ctx)
     transfers = repository.page(page=page, page_size=page_size)
     lines = StockTransferLineRepository(session, ctx).for_transfers([t.id for t in transfers])
+    product_ids = list({line.product_id for group in lines.values() for line in group})
+    products = products_service.get_summaries(session, ctx, product_ids, include_deleted=True)
+    people = users_service.names_by_id(
+        session, ctx, [t.created_by for t in transfers if t.created_by is not None]
+    )
+
+    def line_read(line: StockTransferLine) -> TransferLineRead:
+        product = products.get(line.product_id)
+        return TransferLineRead(
+            product_id=line.product_id,
+            qty=line.qty,
+            product_name=None if product is None else product.name,
+            unit=None if product is None else product.unit,
+        )
+
     return TransferPage(
         items=[
             TransferRead(
@@ -1821,9 +1868,12 @@ def list_transfers(
                 to_location_id=transfer.to_location_id,
                 note=transfer.note,
                 created_by=transfer.created_by,
+                created_by_name=(
+                    None if transfer.created_by is None else people.get(transfer.created_by)
+                ),
                 created_at=transfer.created_at,
                 lines=[
-                    TransferLineRead(product_id=line.product_id, qty=line.qty)
+                    line_read(line)
                     for line in sorted(lines.get(transfer.id, []), key=lambda item: str(item.id))
                 ],
             )
