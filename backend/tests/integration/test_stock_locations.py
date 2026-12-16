@@ -938,6 +938,96 @@ def test_a_failed_trigger_is_translated(
     assert refused.value.code == "insufficient_stock_at_location"
 
 
+# ------------------------------------------------------------------ déploiement (ADR 0083)
+
+#: Les colonnes du modèle `InventoryMovement` de `main` (avant la révision 0058) :
+#: exactement ce que le code en production écrit, `location_id` absent.
+_PRODUCTION_INSERT = text(
+    """
+    INSERT INTO inventory_movements
+        (id, company_id, product_id, type, qty_delta, unit_cost, cost_unknown, ref_type,
+         ref_id, reversal_of_movement_id, supplier_id, note, reason_code, created_by)
+    VALUES (:id, :c, :p, CAST(:type AS movement_type), :qty, :cost, false, :ref_type,
+            :ref_id, :reversal, NULL, NULL, CAST(:reason AS stock_reason), :user)
+    """
+)
+
+
+def _production_insert(
+    session: Session,
+    tenant: Tenant,
+    product_id: UUID,
+    movement_type: str,
+    qty: str,
+    *,
+    cost: str = "0",
+    ref_type: str | None = None,
+    reversal: UUID | None = None,
+    reason: str | None = None,
+) -> UUID:
+    movement_id = uuid4()
+    session.execute(
+        _PRODUCTION_INSERT,
+        {
+            "id": movement_id,
+            "c": tenant.company_id,
+            "p": product_id,
+            "type": movement_type,
+            "qty": Decimal(qty),
+            "cost": Decimal(cost),
+            "ref_type": ref_type,
+            "ref_id": uuid4() if ref_type else None,
+            "reversal": reversal,
+            "reason": reason,
+            "user": tenant.user_id,
+        },
+    )
+    return movement_id
+
+
+def test_the_code_in_production_keeps_working_after_0058(
+    session_factory: sessionmaker[Any], tenant_a: Tenant
+) -> None:
+    """Pendant le déploiement, l'ancienne image tourne sur la base migrée : ses
+    mouvements, sans `location_id`, sont acceptés et rangés au Magasin ; son inverse
+    suit l'origine ; son appel du recalcul (colonnes lues par nom) marche toujours."""
+    with tenant_transaction(tenant_a.ctx, session_factory=session_factory) as session:
+        product_id = make_product(session, tenant_a)
+        store, reserve = _store_and_reserve(session, tenant_a.company_id)
+        _production_insert(session, tenant_a, product_id, "purchase_in", "10", cost="500")
+        _production_insert(session, tenant_a, product_id, "sale_out", "-3", ref_type="sale_item")
+        lost = _production_insert(session, tenant_a, product_id, "loss", "-1", reason="damaged")
+        _production_insert(session, tenant_a, product_id, "adjustment", "1", reversal=lost)
+        placed = (
+            session.execute(
+                text("SELECT DISTINCT location_id FROM inventory_movements WHERE product_id = :p"),
+                {"p": product_id},
+            )
+            .scalars()
+            .all()
+        )
+        assert placed == [store]
+        assert _at(session, product_id, store) == Decimal("7")
+        assert read_stock(session, product_id).qty_on_hand == Decimal("7")
+
+        # L'inverse écrit par l'ancien code d'un mouvement de la Réserve y retourne.
+        _put(session, tenant_a, product_id, reserve, "4", "500")
+        in_reserve = session.execute(
+            text("SELECT id FROM inventory_movements WHERE product_id = :p AND location_id = :l"),
+            {"p": product_id, "l": reserve},
+        ).scalar_one()
+        _production_insert(session, tenant_a, product_id, "adjustment", "-4", reversal=in_reserve)
+        assert _at(session, product_id, reserve) == Decimal("0")
+
+        rows = session.execute(
+            text("SELECT * FROM rebuild_product_stock(:c)"), {"c": tenant_a.company_id}
+        ).all()
+        assert all(
+            hasattr(row, name) for row in rows for name in ("product_id", "qty_ecart", "avg_ecart")
+        )
+        assert [row for row in rows if row.product_id == product_id] == []
+
+
 # ------------------------------------------------------------------ migration
 
 
