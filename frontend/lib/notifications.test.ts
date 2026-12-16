@@ -21,6 +21,16 @@ describe("alertes (écran 23)", () => {
     expect(alertLook(alert("sale_cancelled", {})).action).toBe("Voir la vente");
   });
 
+  it("« À sortir de la réserve » mène au transfert, l'article sur la liste (ADR 0148)", () => {
+    expect(alertLook(alert("stock_to_move", {}))).toEqual({ tone: "stock", action: "Transférer" });
+    expect(notificationHref(alert("stock_to_move", { product_id: ID }))).toBe(
+      `/inventory/transfer?product=${ID}&from=%2Fnotifications`,
+    );
+    expect(notificationHref(alert("stock_low", { product_id: ID }))).toBe(
+      `/inventory/receive?product=${ID}&from=%2Fnotifications`,
+    );
+  });
+
   it("mènent là où l'on agit", () => {
     expect(notificationHref(alert("stock_low", { product_id: ID }))).toBe(
       `/inventory/receive?product=${ID}&from=%2Fnotifications`,

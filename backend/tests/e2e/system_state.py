@@ -6,6 +6,7 @@
     deploy/scripts/e2e.sh system legal-stale <e-mail>   # acceptation d'une ancienne version
     deploy/scripts/e2e.sh system signup-link <e-mail>   # le lien qu'aurait envoyé le worker
     deploy/scripts/e2e.sh system renewal <code> <jour>  # fin d'essai à J-<jour>, puis la nuit
+    deploy/scripts/e2e.sh system plan <code> <offre>    # change l'offre (dépôt-réserve, ADR 0148)
 
 L'API des parcours tourne sans worker, sans beat ni relais : laissée telle quelle, elle
 est toujours en panne. `healthy` écrit ce que ces processus écriraient (battements, tic
@@ -192,6 +193,34 @@ def renewal(slug: str, day: int) -> None:
         print(f"{notice.company_name} : {notice.stage}")
 
 
+def plan(slug: str, code: str) -> None:
+    """Dépôt-réserve (ADR 0148) : la boutique `slug` passe à l'offre `code` (`starter` =
+    Pro, `business`), comme l'équipe le ferait ; une boutique repassée sur Pro garde sa
+    Réserve et ne peut plus que la vider."""
+    engine = create_engine(_engine_url())
+    try:
+        with engine.begin() as connection:
+            for table in ("subscriptions", "companies"):
+                connection.execute(text(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY"))
+            updated = connection.execute(
+                text(
+                    """
+                    UPDATE subscriptions s
+                       SET plan_id = (SELECT id FROM plans WHERE code = :code)
+                      FROM companies c
+                     WHERE c.id = s.company_id AND c.slug = :slug AND c.deleted_at IS NULL
+                    """
+                ),
+                {"slug": slug, "code": code},
+            ).rowcount
+            for table in ("subscriptions", "companies"):
+                connection.execute(text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
+    finally:
+        engine.dispose()
+    if updated != 1:
+        sys.exit(f"system_state : aucune boutique {slug}")
+
+
 if __name__ == "__main__":
     actions = {
         "healthy": healthy,
@@ -206,6 +235,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] == "renewal":
         renewal(sys.argv[2], int(sys.argv[3]))
+        sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == "plan":
+        plan(sys.argv[2], sys.argv[3])
         sys.exit(0)
     if len(sys.argv) != 2 or sys.argv[1] not in actions:
         sys.exit(f"usage : system_state {'|'.join(actions)}|legal-stale <e-mail>")

@@ -4,7 +4,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { Check, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
@@ -35,6 +36,7 @@ import { compareDecimal, toInputDecimal } from "@/lib/decimal";
 import { formatAmount, formatFigure, formatQty } from "@/lib/format";
 import { dayEndIso, dayStartIso } from "@/lib/format/zoned";
 import { labels } from "@/lib/labels";
+import { placeQty, reserveOfferFrom, type ReserveOffer } from "@/lib/locations";
 import { productHints } from "@/lib/product-hint";
 import {
   billShortcuts,
@@ -59,6 +61,7 @@ import { cn } from "@/lib/utils";
 
 import { SaleSuccess } from "./sale-success";
 import { capText, ProductGrid } from "./product-grid";
+import { ReserveOfferAction } from "./reserve-offer";
 import { TicketLine, type LineChange } from "./ticket-line";
 
 type SaleDetail = Schemas["SaleDetail"];
@@ -125,6 +128,16 @@ export function SaleEditor({
   const [changingCustomer, setChangingCustomer] = useState(false);
   const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
   const [articleError, setArticleError] = useState<string | null>(null);
+  // Magasin court, réserve qui couvre le manque (ADR 0148) : où proposer le transfert, et
+  // quoi rejouer après. `target` : « article » (grille) ou l'identifiant de la ligne.
+  const [offer, setOffer] = useState<
+    | (ReserveOffer & {
+        target: string;
+        retry: (() => void) | null;
+        unit?: Schemas["ProductUnit"];
+      })
+    | null
+  >(null);
   const [settlementError, setSettlementError] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("full");
@@ -274,9 +287,23 @@ export function SaleEditor({
       );
       return id;
     },
-    onMutate: () => setArticleError(null),
+    onMutate: () => {
+      setArticleError(null);
+      setOffer(null);
+    },
     onSuccess: (id) => refresh(id),
-    onError: (error) => setArticleError(errorMessage(error)),
+    onError: (error, product) => {
+      setArticleError(errorMessage(error));
+      const found = reserveOfferFrom(error);
+      if (found) {
+        setOffer({
+          ...found,
+          target: "article",
+          unit: product.unit,
+          retry: () => addItem.mutate(product),
+        });
+      }
+    },
   });
 
   const updateItem = useMutation({
@@ -289,9 +316,21 @@ export function SaleEditor({
           body: change,
         }),
       ),
-    onMutate: ({ itemId }) => setLineErrors((current) => without(current, itemId)),
-    onError: (error, { itemId }) =>
-      setLineErrors((current) => ({ ...current, [itemId]: errorMessage(error) })),
+    onMutate: ({ itemId }) => {
+      setLineErrors((current) => without(current, itemId));
+      setOffer((current) => (current?.target === itemId ? null : current));
+    },
+    onError: (error, variables) => {
+      setLineErrors((current) => ({ ...current, [variables.itemId]: errorMessage(error) }));
+      const found = reserveOfferFrom(error);
+      if (found) {
+        setOffer({
+          ...found,
+          target: variables.itemId,
+          retry: () => updateItem.mutate(variables),
+        });
+      }
+    },
     onSettled: () => saleId && refresh(saleId),
   });
 
@@ -381,14 +420,22 @@ export function SaleEditor({
     [items],
   );
 
+  // Avec une Réserve, on vend depuis le Magasin seul (ADR 0148) : c'est lui qui limite.
+  const places = useStockPlaces();
+  const sellable = useCallback(
+    (line: { qty_on_hand: string; locations?: Schemas["LocationQty"][] }) =>
+      places.hasReserve ? placeQty(line, "store") : line.qty_on_hand,
+    [places.hasReserve],
+  );
+
   const shortProducts = useMemo(() => {
     const short = new Set<string>();
     for (const item of items) {
       const line = stock.data?.get(item.product_id);
-      if (line && compareDecimal(item.qty, line.qty_on_hand) === 1) short.add(item.product_id);
+      if (line && compareDecimal(item.qty, sellable(line)) === 1) short.add(item.product_id);
     }
     return short;
-  }, [items, stock.data]);
+  }, [items, stock.data, sellable]);
 
   const total = wholeUnits(data?.total);
   const partCheck = partPaymentCheck(paidInput, total, currency);
@@ -466,6 +513,9 @@ export function SaleEditor({
         if (item) {
           // Les mots du serveur : « Il n'en reste que 3 sacs. » (ADR 0109).
           setLineErrors((current) => ({ ...current, [item.id]: error.message }));
+          const found = reserveOfferFrom(error);
+          // À la confirmation, rien à rejouer de soi-même : le transfert fait, on revalide.
+          if (found) setOffer({ ...found, target: item.id, retry: null });
           void queryClient.invalidateQueries({ queryKey: queryKeys.stock.all });
           return;
         }
@@ -564,6 +614,18 @@ export function SaleEditor({
           currency={currency}
         />
         <FieldError message={articleError} />
+        {offer?.target === "article" && (
+          <ReserveOfferAction
+            offer={offer}
+            unit={offer.unit ?? stock.data?.get(offer.productId)?.unit}
+            onMoved={() => {
+              const retry = offer.retry;
+              setOffer(null);
+              setArticleError(null);
+              retry?.();
+            }}
+          />
+        )}
       </div>
 
       {/* Colonne de droite dès 1024 px, sous la grille sur téléphone : le panier d'abord, les
@@ -646,7 +708,7 @@ export function SaleEditor({
                 const short = shortProducts.has(item.product_id);
                 const overStock =
                   data?.quote_id && short && line
-                    ? labels.quotes.overStock(formatQty(line.qty_on_hand), formatQty(item.qty))
+                    ? labels.quotes.overStock(formatQty(sellable(line)), formatQty(item.qty))
                     : undefined;
                 return (
                   <div key={item.id}>
@@ -655,26 +717,38 @@ export function SaleEditor({
                       hint={lineHints.get(item.id)}
                       currency={currency}
                       disabled={confirm.isPending}
-                      left={line?.is_stock_tracked ? line.qty_on_hand : null}
+                      left={line?.is_stock_tracked ? sellable(line) : null}
                       unit={line?.unit}
                       error={
                         lineErrors[item.id] ??
-                        (short && line ? capText(line.qty_on_hand, line.unit) : undefined)
+                        (short && line ? capText(sellable(line), line.unit) : undefined)
                       }
                       onChange={(lineChange) =>
                         updateItem.mutate({ itemId: item.id, change: lineChange })
                       }
                       onRemove={() => removeItem.mutate(item.id)}
                     />
+                    {offer?.target === item.id && (
+                      <ReserveOfferAction
+                        offer={offer}
+                        unit={line?.unit}
+                        onMoved={() => {
+                          const retry = offer.retry;
+                          setOffer(null);
+                          setLineErrors((current) => without(current, item.id));
+                          retry?.();
+                        }}
+                      />
+                    )}
                     {overStock && line && (
                       <StockChoices
                         message={overStock}
-                        lowerLabel={labels.quotes.lowerTo(formatQty(line.qty_on_hand))}
-                        canLower={compareDecimal(line.qty_on_hand, "0") === 1}
+                        lowerLabel={labels.quotes.lowerTo(formatQty(sellable(line)))}
+                        canLower={compareDecimal(sellable(line), "0") === 1}
                         onLower={() =>
                           updateItem.mutate({
                             itemId: item.id,
-                            change: { qty: toInputDecimal(line.qty_on_hand) },
+                            change: { qty: toInputDecimal(sellable(line)) },
                           })
                         }
                         receiveHref={withFrom(

@@ -2851,4 +2851,87 @@ export const labels = {
       subtitle: "Vitrine de développement : chaque composant et ses états.",
     },
   },
+  /** Le dépôt-réserve (prompt 49, F2, ADR 0148) : Magasin, Réserve, transferts. */
+  depot: {
+    store: "Magasin",
+    reserve: "Réserve",
+    places: (store: string, reserve: string, total: string) =>
+      `Magasin ${store} · Réserve ${reserve} · Total ${total}`,
+    placeFilters: "Lieu",
+    allPlaces: "Tous",
+    transferShortcut: "Transférer",
+    activateCard: {
+      title: "Activer la réserve",
+      text: "Rangez une partie de la marchandise en réserve, et vendez depuis le magasin.",
+      link: "Voir le réglage",
+    },
+    downgraded: (count: number) =>
+      `Votre réserve contient encore ${count} ${count > 1 ? "articles" : "article"} : transférez-les vers le magasin.`,
+    downgradedAction: "Transférer vers le magasin",
+    settings: {
+      title: "Réserve",
+      text: "Avec une réserve, CoGes compte votre stock à deux endroits : le magasin, d'où l'on vend, et la réserve. Chaque livraison va où vous voulez, et vous sortez la marchandise de la réserve quand il le faut. Le total, le prix d'achat moyen et la valeur ne changent pas.",
+      activate: "Activer la réserve",
+      activating: "Activation…",
+      active: "La réserve est activée.",
+      business: "Disponible avec l'offre Business.",
+      seeOffers: "Voir les offres",
+      emptyOnly:
+        "Votre offre ne permet plus de ranger en réserve : vous pouvez seulement la vider vers le magasin.",
+    },
+    transfer: {
+      title: "Transférer",
+      subtitle: "Déplacer de la marchandise entre la réserve et le magasin.",
+      back: "Stock",
+      from: "De",
+      to: "Vers",
+      swap: "Inverser le sens",
+      direction: (from: string, to: string) => `${from} → ${to}`,
+      addLabel: "Ajouter un article",
+      empty: "Ajoutez les articles à déplacer : recherche, scan ou douchette.",
+      qtyLabel: (name: string) => `Quantité de ${name} à transférer`,
+      remove: (name: string) => `Retirer ${name}`,
+      preview: (
+        from: string,
+        fromBefore: string,
+        fromAfter: string,
+        to: string,
+        toBefore: string,
+        toAfter: string,
+      ) => `${from} ${fromBefore} → ${fromAfter}, ${to} ${toBefore} → ${toAfter}`,
+      short: (place: string, qty: string) => `Il n'en reste que ${qty} dans ${place}.`,
+      note: "Note (facultatif)",
+      submit: "Transférer",
+      submitting: "Transfert…",
+      done: "Transfert enregistré.",
+      emptyOnly: "Votre offre permet seulement de vider la réserve vers le magasin.",
+      noReserve: "Activez d'abord la réserve dans les réglages de la boutique.",
+      history: "Derniers transferts",
+      historyEmpty: "Aucun transfert pour l'instant.",
+      historyLine: (who: string | null, when: string) => (who ? `${who} · ${when}` : when),
+      unknownProduct: "Article",
+    },
+    sale: {
+      move: (qty: string) => `Transférer ${qty} et continuer`,
+      moving: "Transfert…",
+      askManager: "Prévenez le gérant pour sortir la marchandise de la réserve.",
+    },
+    receive: {
+      question: "Où rangez-vous cette livraison ?",
+      recap: (place: string) => `Rangée : ${place}`,
+    },
+    adjust: {
+      question: "Où se trouve la marchandise ?",
+    },
+    sheet: {
+      title: "Où est le stock",
+      storePoint: "Seuil magasin",
+      storePointHelp:
+        "Facultatif. Sous ce nombre au magasin, CoGes vous dit de sortir de la réserve.",
+      storePointNone: "Pas de seuil magasin",
+    },
+    alert: {
+      action: "Transférer",
+    },
+  },
 } as const;

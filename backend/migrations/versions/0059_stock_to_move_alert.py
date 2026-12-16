@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0059"
-down_revision = "0058"
+revision: str = "0059"
+down_revision: str | None = "0058"
 branch_labels = None
 depends_on = None
 

@@ -9,6 +9,7 @@
 #   deploy/scripts/e2e.sh system healthy|missing-heartbeat   # état de la zone B (ADR 0090)
 #   deploy/scripts/e2e.sh system legal-stale <e-mail>        # textes légaux à réaccepter (ADR 0117)
 #   deploy/scripts/e2e.sh system signup-link <e-mail>        # lien de vérification d'une demande (ADR 0118)
+#   deploy/scripts/e2e.sh system plan <code> <offre>         # change l'offre d'une boutique (ADR 0148)
 #   deploy/scripts/e2e.sh maquette        # ajoute l'entreprise `maquette` (seed de la maquette v2)
 #   deploy/scripts/e2e.sh maquette-api    # API sur :8101, heure figée au 6 octobre 2026 10 h 45
 #   deploy/scripts/e2e.sh maquette-front  # front sur :3101, branché sur l'API de la maquette
@@ -160,13 +161,23 @@ SQL
     uv run --directory backend python -m app.cli create-company --name "Parcours relances" \
       --slug relance-e2e --manager-email gerant@relance-e2e.example.com \
       --manager-name "Gérante relancée" --manager-phone "77 000 00 43" --password demo-coges-2026
+    # Dépôt-réserve (ADR 0148) : deux boutiques Business à part, pour que la Réserve ne
+    # change aucun autre parcours ; la seconde repasse sur Pro pendant son parcours
+    # (`e2e.sh system plan depot-pro-e2e starter`).
+    uv run --directory backend python -m app.cli create-company --name "Parcours réserve" \
+      --slug depot-e2e --manager-email gerant@depot-e2e.example.com \
+      --manager-name "Gérant de la réserve" --password demo-coges-2026
+    uv run --directory backend python -m app.cli create-company --name "Parcours réserve Pro" \
+      --slug depot-pro-e2e --manager-email gerant@depot-pro-e2e.example.com \
+      --manager-name "Gérante repassée sur Pro" --password demo-coges-2026
     # L'épicerie de la maquette v2, à part : la démo et `e2e` ne changent pas (ADR 0065).
     uv run --directory backend python -m app.seed_maquette --intelligence
     # La démo et la maquette montrent tout le produit (elles étaient en essai Premium avant
     # l'ADR 0132) : Business, l'import compris (écran 24e de la maquette v2).
     docker compose exec -T postgres psql -U postgres -d "$E2E_DB" -v ON_ERROR_STOP=1 -q <<'SQL'
 UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = 'business')
-WHERE company_id IN (SELECT id FROM companies WHERE slug IN ('demo', 'maquette'));
+WHERE company_id IN (SELECT id FROM companies
+                     WHERE slug IN ('demo', 'maquette', 'depot-e2e', 'depot-pro-e2e'));
 SQL
     ;;
   maquette)

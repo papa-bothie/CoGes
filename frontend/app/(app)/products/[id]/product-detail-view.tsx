@@ -27,6 +27,7 @@ import { PhotoField, usePhotosEnabled } from "@/components/products/photo-field"
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { withFrom } from "@/lib/back-target";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
@@ -38,6 +39,7 @@ import { articleCost, COSTS_READ } from "@/lib/costs";
 import { compareDecimal, subtractDecimal } from "@/lib/decimal";
 import { formatAmount, formatDateLong, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { placeQty } from "@/lib/locations";
 import { photoUrl } from "@/lib/photo";
 import { wholeUnits } from "@/lib/payment-amount";
 import { historyKind, historyPhrase, historyQty, historyWhen } from "@/lib/stock-history";
@@ -134,6 +136,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
     enabled: canSeeHistory,
   });
   const categories = useCategories();
+  const places = useStockPlaces();
 
   if (product.isError) {
     return <ErrorState error={product.error} onRetry={() => void product.refetch()} />;
@@ -288,6 +291,20 @@ export function ProductDetailView({ productId }: { productId: string }) {
           }
           detailInk={low ? "text-stock-encre font-semibold" : "text-muted-foreground"}
         />
+        {places.hasReserve && data.is_stock_tracked && (
+          <Tile
+            tone="bg-stock-teinte"
+            ink="text-foreground"
+            label={labels.depot.sheet.title}
+            value={`${labels.depot.store} ${formatQty(placeQty(line, "store"))}`}
+            detail={`${labels.depot.reserve} ${formatQty(placeQty(line, "reserve"))} · ${
+              data.store_reorder_point
+                ? `${labels.depot.sheet.storePoint} ${qtyWithUnit(data.store_reorder_point, data.unit)}`
+                : labels.depot.sheet.storePointNone
+            }`}
+            detailInk="text-muted-foreground"
+          />
+        )}
         <Tile
           tone="bg-ventes-teinte"
           ink="text-ventes-encre"

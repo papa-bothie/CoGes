@@ -45,6 +45,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   // « À compléter » (ADR 0138) : la liste nomme des prix d'achat, au gérant seul.
   "/inventory/a-completer": { allOf: ["costs:read", "inventory:read"] },
   "/inventory/receive": { allOf: ["inventory:create", "debts:create"] },
+  "/inventory/transfer": "inventory:transfer",
 
   "/customers": "customers:read",
   "/customers/new": "customers:create",

@@ -1,0 +1,142 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api } from "@/lib/api/client";
+import type { ReserveState } from "@/lib/locations";
+import { labels } from "@/lib/labels";
+import { renderWithClient } from "@/test/render";
+
+import { TransferForm } from "./transfer-form";
+
+const t = labels.depot.transfer;
+const STORE = {
+  id: "loc-s",
+  name: "Magasin",
+  kind: "store",
+  is_active: true,
+  created_at: "",
+  product_count: 1,
+} as const;
+const RESERVE = {
+  id: "loc-r",
+  name: "Réserve",
+  kind: "reserve",
+  is_active: true,
+  created_at: "",
+  product_count: 1,
+} as const;
+
+let places: ReserveState & { loading: boolean };
+let canTransfer = true;
+
+vi.mock("@/hooks/use-me", () => ({
+  useMe: () => ({ data: { company: { id: "boutique" }, user: { id: "awa" } } }),
+  useCompanyLocale: () => ({ currency: "XOF", timeZone: "Africa/Dakar" }),
+}));
+vi.mock("@/hooks/use-stock-places", () => ({ useStockPlaces: () => places }));
+vi.mock("@/hooks/use-permission", () => ({ usePermission: () => canTransfer }));
+
+const riz = {
+  product_id: "riz",
+  sku: "riz",
+  name: "Riz brisé 25 kg",
+  unit: "sac",
+  category_id: null,
+  category_name: null,
+  qty_on_hand: "38.000",
+  avg_cost: null,
+  stock_value: null,
+  reorder_point: null,
+  status: "ok",
+  last_movement_at: null,
+  unit_price: "15500.00",
+  level: "0.50",
+  is_stock_tracked: true,
+  locations: [
+    { location_id: "loc-s", kind: "store", name: "Magasin", qty_on_hand: "8.000" },
+    { location_id: "loc-r", kind: "reserve", name: "Réserve", qty_on_hand: "30.000" },
+  ],
+};
+
+vi.mock("@/lib/api/client", () => ({
+  api: {
+    GET: vi.fn(async (path: string) =>
+      path === "/api/v1/inventory/transfers"
+        ? { items: [], page: 1, page_size: 10, total: 0 }
+        : { items: [riz], page: 1, page_size: 100, total: 1 },
+    ),
+    POST: vi.fn(async () => ({ id: "t1" })),
+  },
+  unwrap: async <T,>(promise: Promise<T>) => promise,
+}));
+
+function business(over: Partial<ReserveState> = {}) {
+  places = {
+    store: STORE,
+    reserve: RESERVE,
+    hasReserve: true,
+    canUseReserve: true,
+    emptyOnly: false,
+    leftInReserve: 0,
+    loading: false,
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  vi.mocked(api.POST).mockClear();
+  canTransfer = true;
+  business();
+});
+
+describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
+  it("montre avant de valider ce qui restera de chaque côté, puis envoie Réserve → Magasin", async () => {
+    renderWithClient(<TransferForm productId="riz" />);
+    const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
+    expect(screen.getByText("Réserve → Magasin")).toBeInTheDocument();
+    await userEvent.type(field, "5");
+    expect(screen.getByText("Réserve 30 → 25, Magasin 8 → 13")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: t.submit }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/transfers",
+      expect.objectContaining({
+        body: {
+          from_location_id: "loc-r",
+          to_location_id: "loc-s",
+          lines: [{ product_id: "riz", qty: "5" }],
+          note: null,
+        },
+        headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }),
+      }),
+    );
+    expect(await screen.findByText(t.done)).toBeInTheDocument();
+  });
+
+  it("refuse avant l'envoi plus que le départ n'en a, et le sens s'inverse", async () => {
+    renderWithClient(<TransferForm productId="riz" />);
+    const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
+    await userEvent.click(screen.getByRole("button", { name: t.swap }));
+    expect(screen.getByText("Magasin → Réserve")).toBeInTheDocument();
+    await userEvent.type(field, "9");
+    expect(screen.getByText(/Il n'en reste que 8 sacs dans le magasin/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.submit })).toBeDisabled();
+  });
+
+  it("repassée sur Pro : seulement Réserve → Magasin, sans bouton pour inverser", async () => {
+    business({ canUseReserve: false, emptyOnly: true, leftInReserve: 1 });
+    renderWithClient(<TransferForm productId="riz" />);
+    await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
+    expect(screen.getByText("Réserve → Magasin")).toBeInTheDocument();
+    expect(screen.getByText(t.emptyOnly)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.swap })).toBeNull();
+  });
+
+  it("sans réserve, dit d'abord de l'activer", async () => {
+    business({ reserve: null, hasReserve: false });
+    renderWithClient(<TransferForm />);
+    expect(await screen.findByText(t.noReserve)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.submit })).toBeNull();
+  });
+});

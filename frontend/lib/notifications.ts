@@ -30,6 +30,14 @@ export function notificationHref(notification: Pick<AppNotification, "type" | "d
         ALERTS,
       );
     }
+    case "stock_to_move": {
+      // « À sortir de la réserve » (ADR 0148) : le transfert, l'article déjà sur la liste.
+      const product = id(data, "product_id");
+      return withFrom(
+        product ? `/inventory/transfer?product=${product}` : "/inventory/transfer",
+        ALERTS,
+      );
+    }
     case "sale_cancelled": {
       const sale = id(data, "sale_id");
       return sale ? `/sales/${sale}` : "/sales?status=cancelled";
@@ -101,6 +109,8 @@ export function alertLook(notification: Pick<AppNotification, "type" | "data">):
       return { tone: "stock", action: t.history };
     case "quote_expiring":
       return { tone: "stock", action: t.quote };
+    case "stock_to_move":
+      return { tone: "stock", action: labels.depot.alert.action };
     default:
       return { tone: "conseils", action: t.advice };
   }

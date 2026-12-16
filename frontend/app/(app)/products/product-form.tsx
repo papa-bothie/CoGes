@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDraft } from "@/hooks/use-draft";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { flattenTree, useCategories } from "@/lib/api/queries/categories";
@@ -75,6 +76,7 @@ const schema = z.object({
     return rate !== null && compareDecimal(rate, "1") === -1;
   }, labels.sales.invalidNumber),
   reorder_point: optionalDecimal(labels.sales.invalidNumber),
+  store_reorder_point: optionalDecimal(labels.sales.invalidNumber),
 });
 type Values = z.infer<typeof schema>;
 
@@ -91,6 +93,7 @@ const DRAFT_FIELDS = [
   "tax_exempt",
   "tax_percent",
   "reorder_point",
+  "store_reorder_point",
 ] as const satisfies readonly (keyof Values)[];
 
 /** Erreurs métier renvoyées sur un champ précis. */
@@ -110,6 +113,7 @@ export function ProductForm({ product }: { product: Product }) {
   const categories = useCategories();
   const tree = useMemo(() => flattenTree(categories.data ?? []), [categories.data]);
   const [formError, setFormError] = useState<string | null>(null);
+  const places = useStockPlaces();
 
   const {
     register,
@@ -133,12 +137,15 @@ export function ProductForm({ product }: { product: Product }) {
       tax_exempt: product.tax_exempt,
       tax_percent: rateToPercent(product.default_tax_rate),
       reorder_point: product.reorder_point ? toInputDecimal(product.reorder_point) : "",
+      store_reorder_point: product.store_reorder_point
+        ? toInputDecimal(product.store_reorder_point)
+        : "",
     },
   });
 
   const watched = useWatch({ control });
   const draft = useDraft(
-    { formId: "product-edit", version: 2, fields: DRAFT_FIELDS, objectId: product.id },
+    { formId: "product-edit", version: 3, fields: DRAFT_FIELDS, objectId: product.id },
     watched,
     (fields) => {
       // Chaque champ est revérifié par le schéma du formulaire : une valeur mal formée est ignorée.
@@ -164,6 +171,14 @@ export function ProductForm({ product }: { product: Product }) {
         default_tax_rate: percentToRate(values.tax_percent) ?? "0",
         tax_exempt: values.tax_exempt,
         reorder_point: values.reorder_point.trim() ? parseDecimalInput(values.reorder_point) : null,
+        // Seuil magasin (ADR 0148) : envoyé seulement quand la boutique a une Réserve.
+        ...(places.hasReserve
+          ? {
+              store_reorder_point: values.store_reorder_point.trim()
+                ? parseDecimalInput(values.store_reorder_point)
+                : null,
+            }
+          : {}),
       };
       return unwrap(
         api.PATCH("/api/v1/products/{product_id}", {
@@ -290,6 +305,22 @@ export function ProductForm({ product }: { product: Product }) {
               {...register("reorder_point")}
             />
           </Field>
+          {places.hasReserve && (
+            <Field
+              id="store-reorder"
+              label={labels.depot.sheet.storePoint}
+              hint={labels.depot.sheet.storePointHelp}
+              error={errors.store_reorder_point?.message}
+            >
+              <Input
+                id="store-reorder"
+                inputMode="decimal"
+                aria-invalid={Boolean(errors.store_reorder_point)}
+                className="text-right numeric"
+                {...register("store_reorder_point")}
+              />
+            </Field>
+          )}
           <details
             className="rounded-champ border-2 border-input px-4 py-3 sm:col-span-2"
             open={Boolean(errors.sku || errors.barcode || errors.tax_percent) || undefined}
@@ -368,12 +399,15 @@ function Field({
   id,
   label,
   error,
+  hint,
   wide,
   children,
 }: {
   id: string;
   label: string;
   error?: string;
+  /** Une phrase d'aide sous le champ. */
+  hint?: string;
   wide?: boolean;
   children: ReactNode;
 }) {
@@ -381,6 +415,7 @@ function Field({
     <div className={wide ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}>
       <Label htmlFor={id}>{label}</Label>
       {children}
+      {hint && <p className="text-petit text-muted-foreground">{hint}</p>}
       <FieldError message={error} />
     </div>
   );

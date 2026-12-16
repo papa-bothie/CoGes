@@ -1,7 +1,16 @@
 "use client";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Loader2, Menu, Plus, Search, SlidersVertical, Truck } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Loader2,
+  Menu,
+  Plus,
+  Search,
+  SlidersVertical,
+  Truck,
+  Warehouse,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,14 +23,16 @@ import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
-import { Can } from "@/hooks/use-permission";
+import { Can, usePermission } from "@/hooks/use-permission";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
-import { formatAmount } from "@/lib/format";
+import { formatAmount, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { placeQty, type Place } from "@/lib/locations";
 import { productHints } from "@/lib/product-hint";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -67,6 +78,8 @@ const SHORTCUT = cn(
  */
 /** Puces d'état : leur valeur est celle du paramètre `status` de `/inventory/stock`. */
 const STATUS_FILTERS = ["watch", "low", "out"] as const;
+const PLACES: readonly Place[] = ["store", "reserve"];
+const d = labels.depot;
 
 export function ProductsListView() {
   const table = useTableParams();
@@ -79,6 +92,13 @@ export function ProductsListView() {
     if (term !== table.search) setSearch(term);
   }, [term, table.search, setSearch]);
 
+  const places = useStockPlaces();
+  const canTransfer = usePermission("inventory:transfer");
+  const isManager = usePermission("company:update");
+  // « Magasin » ou « Réserve » : seulement avec une Réserve (ADR 0148).
+  const placeParam = table.get("place");
+  const place = places.hasReserve ? PLACES.find((value) => value === placeParam) : undefined;
+
   const categories = useCategories();
   const summary = useQuery({
     queryKey: [...queryKeys.stock.all, "summary"],
@@ -89,6 +109,7 @@ export function ProductsListView() {
     status: byStatus,
     category_id: filter !== "all" && !byStatus ? filter : undefined,
     search: table.search || undefined,
+    location: place,
   };
   const stock = useInfiniteQuery({
     queryKey: queryKeys.stock.list({ infinite: true, ...filters }),
@@ -192,8 +213,37 @@ export function ProductsListView() {
             <Menu className="size-[30px] text-stock" aria-hidden />
             {t.shelves}
           </Link>
+          {places.hasReserve && canTransfer && (
+            <Link href="/inventory/transfer" className={SHORTCUT}>
+              <ArrowLeftRight className="size-[30px] text-stock" aria-hidden />
+              {d.transferShortcut}
+            </Link>
+          )}
         </div>
       </Can>
+
+      {places.emptyOnly && places.leftInReserve > 0 && (
+        <section
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-carte border border-stock-anneau bg-stock-teinte px-5 py-4"
+        >
+          <p className="font-semibold text-stock-encre">{d.downgraded(places.leftInReserve)}</p>
+          {canTransfer && (
+            <SecondaryLink href="/inventory/transfer">{d.downgradedAction}</SecondaryLink>
+          )}
+        </section>
+      )}
+
+      {isManager && !places.loading && !places.hasReserve && places.canUseReserve && (
+        <section className="flex flex-wrap items-center gap-4 rounded-carte border border-border bg-card px-5 py-4">
+          <Warehouse className="size-[30px] shrink-0 text-stock" aria-hidden />
+          <div className="min-w-0 flex-[1_1_220px]">
+            <h2 className="text-libelle">{d.activateCard.title}</h2>
+            <p className="text-muted-foreground">{d.activateCard.text}</p>
+          </div>
+          <SecondaryLink href="/settings#reserve">{d.activateCard.link}</SecondaryLink>
+        </section>
+      )}
 
       <div className="relative">
         <Search
@@ -213,6 +263,27 @@ export function ProductsListView() {
           className={cn(fieldClasses("stock"), "min-h-14 pr-4 pl-12 text-libelle font-normal")}
         />
       </div>
+
+      {places.hasReserve && (
+        <div role="group" aria-label={d.placeFilters} className="flex flex-wrap gap-2">
+          {[
+            { value: null, label: d.allPlaces },
+            { value: "store" as const, label: d.store },
+            { value: "reserve" as const, label: d.reserve },
+          ].map((chip) => (
+            <Chip
+              key={chip.label}
+              rubrique="stock"
+              tone="plein"
+              className="font-semibold"
+              selected={(place ?? null) === chip.value}
+              onClick={() => table.setFilter("place", chip.value)}
+            >
+              {chip.label}
+            </Chip>
+          ))}
+        </div>
+      )}
 
       <div role="group" aria-label={t.filters} className="flex flex-wrap gap-2">
         {[
@@ -273,6 +344,15 @@ export function ProductsListView() {
                 <span className={cn("text-[17px] font-extrabold", STATUS_INK[line.status])}>
                   {stockText(line)}
                 </span>
+                {places.hasReserve && line.is_stock_tracked && (
+                  <span className="text-petit numeric text-muted-foreground">
+                    {d.places(
+                      formatQty(placeQty(line, "store")),
+                      formatQty(placeQty(line, "reserve")),
+                      formatQty(line.qty_on_hand),
+                    )}
+                  </span>
+                )}
                 {line.is_stock_tracked && (
                   <span
                     role="img"

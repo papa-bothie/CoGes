@@ -121,3 +121,41 @@ ajouts seulement.
   de l'ENUM restent (comme la révision 0008).
 - Hors lot : l'inventaire physique (lot E, qui comptera lieu par lieu), plus d'une Réserve,
   une seconde boutique, les transferts entre boutiques.
+
+## Complément F2 : les écrans (2026-12-16)
+
+Décisions du propriétaire (questions de F2) :
+
+1. **Sans seuil magasin**, l'alerte part quand le Magasin tombe à 0 et que la Réserve en a :
+   sinon la vente se bloque sans prévenir (« épuisé » ne part pas, le total n'est pas à 0).
+2. **Activation** dans Réglages → Boutique (bloc « Réserve », ancre `#reserve`), et une carte
+   sur l'écran Stock qui y mène tant que la Réserve n'est pas activée.
+3. **Filtres du Stock** « Magasin » et « Réserve » : seulement les articles présents dans le
+   lieu (`GET /inventory/stock?location=store|reserve`, 422 pour une autre valeur, liste vide
+   pour une boutique sans ce lieu).
+4. **Vendre** : « Transférer N et continuer » seulement si la Réserve couvre tout le manque
+   (N = demandé − Magasin) ; sinon le message seul. On ne déplace jamais de stock pour une
+   vente qui resterait bloquée.
+
+Serveur (révision 0059) :
+
+- Type de notification `stock_to_move` (CHECK élargi ; la descente efface ces alertes),
+  adressé à `inventory:transfer`, texte de téléphone sans montant (ADR 0120), lien
+  `/inventory/transfer?product=…`. `stock.updated` gagne `store_qty`, `reserve_qty`,
+  `below_store_point` quand une Réserve existe (même fermée) ; le worker en tire l'alerte,
+  dédoublonnée comme les autres (`notify()`). Un transfert ne déclenche jamais
+  `stock_low`/`stock_out`, mais peut déclencher `stock_to_move`.
+- `GET /inventory/transfers` nomme l'auteur (`created_by_name`), l'article et son unité.
+
+Écrans : `useStockPlaces()` (lieux sous la clé du stock + offre de `/auth/me`), `lib/locations.ts`
+(quantité par lieu, aperçu d'un transfert, offre de la vente lue dans le refus du serveur,
+dernier lieu de livraison dans le navigateur). Une boutique sans Réserve ne voit rien de
+nouveau et n'envoie aucun `location_id`. Le panier de la vente compte le Magasin seul quand
+une Réserve existe ; la grille garde le total (la tuile reste touchable, le serveur refuse et
+propose le transfert). Brouillons : `transfer` (nouveau), `delivery` et `stock-correction`
+gagnent `place`, `product-edit` passe en version 3 (`store_reorder_point`).
+
+e2e (`e2e/depot-reserve.spec.ts`) sur deux boutiques Business à part (`depot-e2e`,
+`depot-pro-e2e`) et la boutique Pro `offres-e2e` ; `e2e.sh system plan <code> <offre>`. L'alerte
+elle-même n'a pas de parcours e2e (l'API des parcours tourne sans worker) : elle est prouvée
+par la suite backend (`test_stock_locations_screens.py`) et par Vitest (lien et action).
