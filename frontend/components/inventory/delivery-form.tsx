@@ -138,12 +138,15 @@ export function DeliveryForm({
   productId,
   supplierId: askedSupplierId,
   place: askedPlace,
+  qty: askedQty,
 }: {
   productId?: string;
   /** « Recevoir une livraison » depuis une fiche fournisseur (écran 16) : déjà choisi. */
   supplierId?: string;
   /** « Recevoir au dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
   place?: Place;
+  /** « Ajouter du stock » depuis « Nouvel article » : la quantité déjà saisie (ADR 0149). */
+  qty?: string;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -311,7 +314,9 @@ export function DeliveryForm({
   const first = prefill.data?.items[0];
   if (!seeded && first) {
     setSeeded(true);
-    setLines([{ product: lineProduct(first), qty: "", cost: suggestedCost(first) }]);
+    const asked = parseDecimalInput(askedQty ?? "");
+    const qty = asked !== null && compareDecimal(asked, "0") === 1 ? asked : "";
+    setLines([{ product: lineProduct(first), qty, cost: suggestedCost(first) }]);
   }
 
   const add = (product: StockLine) => {

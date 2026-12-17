@@ -117,10 +117,14 @@ test("« Cet article existe déjà » : ajouter du stock, ou créer quand même"
     await page.goto(`/products/new?theme=${scheme}`);
     // Ni majuscules, ni accents, ni espaces : c'est le même article.
     await fillArticle(page, `RIZ BRISE ${tag.toUpperCase()} 25KG`, "3");
+    await page.getByRole("button", { name: "Au dépôt" }).click();
     await page.getByRole("button", { name: "Enregistrer l'article" }).click();
     const alert = page.getByRole("alert").filter({ hasText: "Cet article existe déjà" });
     await expect(alert).toBeVisible();
     await expect(alert).toContainText(name);
+    // Rien au dépôt pour cet article : seulement « En boutique 8 sacs ».
+    await expect(alert).toContainText("En boutique 8 sacs");
+    await expect(alert).not.toContainText("Au dépôt");
     await expect(page.getByRole("button", { name: "Enregistrer l'article" })).toBeHidden();
     await expect(alert).toBeInViewport();
     // Le bouton reste dans la carte de l'article, même à 360 px.
@@ -137,8 +141,15 @@ test("« Cet article existe déjà » : ajouter du stock, ou créer quand même"
   }
 
   await page.getByRole("link", { name: "Ajouter du stock à cet article" }).click();
-  await expect(page).toHaveURL(/\/inventory\/receive\?product=/);
+  await expect(page).toHaveURL(/\/inventory\/receive\?product=.*&qty=3&place=reserve/);
   await expect(page.getByText(name).first()).toBeVisible();
+  // La quantité tapée et le lieu choisi sont repris : rien à retaper.
+  await expect(page.getByLabel(`Quantité : ${name}`)).toHaveValue("3");
+  await expect(
+    page
+      .getByRole("group", { name: "Où rangez-vous cette livraison ?" })
+      .getByRole("button", { name: "Au dépôt" }),
+  ).toHaveAttribute("aria-pressed", "true");
 
   await page.goto("/products/new");
   const other = `Riz brisé ${tag} 25 kg`;

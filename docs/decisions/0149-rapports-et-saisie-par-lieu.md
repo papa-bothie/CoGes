@@ -60,7 +60,9 @@ proche », l'endroit des exports de transferts et leurs droits.
 **Nouvel article.**
 - Avec un dépôt qui reçoit (Business et dépôt actif) et un stock de départ, l'écran demande
   « Où ranger ce stock ? En boutique / Au dépôt » et envoie `location_id`. Le serveur
-  l'acceptait depuis F1.
+  l'acceptait depuis F1. Les deux puces prennent l'icône et la couleur de leur lieu
+  (`PlaceChip` : vert de la boutique, ambre `depot-*` du dépôt), jamais l'orange des
+  boutons du Stock.
 - Créé depuis le scan d'une livraison, l'article naît à zéro et la livraison le range
   (ADR 0106) : la question de la livraison suffit.
 
@@ -83,8 +85,10 @@ proche », l'endroit des exports de transferts et leurs droits.
   en Python sur les noms des articles vivants de la boutique, sans extension `unaccent`.
 - Chaque article trouvé vient avec son stock par lieu.
 - « Nouvel article » la consulte avant d'enregistrer : « Cet article existe déjà : Riz brisé
-  25 kg (En boutique 8 · Au dépôt 30) ». Deux choix :
-  - « Ajouter du stock à cet article » ouvre `/inventory/receive?product=` ;
+  25 kg (En boutique 8 · Au dépôt 30) ». Un article qui n'a rien au dépôt montre seulement
+  « En boutique 8 », jamais « Au dépôt 0 ». Deux choix :
+  - « Ajouter du stock à cet article » ouvre `/inventory/receive?product=&qty=&place=` :
+    la livraison reprend la quantité de départ déjà tapée et le lieu choisi ;
   - « Créer quand même ».
 - Un code-barres identique n'offre pas « Créer quand même » : le serveur le refuse toujours.
 - Une panne de la vérification n'empêche jamais de créer.

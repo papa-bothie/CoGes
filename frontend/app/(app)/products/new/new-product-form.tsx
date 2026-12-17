@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
+import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
 import { QuantityStepper } from "@/components/kit/quantity-stepper";
@@ -587,16 +588,15 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
           </p>
           <div role="group" aria-labelledby={`${nameId}-lieu`} className="flex flex-wrap gap-2">
             {PLACES.map((value) => (
-              <Chip
+              <PlaceChip
                 key={value}
-                rubrique="stock"
+                place={value}
                 className="min-h-[50px] font-semibold"
                 selected={place === value}
-                aria-pressed={place === value}
                 onClick={() => setPlace(value)}
               >
                 {t.places[value]}
-              </Chip>
+              </PlaceChip>
             ))}
           </div>
         </div>
@@ -605,6 +605,8 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       {lookalikes && lookalikes.length > 0 && (
         <LookalikeWarning
           items={lookalikes}
+          qty={hasStock ? opening : null}
+          place={asksPlace ? place : null}
           creating={save.isPending}
           onCreateAnyway={() => void submit(true)}
         />

@@ -1668,6 +1668,7 @@ export const labels = {
         titleMany: "Ces articles existent déjà",
         sameCode: "Même code-barres",
         figures: (store: string, depot: string) => `En boutique ${store} · Au dépôt ${depot}`,
+        storeOnly: (store: string) => `En boutique ${store}`,
         stock: (qty: string) => `En stock : ${qty}`,
         untracked: "Stock non suivi",
         addStock: "Ajouter du stock à cet article",

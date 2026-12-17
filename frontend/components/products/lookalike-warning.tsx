@@ -6,7 +6,9 @@ import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Schemas } from "@/lib/api/schema";
+import { compareDecimal } from "@/lib/decimal";
 import { labels } from "@/lib/labels";
+import type { Place } from "@/lib/locations";
 import { qtyWithUnit } from "@/lib/units";
 
 type Lookalike = Schemas["LookalikeProduct"];
@@ -17,25 +19,44 @@ function figures(item: Lookalike): string {
   if (!item.is_stock_tracked) return t.untracked;
   const at = (kind: string) =>
     item.locations?.find((place) => place.kind === kind)?.qty_on_hand ?? "0";
-  // Avec un dépôt : les deux lieux ; sans : le stock tout court.
-  if (item.locations?.some((place) => place.kind === "reserve")) {
-    return t.figures(qtyWithUnit(at("store"), item.unit), qtyWithUnit(at("reserve"), item.unit));
+  // Avec un dépôt : les deux lieux, le dépôt seulement s'il en garde ; sans : le stock.
+  if (!item.locations?.some((place) => place.kind === "reserve")) {
+    return t.stock(qtyWithUnit(item.qty_on_hand, item.unit));
   }
-  return t.stock(qtyWithUnit(item.qty_on_hand, item.unit));
+  const store = qtyWithUnit(at("store"), item.unit);
+  if (compareDecimal(at("reserve"), "0") !== 1) return t.storeOnly(store);
+  return t.figures(store, qtyWithUnit(at("reserve"), item.unit));
+}
+
+/**
+ * La livraison de cet article, avec ce que la personne avait déjà saisi : la quantité de
+ * départ et le lieu choisi (rien n'est à retaper).
+ */
+export function addStockHref(productId: string, qty: string | null, place: Place | null): string {
+  const query = new URLSearchParams({ product: productId });
+  if (qty) query.set("qty", qty);
+  if (place) query.set("place", place);
+  return `/inventory/receive?${query.toString()}`;
 }
 
 /**
  * « Cet article existe déjà » (prompt 49 F3, ADR 0149), montré **avant** d'enregistrer :
  * même code-barres, ou même nom sans majuscules, accents ni espaces. « Ajouter du stock »
- * ouvre la livraison avec l'article sur la liste ; « Créer quand même » garde un vrai
- * article différent. Un code-barres déjà pris ne se crée pas (le serveur le refuse).
+ * ouvre la livraison avec l'article, la quantité et le lieu déjà saisis ; « Créer quand
+ * même » garde un vrai article différent. Un code-barres déjà pris ne se crée pas (le serveur le refuse).
  */
 export function LookalikeWarning({
   items,
+  qty = null,
+  place = null,
   creating,
   onCreateAnyway,
 }: {
   items: readonly Lookalike[];
+  /** Quantité de départ saisie dans « Nouvel article », reprise par la livraison. */
+  qty?: string | null;
+  /** Lieu choisi dans « Où ranger ce stock ? », repris par la livraison. */
+  place?: Place | null;
   creating: boolean;
   onCreateAnyway: () => void;
 }) {
@@ -80,7 +101,7 @@ export function LookalikeWarning({
               size="standard"
               className="h-auto min-h-cible w-full justify-center py-2 text-center whitespace-normal sm:w-auto sm:self-start"
             >
-              <Link href={`/inventory/receive?product=${item.product_id}`}>{t.addStock}</Link>
+              <Link href={addStockHref(item.product_id, qty, place)}>{t.addStock}</Link>
             </Button>
           </li>
         ))}

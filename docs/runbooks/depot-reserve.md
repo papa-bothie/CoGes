@@ -95,7 +95,8 @@ sa couleur) et le « Seuil en boutique » (facultatif, réglé dans « Modifier 
 - **Nouvel article** : avec un dépôt et un stock de départ, « Où ranger ce stock ? ».
   Avant d'enregistrer, CoGes cherche un article au même code-barres ou au même nom (sans
   majuscules, accents, espaces ni ponctuation) : « Cet article existe déjà », puis « Ajouter
-  du stock à cet article » ou « Créer quand même ». Toutes les offres.
+  du stock à cet article » (la livraison s'ouvre avec la quantité et le lieu déjà saisis) ou
+  « Créer quand même ». Toutes les offres.
 - **Import des articles** : colonne « Lieu » (« Boutique » ou « Dépôt », vide = en
   boutique), présente au modèle seulement quand le dépôt reçoit. « Dépôt » sans dépôt ou
   sur Pro : la vérification refuse la ligne, rien n'est importé.

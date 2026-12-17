@@ -263,4 +263,61 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     expect(alert).toHaveTextContent("En stock : 5 bouteilles");
     expect(screen.queryByRole("button", { name: "Créer quand même" })).not.toBeInTheDocument();
   });
+
+  it("« Ajouter du stock » reprend la quantité saisie et le lieu choisi", async () => {
+    world.locations = [STORE, DEPOT];
+    me.features = ["stock_locations"];
+    world.lookalikes = [
+      {
+        product_id: "riz-existant",
+        name: "Riz brisé 25 kg",
+        description: null,
+        unit: "sac",
+        is_stock_tracked: true,
+        same_barcode: false,
+        qty_on_hand: "8.000",
+        locations: [
+          { location_id: "boutique", kind: "store", name: "Magasin", qty_on_hand: "8.000" },
+          { location_id: "depot", kind: "reserve", name: "Réserve", qty_on_hand: "0.000" },
+        ],
+      },
+    ];
+    renderWithClient(<NewProductForm />);
+    await userEvent.type(screen.getByLabelText("Nom de l'article"), "Riz brisé 25 kg");
+    await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "15500");
+    const stock = screen.getByLabelText("Quantité en stock");
+    await userEvent.clear(stock);
+    await userEvent.type(stock, "12");
+    await userEvent.click(await screen.findByRole("button", { name: "Au dépôt" }));
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'article" }));
+
+    const alert = await screen.findByRole("alert");
+    // Rien au dépôt : pas de « Au dépôt 0 ».
+    expect(alert).toHaveTextContent("En boutique 8 sacs");
+    expect(alert).not.toHaveTextContent("Au dépôt");
+    expect(screen.getByRole("link", { name: "Ajouter du stock à cet article" })).toHaveAttribute(
+      "href",
+      "/inventory/receive?product=riz-existant&qty=12&place=reserve",
+    );
+  });
+
+  it("« Où ranger ce stock ? » : l'icône et la couleur de chaque lieu, pas l'orange", async () => {
+    world.locations = [STORE, DEPOT];
+    me.features = ["stock_locations"];
+    renderWithClient(<NewProductForm />);
+    const stock = screen.getByLabelText("Quantité en stock");
+    await userEvent.clear(stock);
+    await userEvent.type(stock, "20");
+    const depot = await screen.findByRole("button", { name: "Au dépôt" });
+    const shop = screen.getByRole("button", { name: "En boutique" });
+    expect(shop).toHaveAttribute("data-place", "store");
+    expect(shop.querySelector("svg")).not.toBeNull();
+    expect(shop.className).toContain("bg-ventes-teinte");
+    expect(shop.className).not.toMatch(/bg-stock/);
+    await userEvent.click(depot);
+    expect(depot.className).toContain("bg-depot-teinte");
+    expect(depot.className).toContain("border-depot");
+    expect(depot.className).not.toMatch(/bg-stock/);
+    expect(depot.querySelector("svg")).not.toBeNull();
+  });
 });
