@@ -942,9 +942,10 @@ export interface paths {
      *     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
      *     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
      *     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
-     *     `location` donne la vue d'un lieu (ADR 0148) : les articles qu'il contient (au
-     *     Magasin, aussi ceux à sortir de la Réserve), avec `place_qty`, `place_status` et
-     *     `place_level` ; `status` et le tri se lisent alors sur le lieu.
+     *     `location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran
+     *     Stock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;
+     *     avec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur
+     *     le lieu. `sort=qty` classe par quantité, la plus grande d'abord.
      */
     get: operations["list_stock_api_v1_inventory_stock_get"];
     put?: never;
@@ -9744,6 +9745,8 @@ export interface components {
       | "found"
       | "supplier_gift";
     /** @enum {string} */
+    StockSort: "status" | "qty";
+    /** @enum {string} */
     StockStatus: "ok" | "low" | "out";
     /**
      * StockSummary
@@ -12695,6 +12698,7 @@ export interface operations {
         category_id?: string | null;
         search?: string | null;
         location?: components["schemas"]["LocationKind"] | null;
+        sort?: components["schemas"]["StockSort"];
       };
       header?: never;
       path?: never;

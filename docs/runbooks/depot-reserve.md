@@ -2,7 +2,7 @@
 
 Pour l'équipe CoGes et le propriétaire. Référence : ADR 0148 (prompt 49, lot F).
 
-> Lot F1 : le modèle et l'API. Lot F2 : les écrans, avec les mots et les onglets de
+> Lot F1 : le modèle et l'API. Lot F2 : les écrans, avec les mots et la page Dépôt de
 > l'amendement du 17 décembre 2026. Les rapports et la saisie par lieu (F3) compléteront ce
 > guide.
 
@@ -48,32 +48,39 @@ le dépôt » sur l'écran Stock mène à ce réglage. Une seconde demande ne cr
 
 ## L'écran Stock avec un dépôt
 
-En haut de l'écran, sous le titre, une barre d'onglets **Tout · En boutique · Au dépôt**,
-qui reste visible quand la liste défile. Chaque lieu a son icône (vitrine, carton), sa
-couleur (la couleur principale pour la boutique, la teinte terre du Stock pour le dépôt),
-son nombre d'articles, et une pastille : « Tout » compte les articles à commander, « En
-boutique » ceux à sortir du dépôt. Le choix est dans l'adresse (`/products?place=store` ou
-`reserve`) et retenu dans le navigateur ; à la première visite, « Tout ».
+L'écran Stock reste **la boutique** : l'étiquette « Boutique » à côté du titre, les grands
+raccourcis en haut (Recevoir une livraison, Corriger le stock, Gérer les rayons,
+Transférer), et tous les articles. Sous le titre, la ligne dit le total des deux lieux :
+« Au total (boutique + dépôt) : 7 articles · 31 200 F ».
 
-Sous le titre, la ligne dit le total des deux lieux : « Au total (boutique + dépôt) :
-7 articles · 31 200 F ».
+- Chaque ligne donne en grand la **quantité en boutique** (« En boutique : 8 sacs ») et, si
+  le dépôt en a, « + 30 au dépôt » en petit, couleur ambre. L'état, la barre et les puces
+  (« À surveiller »…) se lisent au seuil en boutique de l'article, sinon à son seuil
+  d'alerte.
+- Les articles à sortir du dépôt sont groupés en tête sous « À sortir du dépôt (N) », avec
+  « Sortir du dépôt » (le transfert, l'article déjà sur la liste).
+- **La carte Dépôt**, ambre, sous « Nouvel article » : « 3 articles · 16 unités · Valeur
+  9 600 F » (la valeur pour qui voit les coûts) et « 1 article à sortir » s'il y en a.
+  Toute la carte ouvre la page Dépôt.
 
-- **Tout** : chaque ligne dit « En boutique 8 · Au dépôt 30 · Total 38 ».
-- **En boutique** : le chiffre principal est la quantité en boutique, le total en petit ;
-  l'état et la barre se lisent au seuil en boutique de l'article (sinon à son seuil
-  d'alerte). Les articles vides en boutique que le dépôt garde y sont aussi, avec « Sortir
-  du dépôt » (le transfert, l'article déjà sur la liste) : ils sont groupés en tête sous
-  « À sortir du dépôt (N) ».
-- **Au dépôt** : la quantité au dépôt, sans seuil (pas de puces d'état), et « Transférer
-  vers la boutique » en évidence dans l'en-tête.
-- L'en-tête d'un lieu donne ses articles, sa quantité et, pour qui voit les coûts, sa
-  valeur (quantité du lieu × coût moyen).
-- Dans « En boutique » et « Au dépôt », la liste suit l'en-tête du lieu ; les raccourcis
-  (Recevoir, Corriger, Rayons, Transférer) sont en rangée compacte sous la liste.
+L'ambre est la couleur du dépôt et de lui seul : il se distingue de l'orange des boutons
+principaux (« Nouvel article », « Transférer vers la boutique »).
+
+## La page Dépôt
+
+`/inventory/depot` : en-tête ambre (« ← Stock », « Dépôt », articles · unités · valeur),
+**« Transférer vers la boutique »** en évidence, puis « Recevoir au dépôt » et « Corriger le
+dépôt », qui ouvrent la réception et la correction avec « Au dépôt » déjà choisi. La liste
+ne montre que ce que contient le dépôt : « Au dépôt : 30 sacs » en grand, « En boutique :
+8 » en petit et en vert ; recherche, tri par quantité ou par nom. Toucher une ligne ouvre la
+fiche de l'article (son lien de retour ramène au dépôt). Après un transfert lancé d'ici, on
+revient sur la page avec « Transfert enregistré : le dépôt est à jour. ». Dépôt vide : « Le
+dépôt est vide » et « Recevoir au dépôt ».
 
 Ailleurs : la livraison demande « Où rangez-vous cette livraison ? En boutique / Au dépôt »
 (le dernier choix est proposé), la correction demande le lieu, et la fiche article montre
-les deux quantités et le « Seuil en boutique » (facultatif, réglé dans « Modifier »).
+les deux quantités (« En boutique 8 · Au dépôt 30 · Total 38 », chaque lieu avec son icône et
+sa couleur) et le « Seuil en boutique » (facultatif, réglé dans « Modifier »).
 
 ## Ce que voit une boutique Pro
 
@@ -83,7 +90,7 @@ Le dépôt est une possibilité, jamais une gêne :
   stock en boutique et au dépôt, transférez en un geste » et « Passer à Business » (vers
   « Mon abonnement »). Pas de bouton « Activer ».
 - **Stock** : une petite carte « Vous avez un dépôt ? » pour le gérant, masquable (elle ne
-  revient pas pendant 30 jours, dans ce navigateur). Ni onglets ni quantités par lieu.
+  revient pas pendant 30 jours, dans ce navigateur). Ni carte Dépôt ni quantités par lieu.
 - Aucun autre écran ne change. Une route du dépôt appelée quand même répond 403
   `plan_feature_required`, que l'écran dit « Disponible avec Business. ».
 
@@ -119,8 +126,9 @@ reprend. Sans ce droit : « Prévenez le gérant ». Le panier n'est jamais perd
 Elle garde son dépôt et tout ce qu'il contient : rien n'est perdu, rien n'est déplacé
 automatiquement. Elle peut seulement **vider le dépôt vers la boutique** par un transfert.
 Recevoir une livraison au dépôt, y corriger le stock ou y transférer depuis la boutique est
-refusé (« Disponible avec Business. »). À l'écran : un bandeau sur le Stock (« Votre dépôt
-contient encore N articles : transférez-les vers la boutique ») et un écran de transfert
+refusé (« Disponible avec Business. »). À l'écran : un bandeau sur le Stock et sur la page
+Dépôt (« Votre dépôt contient encore N articles : transférez-les vers la boutique »), une
+page Dépôt qui ne propose plus que « Transférer vers la boutique », et un écran de transfert
 dans le seul sens Dépôt → Boutique. Repassée sur Business, tout redevient permis.
 
 ## Sur site

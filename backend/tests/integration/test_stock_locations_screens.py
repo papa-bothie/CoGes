@@ -255,9 +255,10 @@ def test_the_stock_filters_by_place(
 
     ours = {in_store, in_reserve, both}
     assert listed(None) & ours == ours
-    # En boutique : ce qu'elle contient, et l'article vide en boutique que le dépôt garde
-    # (« Sortir du dépôt », amendement du 17 décembre).
-    assert listed("store") & ours == {in_store, both, in_reserve}
+    # La boutique est l'écran Stock (point 7 de l'amendement du 17 décembre) : tous les
+    # articles, même celui qui n'est qu'au dépôt ; le dépôt, seulement ce qu'il contient.
+    assert listed("store") & ours == ours
+    assert listed("store") >= listed(None)
     assert listed("reserve") & ours == {in_reserve, both}
     # Une boutique sans Réserve : le filtre « Réserve » est vide, jamais en erreur.
     assert listed("reserve", alpha_token) == set()
@@ -312,9 +313,10 @@ def test_the_view_of_a_place_reads_its_quantity_state_and_value(
     api_client: TestClient,
     business: tuple[DemoCompany, str],
 ) -> None:
-    """Amendement du 17 décembre, point 4 : dans la vue d'un lieu, le chiffre principal est
-    la quantité du lieu ; l'état se lit au seuil boutique, sinon au seuil de l'article ; le
-    résumé donne les articles, la quantité et la valeur du lieu (quantité × coût moyen)."""
+    """Amendement du 17 décembre, points 4 et 7 : en boutique (l'écran Stock) et au dépôt,
+    le chiffre principal est la quantité du lieu ; l'état se lit au seuil boutique, sinon au
+    seuil de l'article ; le résumé donne les articles, la quantité et la valeur du lieu
+    (quantité × coût moyen)."""
     _, token = business
     _activate(api_client, token)
     places = _locations(api_client, token)
@@ -404,3 +406,36 @@ def test_a_shop_without_reserve_reads_no_place_fields(
         "/api/v1/inventory/stock", params={"page_size": 5}, headers=auth_headers(alpha_token)
     ).json()["items"]
     assert all(item["to_move"] is None and item["place_qty"] is None for item in items)
+
+
+def test_the_depot_page_sorts_by_quantity(
+    api_client: TestClient,
+    business: tuple[DemoCompany, str],
+) -> None:
+    """Point 7 : la page Dépôt trie par quantité au dépôt, la plus grande d'abord, et ne
+    liste que ce que le dépôt contient."""
+    _, token = business
+    _activate(api_client, token)
+    places = _locations(api_client, token)
+    few = _product(api_client, token)
+    many = _product(api_client, token)
+    store_only = _product(api_client, token)
+    _deliver(api_client, token, few, "2", "500", places["reserve"])
+    _deliver(api_client, token, few, "50", "500", places["store"])
+    _deliver(api_client, token, many, "9", "500", places["reserve"])
+    _deliver(api_client, token, store_only, "40", "500", places["store"])
+    response = api_client.get(
+        "/api/v1/inventory/stock",
+        params={"location": "reserve", "sort": "qty", "page_size": 100},
+        headers=auth_headers(token),
+    )
+    assert response.status_code == 200, response.text
+    order = [item["product_id"] for item in response.json()["items"]]
+    assert store_only not in order
+    ours = [pid for pid in order if pid in {few, many}]
+    # 9 au dépôt avant 2 au dépôt, même si le total du second est plus grand.
+    assert ours == [many, few]
+    refused = api_client.get(
+        "/api/v1/inventory/stock", params={"sort": "price"}, headers=auth_headers(token)
+    )
+    assert refused.status_code == 422

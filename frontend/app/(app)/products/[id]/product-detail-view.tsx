@@ -1,13 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { BackLink } from "@/components/back-link";
 import { ErrorState } from "@/components/error-state";
+import { PlaceFigures } from "@/components/inventory/place-tone";
 import { PurchaseCostForm } from "@/components/inventory/purchase-cost";
 import { FieldError } from "@/components/field-error";
 import { cleanAmount } from "@/components/kit/amount-field";
@@ -39,7 +41,6 @@ import { articleCost, COSTS_READ } from "@/lib/costs";
 import { compareDecimal, subtractDecimal } from "@/lib/decimal";
 import { formatAmount, formatDateLong, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { placeQty } from "@/lib/locations";
 import { photoUrl } from "@/lib/photo";
 import { wholeUnits } from "@/lib/payment-amount";
 import { historyKind, historyPhrase, historyQty, historyWhen } from "@/lib/stock-history";
@@ -163,13 +164,8 @@ export function ProductDetailView({ productId }: { productId: string }) {
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
-      <Link
-        href="/products"
-        className="inline-flex min-h-11 items-center gap-2 self-start font-bold text-ventes hover:text-ventes-encre pointer-coarse:min-h-12"
-      >
-        <ArrowLeft className="size-[22px]" aria-hidden />
-        {t.back}
-      </Link>
+      {/* Depuis la page Dépôt, le retour y ramène (`?from=`, ADR 0082). */}
+      <BackLink fallback={{ href: "/products", label: t.back }} tone="stock" />
 
       <div className="flex flex-wrap items-center gap-4">
         {data.photo ? (
@@ -276,6 +272,23 @@ export function ProductDetailView({ productId }: { productId: string }) {
         </section>
       )}
 
+      {places.hasReserve && data.is_stock_tracked && (
+        <section
+          aria-labelledby="sheet-places"
+          className="flex flex-col gap-2 rounded-carte border border-border bg-card px-5 py-4"
+        >
+          <h2 id="sheet-places" className="text-libelle">
+            {labels.depot.sheet.title}
+          </h2>
+          <PlaceFigures line={line} />
+          <p className="text-muted-foreground">
+            {data.store_reorder_point
+              ? `${labels.depot.sheet.storePoint} ${qtyWithUnit(data.store_reorder_point, data.unit)}`
+              : labels.depot.sheet.storePointNone}
+          </p>
+        </section>
+      )}
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
         <Tile
           tone="bg-stock-teinte"
@@ -291,20 +304,6 @@ export function ProductDetailView({ productId }: { productId: string }) {
           }
           detailInk={low ? "text-stock-encre font-semibold" : "text-muted-foreground"}
         />
-        {places.hasReserve && data.is_stock_tracked && (
-          <Tile
-            tone="bg-stock-teinte"
-            ink="text-foreground"
-            label={labels.depot.sheet.title}
-            value={`${labels.depot.inStore} ${formatQty(placeQty(line, "store"))}`}
-            detail={`${labels.depot.inReserve} ${formatQty(placeQty(line, "reserve"))} · ${
-              data.store_reorder_point
-                ? `${labels.depot.sheet.storePoint} ${qtyWithUnit(data.store_reorder_point, data.unit)}`
-                : labels.depot.sheet.storePointNone
-            }`}
-            detailInk="text-muted-foreground"
-          />
-        )}
         <Tile
           tone="bg-ventes-teinte"
           ink="text-ventes-encre"

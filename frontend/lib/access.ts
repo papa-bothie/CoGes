@@ -46,6 +46,8 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/inventory/a-completer": { allOf: ["costs:read", "inventory:read"] },
   "/inventory/receive": { allOf: ["inventory:create", "debts:create"] },
   "/inventory/transfer": "inventory:transfer",
+  // La page Dépôt (prompt 49, point 7) : la liste du dépôt, lue comme le Stock.
+  "/inventory/depot": "inventory:read",
 
   "/customers": "customers:read",
   "/customers/new": "customers:create",

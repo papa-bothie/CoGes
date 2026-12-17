@@ -172,6 +172,17 @@ describe("Recevoir une livraison : où la ranger (prompt 49, F2)", { timeout: 20
     expect(screen.queryByText("Où rangez-vous cette livraison ?")).toBeNull();
   });
 
+  it("« Recevoir au dépôt » depuis la page Dépôt : « Au dépôt » déjà choisi (point 7.3)", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "store");
+    renderWithClient(<DeliveryForm place="reserve" />);
+    const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
+    expect(within(group).getByRole("button", { name: "Au dépôt" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   it("avec une réserve, propose le dernier lieu choisi, et se change", async () => {
     depot.reserve = true;
     window.localStorage.setItem("coges:delivery-place", "reserve");

@@ -3,12 +3,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  ChevronRight,
   Loader2,
   Menu,
   Package,
   Plus,
   Search,
   SlidersVertical,
+  TriangleAlert,
   Truck,
   X,
 } from "lucide-react";
@@ -20,13 +22,7 @@ import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
-import {
-  PLACE_PANEL_ID,
-  PLACE_TONE,
-  StockPlaceTabs,
-  placeTabId,
-  type PlaceTab,
-} from "@/components/inventory/stock-place-tabs";
+import { PLACE_TONE, StoreTag } from "@/components/inventory/place-tone";
 import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -40,15 +36,7 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { formatAmount, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import {
-  hideProCard,
-  lastStockTab,
-  placeIn,
-  placeQty,
-  proCardHidden,
-  rememberStockTab,
-  type Place,
-} from "@/lib/locations";
+import { DEPOT_PATH, hideProCard, placeQty, proCardHidden } from "@/lib/locations";
 import { productHints } from "@/lib/product-hint";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -80,13 +68,13 @@ function barPercent(line: StockLine): number {
   return Math.max(6, Math.round(Number(line.level) * 100));
 }
 
-/** Dans la vue d'un lieu (amendement du 17 décembre, point 4) : la quantité du lieu. */
-function placeText(line: StockLine, place: Place): string {
-  const qty = line.place_qty ?? placeQty(line, place);
-  return d.placeQty(placeIn(place), Number(qty) > 0 ? qtyWithUnit(qty, line.unit) : d.empty);
+/** Avec un dépôt, le chiffre principal est la boutique (point 7) : « En boutique : 8 sacs ». */
+function storeText(line: StockLine): string {
+  const qty = line.place_qty ?? placeQty(line, "store");
+  return d.placeQty(d.inStore, Number(qty) > 0 ? qtyWithUnit(qty, line.unit) : d.empty);
 }
 
-function placeBar(line: StockLine): number {
+function storeBar(line: StockLine): number {
   if (line.place_status === "out") return 0;
   return Math.max(6, Math.round(Number(line.place_level ?? "0") * 100));
 }
@@ -122,29 +110,9 @@ export function ProductsListView() {
   const places = useStockPlaces();
   const canTransfer = usePermission("inventory:transfer");
   const isManager = usePermission("company:update");
-  // L'onglet « En boutique » ou « Au dépôt » : seulement avec un dépôt (ADR 0148). Il est
-  // dans l'adresse de la page, et retenu dans le navigateur pour la visite suivante.
-  const placeParam = table.get("place");
-  const place: Place | undefined = places.hasReserve
-    ? placeParam === "store" || placeParam === "reserve"
-      ? placeParam
-      : undefined
-    : undefined;
-  const tab: PlaceTab = place ?? "all";
-  const { setFilter } = table;
-  const restored = useRef(false);
-  useEffect(() => {
-    if (restored.current || places.loading) return;
-    restored.current = true;
-    if (!places.hasReserve || placeParam !== null) return;
-    const stored = lastStockTab();
-    if (stored === "store" || stored === "reserve") setFilter("place", stored);
-  }, [places.loading, places.hasReserve, placeParam, setFilter]);
-  const chooseTab = (next: PlaceTab) => {
-    rememberStockTab(next);
-    // Les puces d'état se lisent sur le lieu : on repart de « Tous ».
-    table.update({ place: next === "all" ? null : next, filter: null, page: null });
-  };
+  // Avec un dépôt, l'écran Stock est la boutique (prompt 49, point 7) : tous les articles,
+  // la quantité en boutique en grand, état et puces lus sur la boutique.
+  const atStore = places.hasReserve;
   // Boutique Pro : la carte « Vous avez un dépôt ? », masquable 30 jours (point 5).
   // Lue dans le navigateur seulement (rien côté serveur) ; « Masquer » la retire aussitôt.
   const proCardShown = useSyncExternalStore(
@@ -160,23 +128,29 @@ export function ProductsListView() {
     queryKey: [...queryKeys.stock.all, "summary"],
     queryFn: () => unwrap(api.GET("/api/v1/inventory/stock/summary")),
   });
-  // Le résumé du lieu : ses articles, sa quantité et sa valeur (point 4).
-  const placeSummary = useQuery({
-    queryKey: [...queryKeys.stock.all, "summary", place],
-    enabled: place !== undefined,
+  // Le résumé de la boutique (puces) et celui du dépôt (sa carte).
+  const storeSummary = useQuery({
+    queryKey: [...queryKeys.stock.all, "summary", "store"],
+    enabled: atStore,
     queryFn: () =>
       unwrap(
-        api.GET("/api/v1/inventory/stock/summary", { params: { query: { location: place } } }),
+        api.GET("/api/v1/inventory/stock/summary", { params: { query: { location: "store" } } }),
       ),
   });
-  // Au dépôt, pas de seuil : les puces d'état n'y ont pas de sens.
-  const statusFilters = place === "reserve" ? [] : STATUS_FILTERS;
-  const byStatus = statusFilters.find((value) => value === filter);
+  const reserveSummary = useQuery({
+    queryKey: [...queryKeys.stock.all, "summary", "reserve"],
+    enabled: atStore,
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/inventory/stock/summary", { params: { query: { location: "reserve" } } }),
+      ),
+  });
+  const byStatus = STATUS_FILTERS.find((value) => value === filter);
   const filters = {
     status: byStatus,
     category_id: filter !== "all" && !byStatus ? filter : undefined,
     search: table.search || undefined,
-    location: place,
+    location: atStore ? ("store" as const) : undefined,
   };
   const stock = useInfiniteQuery({
     queryKey: queryKeys.stock.list({ infinite: true, ...filters }),
@@ -213,9 +187,7 @@ export function ProductsListView() {
   const lines = stock.data?.pages.flatMap((page) => page.items) ?? [];
   const hints = productHints(lines.map((line) => ({ ...line, id: line.product_id })));
   const counts = summary.data;
-  const chipCounts = place ? placeSummary.data : counts;
-  const placeCount = (kind: Place) =>
-    (kind === "store" ? places.store : places.reserve)?.product_count ?? 0;
+  const chipCounts = atStore ? storeSummary.data : counts;
   // La valeur totale du stock : au gérant et à qui voit les bénéfices (ADR 0137) ; le vendeur
   // n'a que le nombre d'articles.
   const [countText, prefix, value, suffix] = counts
@@ -224,11 +196,11 @@ export function ProductsListView() {
       : [t.count(counts.product_count)]
     : [];
 
-  // En boutique, « À sortir du dépôt » en tête, sous son titre (le serveur les met d'abord).
-  const grouped = place === "store" && lines.some((line) => line.to_move);
+  // « À sortir du dépôt » en tête, sous son titre (le serveur les met d'abord).
+  const grouped = atStore && lines.some((line) => line.to_move);
   const moving = grouped ? lines.filter((line) => line.to_move) : [];
   const resting = grouped ? lines.filter((line) => !line.to_move) : lines;
-  // Le nombre de l'onglet tant que rien ne restreint la liste ; sinon ce qui est listé.
+  // Le nombre total tant que rien ne restreint la liste ; sinon ce qui est listé.
   const toMoveTotal =
     !table.search && filter === "all" ? (counts?.to_move_count ?? moving.length) : moving.length;
 
@@ -242,37 +214,37 @@ export function ProductsListView() {
         )}
       >
         <ProductSquare name={line.name} size="moyen" photo={line.photo} />
-        <span className={cn("min-w-0", place ? "flex-[1_1_160px]" : "flex-[1_1_220px]")}>
+        <span className="min-w-0 flex-[1_1_220px]">
           <span className="block text-libelle">{line.name}</span>
           <ProductHint text={hints.get(line.product_id)} name={line.name} />
           <span className="block text-muted-foreground">
             {t.sold(line.category_name, formatAmount(line.unit_price, currency))}
           </span>
         </span>
-        {place && line.is_stock_tracked ? (
+        {atStore && line.is_stock_tracked ? (
           <span className="flex min-w-[150px] flex-col items-end gap-1.5">
             <span
               className={cn(
                 "text-[17px] font-extrabold",
-                place === "store" && line.place_status
-                  ? STATUS_INK[line.place_status]
-                  : "text-foreground",
+                line.place_status ? STATUS_INK[line.place_status] : "text-foreground",
               )}
             >
-              {placeText(line, place)}
+              {storeText(line)}
             </span>
-            <span className="text-petit numeric text-muted-foreground">
-              {d.total(qtyWithUnit(line.qty_on_hand, line.unit))}
-            </span>
-            {place === "store" && line.place_status && (
+            {Number(placeQty(line, "reserve")) > 0 && (
+              <span className={cn("text-petit font-bold numeric", PLACE_TONE.reserve.ink)}>
+                {d.plusReserve(formatQty(placeQty(line, "reserve")))}
+              </span>
+            )}
+            {line.place_status && (
               <span
                 role="img"
-                aria-label={t.level(line.name, placeBar(line))}
+                aria-label={t.level(line.name, storeBar(line))}
                 className="h-2.5 w-[140px] overflow-hidden rounded-full bg-filet"
               >
                 <span
                   className={cn("block h-full rounded-full", STATUS_BAR[line.place_status])}
-                  style={{ width: `${placeBar(line)}%` }}
+                  style={{ width: `${storeBar(line)}%` }}
                 />
               </span>
             )}
@@ -282,7 +254,6 @@ export function ProductsListView() {
             <span className={cn("text-[17px] font-extrabold", STATUS_INK[line.status])}>
               {stockText(line)}
             </span>
-            {places.hasReserve && line.is_stock_tracked && <PlacePills line={line} />}
             {line.is_stock_tracked && (
               <span
                 role="img"
@@ -299,7 +270,7 @@ export function ProductsListView() {
         )}
       </Link>
       {/* « Sortir du dépôt » : hors du lien de la ligne (jamais un lien dans un lien). */}
-      {place === "store" && line.to_move && canTransfer && (
+      {atStore && line.to_move && canTransfer && (
         <Link
           href={`/inventory/transfer?product=${line.product_id}`}
           aria-label={d.moveOutLabel(line.name)}
@@ -307,7 +278,7 @@ export function ProductsListView() {
             "mr-3.5 mb-2 inline-flex min-h-11 items-center gap-2 self-end rounded-full border-2 px-4 font-bold",
             PLACE_TONE.reserve.ring,
             PLACE_TONE.reserve.ink,
-            "outline-none hover:bg-stock-teinte focus-visible:ring-3 focus-visible:ring-ring/50",
+            "outline-none hover:bg-depot-teinte focus-visible:ring-3 focus-visible:ring-ring/50",
           )}
         >
           <ArrowLeftRight className="size-4" aria-hidden />
@@ -330,9 +301,12 @@ export function ProductsListView() {
     <div className="mx-auto flex max-w-page flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
+            {atStore && <StoreTag />}
+          </div>
           <p className="text-lg text-muted-foreground">
-            {counts && places.hasReserve ? (
+            {counts && atStore ? (
               // Avec un dépôt, la ligne dit que c'est le total des deux lieux.
               <>
                 {d.totalLine(counts.product_count)}
@@ -387,9 +361,9 @@ export function ProductsListView() {
       {places.emptyOnly && places.leftInReserve > 0 && (
         <section
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-carte border border-stock-anneau bg-stock-teinte px-5 py-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-carte border border-depot-anneau bg-depot-teinte px-5 py-4"
         >
-          <p className="font-semibold text-stock-encre">{d.downgraded(places.leftInReserve)}</p>
+          <p className="font-semibold text-depot-encre">{d.downgraded(places.leftInReserve)}</p>
           {canTransfer && (
             <SecondaryLink href="/inventory/transfer">{d.downgradedAction}</SecondaryLink>
           )}
@@ -398,7 +372,7 @@ export function ProductsListView() {
 
       {isManager && !places.loading && !places.hasReserve && places.canUseReserve && (
         <section className="flex flex-wrap items-center gap-4 rounded-carte border border-border bg-card px-5 py-4">
-          <Package className="size-[30px] shrink-0 text-stock" aria-hidden />
+          <Package className="size-[30px] shrink-0 text-depot-encre" aria-hidden />
           <div className="min-w-0 flex-[1_1_220px]">
             <h2 className="text-libelle">{d.activateCard.title}</h2>
             <p className="text-muted-foreground">{d.activateCard.text}</p>
@@ -412,7 +386,7 @@ export function ProductsListView() {
           aria-labelledby="depot-pro-title"
           className="flex flex-wrap items-center gap-3 rounded-carte border border-border bg-card px-4 py-3"
         >
-          <Package className="size-6 shrink-0 text-stock" aria-hidden />
+          <Package className="size-6 shrink-0 text-depot-encre" aria-hidden />
           <p className="min-w-0 flex-[1_1_200px]">
             <span id="depot-pro-title" className="font-bold">
               {d.proCard.title}
@@ -439,168 +413,106 @@ export function ProductsListView() {
         </section>
       )}
 
-      {places.hasReserve && (
-        <StockPlaceTabs
-          value={tab}
-          onChange={chooseTab}
-          counts={{ store: placeCount("store"), reserve: placeCount("reserve") }}
-          alerts={{
-            all: (counts?.low_count ?? 0) + (counts?.out_count ?? 0),
-            store: counts?.to_move_count ?? 0,
-          }}
+      {atStore && (
+        <DepotCard
+          summary={reserveSummary.data}
+          toMove={counts?.to_move_count ?? 0}
+          currency={currency}
         />
       )}
 
-      <div
-        {...(places.hasReserve
-          ? {
-              role: "tabpanel",
-              id: PLACE_PANEL_ID,
-              "aria-labelledby": placeTabId(tab),
-            }
-          : {})}
-        // La vue d'un lieu se resserre : à 360 px, le premier article se voit sans défiler.
-        className={cn("flex flex-col", place ? "-mt-3 gap-3" : "gap-5")}
-      >
-        {place && (
-          <PlaceBand
-            place={place}
-            summary={placeSummary.data}
-            currency={currency}
-            canTransfer={canTransfer}
-          />
-        )}
-
-        {!place && (
-          <Can permission="inventory:create">
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-              {shortcuts.map(({ href, icon: Icon, label }) => (
-                <Link key={href} href={href} className={SHORTCUT}>
-                  <Icon className="size-[30px] text-stock" aria-hidden />
-                  {label}
-                </Link>
-              ))}
-            </div>
-          </Can>
-        )}
-
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-[17px] left-4 size-[22px] text-muted-foreground"
-            aria-hidden
-          />
-          <label htmlFor="stock-search" className="sr-only">
-            {t.searchLabel}
-          </label>
-          <input
-            id="stock-search"
-            type="search"
-            autoComplete="off"
-            placeholder={t.search}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className={cn(
-              fieldClasses("stock"),
-              place ? "min-h-12" : "min-h-14",
-              "pr-4 pl-12 text-libelle font-normal",
-            )}
-          />
-        </div>
-
-        <div
-          role="group"
-          aria-label={t.filters}
-          className={cn(
-            "flex gap-2",
-            // Une seule rangée qui défile dans la vue d'un lieu (jamais la page).
-            place ? "-mx-1 flex-nowrap overflow-x-auto px-1 pb-1 [&>*]:shrink-0" : "flex-wrap",
-          )}
-        >
-          {[
-            { value: "all", label: t.all },
-            // La carte « À surveiller » de l'accueil ouvre ce filtre (ADR 0110).
-            ...(place === "reserve"
-              ? []
-              : [
-                  {
-                    value: "watch",
-                    label: t.watch((chipCounts?.low_count ?? 0) + (chipCounts?.out_count ?? 0)),
-                  },
-                  { value: "low", label: t.low(chipCounts?.low_count ?? 0) },
-                  { value: "out", label: t.out(chipCounts?.out_count ?? 0) },
-                ]),
-            ...(categories.data ?? [])
-              .filter((category) => category.parent_id === null)
-              .map((category) => ({ value: category.id, label: category.name })),
-          ].map((chip) => (
-            <Chip
-              key={chip.value}
-              rubrique="stock"
-              tone="plein"
-              className="font-semibold"
-              selected={filter === chip.value}
-              onClick={() => table.setFilter("filter", chip.value === "all" ? null : chip.value)}
-            >
-              {chip.label}
-            </Chip>
+      <Can permission="inventory:create">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+          {shortcuts.map(({ href, icon: Icon, label }) => (
+            <Link key={href} href={href} className={SHORTCUT}>
+              <Icon className="size-[30px] text-stock" aria-hidden />
+              {label}
+            </Link>
           ))}
         </div>
+      </Can>
 
-        {stock.isError ? (
-          <ErrorState error={stock.error} onRetry={() => void stock.refetch()} />
-        ) : stock.isPending ? (
-          <Skeleton className="h-96 w-full rounded-carte" />
-        ) : lines.length === 0 ? (
-          <section className="rounded-carte border border-border bg-card px-5 py-10 text-center text-lg">
-            <p className="font-bold">
-              {place && !table.search && filter === "all" ? d.band.empty(placeIn(place)) : t.empty}
-            </p>
-            <p className="mt-1 text-muted-foreground">{t.emptyHint}</p>
-          </section>
-        ) : (
-          <section className="rounded-carte border border-border bg-card p-2.5">
-            {grouped ? (
-              <>
-                <h2
-                  id="to-move-title"
-                  className={cn("px-3.5 pt-1 font-extrabold", PLACE_TONE.reserve.ink)}
-                >
-                  {d.toMoveGroup(toMoveTotal)}
-                </h2>
-                <ul aria-labelledby="to-move-title" className="flex flex-col">
-                  {moving.map((line) => (
-                    <li key={line.product_id}>{renderRow(line)}</li>
-                  ))}
-                </ul>
-                {resting.length > 0 && <hr className="mx-3.5 my-2 border-filet" />}
-                {resting.map((line) => (
-                  <div key={line.product_id}>{renderRow(line)}</div>
-                ))}
-              </>
-            ) : (
-              lines.map((line) => <div key={line.product_id}>{renderRow(line)}</div>)
-            )}
-          </section>
-        )}
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute top-[17px] left-4 size-[22px] text-muted-foreground"
+          aria-hidden
+        />
+        <label htmlFor="stock-search" className="sr-only">
+          {t.searchLabel}
+        </label>
+        <input
+          id="stock-search"
+          type="search"
+          autoComplete="off"
+          placeholder={t.search}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className={cn(fieldClasses("stock"), "min-h-14 pr-4 pl-12 text-libelle font-normal")}
+        />
       </div>
-      <div ref={sentinel} aria-hidden className="h-px" />
-      {/* Dans la vue d'un lieu, les raccourcis passent sous la liste, en rangée compacte. */}
-      {place && (
-        <Can permission="inventory:create">
-          <nav aria-label={d.shortcuts} className="flex flex-wrap gap-2">
-            {shortcuts.map(({ href, icon: Icon, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 font-semibold text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+
+      <div role="group" aria-label={t.filters} className="flex flex-wrap gap-2">
+        {[
+          { value: "all", label: t.all },
+          // La carte « À surveiller » de l'accueil ouvre ce filtre (ADR 0110).
+          {
+            value: "watch",
+            label: t.watch((chipCounts?.low_count ?? 0) + (chipCounts?.out_count ?? 0)),
+          },
+          { value: "low", label: t.low(chipCounts?.low_count ?? 0) },
+          { value: "out", label: t.out(chipCounts?.out_count ?? 0) },
+          ...(categories.data ?? [])
+            .filter((category) => category.parent_id === null)
+            .map((category) => ({ value: category.id, label: category.name })),
+        ].map((chip) => (
+          <Chip
+            key={chip.value}
+            rubrique="stock"
+            tone="plein"
+            className="font-semibold"
+            selected={filter === chip.value}
+            onClick={() => table.setFilter("filter", chip.value === "all" ? null : chip.value)}
+          >
+            {chip.label}
+          </Chip>
+        ))}
+      </div>
+
+      {stock.isError ? (
+        <ErrorState error={stock.error} onRetry={() => void stock.refetch()} />
+      ) : stock.isPending ? (
+        <Skeleton className="h-96 w-full rounded-carte" />
+      ) : lines.length === 0 ? (
+        <section className="rounded-carte border border-border bg-card px-5 py-10 text-center text-lg">
+          <p className="font-bold">{t.empty}</p>
+          <p className="mt-1 text-muted-foreground">{t.emptyHint}</p>
+        </section>
+      ) : (
+        <section className="rounded-carte border border-border bg-card p-2.5">
+          {grouped ? (
+            <>
+              <h2
+                id="to-move-title"
+                className={cn("px-3.5 pt-1 font-extrabold", PLACE_TONE.reserve.ink)}
               >
-                <Icon className="size-5 text-stock" aria-hidden />
-                {label}
-              </Link>
-            ))}
-          </nav>
-        </Can>
+                {d.toMoveGroup(toMoveTotal)}
+              </h2>
+              <ul aria-labelledby="to-move-title" className="flex flex-col">
+                {moving.map((line) => (
+                  <li key={line.product_id}>{renderRow(line)}</li>
+                ))}
+              </ul>
+              {resting.length > 0 && <hr className="mx-3.5 my-2 border-filet" />}
+              {resting.map((line) => (
+                <div key={line.product_id}>{renderRow(line)}</div>
+              ))}
+            </>
+          ) : (
+            lines.map((line) => <div key={line.product_id}>{renderRow(line)}</div>)
+          )}
+        </section>
       )}
+      <div ref={sentinel} aria-hidden className="h-px" />
       {isFetchingNextPage && (
         <p className="flex items-center justify-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -622,91 +534,51 @@ export function ProductsListView() {
   );
 }
 
-/** « En boutique 8 · Au dépôt 30 · Total 38 », chaque lieu dans sa pastille colorée. */
-function PlacePills({ line }: { line: StockLine }) {
-  return (
-    <span className="flex flex-wrap items-center justify-end gap-1.5 text-petit numeric">
-      {(["store", "reserve"] as const).map((kind) => {
-        const tone = PLACE_TONE[kind];
-        const Icon = tone.icon;
-        return (
-          <span
-            key={kind}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold",
-              tone.tint,
-              tone.ink,
-              tone.ring,
-            )}
-          >
-            <Icon className="size-3.5" aria-hidden />
-            {d.pill(placeIn(kind), formatQty(placeQty(line, kind)))}
-          </span>
-        );
-      })}
-      <span className="text-muted-foreground">{d.total(formatQty(line.qty_on_hand))}</span>
-    </span>
-  );
-}
-
 /**
- * L'en-tête de la vue d'un lieu (point 4) : son nom et son icône sur sa couleur, ses
- * articles, sa quantité et sa valeur (au gérant seul, ADR 0137) ; au dépôt, « Transférer
- * vers la boutique » en évidence.
+ * La carte Dépôt (prompt 49, point 7.2) : un lieu, pas un raccourci. Fond ambre plein, la
+ * seule carte colorée de l'écran ; toute la carte mène à la page Dépôt.
  */
-function PlaceBand({
-  place,
+function DepotCard({
   summary,
+  toMove,
   currency,
-  canTransfer,
 }: {
-  place: Place;
   summary: Schemas["StockSummary"] | undefined;
+  toMove: number;
   currency: string;
-  canTransfer: boolean;
 }) {
-  const tone = PLACE_TONE[place];
-  const Icon = tone.icon;
-  const name = placeIn(place);
+  const count = summary?.product_count ?? 0;
   return (
-    <section
-      aria-labelledby="place-band-title"
+    <Link
+      href={DEPOT_PATH}
+      aria-label={d.card.name(count, toMove)}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-carte border-2 px-4 py-3",
-        tone.tint,
-        tone.ring,
+        "flex min-h-24 items-center gap-4 rounded-carte bg-depot px-5 py-4 text-sur-depot",
+        "outline-none hover:bg-depot/90 focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
     >
-      <Icon className={cn("size-7 shrink-0", tone.ink)} aria-hidden />
-      <div className="min-w-0 flex-[1_1_200px]">
-        <h2 id="place-band-title" className={cn("text-libelle font-extrabold", tone.ink)}>
-          {name}
-        </h2>
-        <p className="text-petit text-foreground">
-          <span className="numeric">
-            {summary
-              ? d.band.summary(summary.product_count, formatQty(summary.place_qty ?? "0"))
-              : " "}
+      <Package className="size-11 shrink-0" strokeWidth={1.75} aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-libelle font-extrabold tracking-[0.08em] uppercase">
+          {d.card.title}
+        </span>
+        <span className="numeric">
+          {summary ? d.summary(count, formatQty(summary.place_qty ?? "0")) : " "}
+        </span>
+        {/* La valeur sur sa ligne : à 360 px, jamais coupée après le point. */}
+        {summary?.stock_value && (
+          <span className="font-bold numeric">
+            {d.value(formatAmount(summary.stock_value, currency))}
           </span>
-          {summary?.stock_value && (
-            <>
-              {" · "}
-              <span className="font-bold numeric">
-                {d.band.value(formatAmount(summary.stock_value, currency))}
-              </span>
-            </>
-          )}
-        </p>
-      </div>
-      {place === "reserve" && canTransfer && (
-        <Link
-          href="/inventory/transfer"
-          className="inline-flex min-h-11 items-center gap-2 rounded-champ bg-stock px-4 font-bold text-primary-foreground outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ArrowLeftRight className="size-5" aria-hidden />
-          {d.band.toStore}
-        </Link>
-      )}
-    </section>
+        )}
+        {toMove > 0 && (
+          <span className="inline-flex items-center gap-1.5 font-bold">
+            <TriangleAlert className="size-4" aria-hidden />
+            {d.card.toMove(toMove)}
+          </span>
+        )}
+      </span>
+      <ChevronRight className="size-7 shrink-0" aria-hidden />
+    </Link>
   );
 }

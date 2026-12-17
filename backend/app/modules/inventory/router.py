@@ -35,6 +35,7 @@ from app.modules.inventory.schemas import (
     ScannedProduct,
     StockFilter,
     StockPage,
+    StockSort,
     StockSummary,
     TransferCreate,
     TransferPage,
@@ -54,6 +55,7 @@ def list_stock(
     category_id: Annotated[UUID | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=120)] = None,
     location: Annotated[LocationKind | None, Query()] = None,
+    sort: Annotated[StockSort, Query()] = "status",
 ) -> StockPage:
     """Stock valorisé, article par article, ruptures en tête.
 
@@ -62,9 +64,10 @@ def list_stock(
     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
-    `location` donne la vue d'un lieu (ADR 0148) : les articles qu'il contient (au
-    Magasin, aussi ceux à sortir de la Réserve), avec `place_qty`, `place_status` et
-    `place_level` ; `status` et le tri se lisent alors sur le lieu.
+    `location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran
+    Stock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;
+    avec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur
+    le lieu. `sort=qty` classe par quantité, la plus grande d'abord.
     """
     items, total = service.get_stock(
         tenant.session,
@@ -76,6 +79,7 @@ def list_stock(
         category_id=category_id,
         search=search,
         location=location,
+        sort=sort,
     )
     return costs.mask(
         StockPage(items=items, page=page, page_size=page_size, total=total), tenant.ctx

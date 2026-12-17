@@ -34,6 +34,12 @@ vi.mock("@/hooks/use-me", () => ({
   useMe: () => ({ data: { company: { id: "boutique" }, user: { id: "awa" } } }),
   useCompanyLocale: () => ({ currency: "XOF", timeZone: "Africa/Dakar" }),
 }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/inventory/transfer",
+}));
 vi.mock("@/hooks/use-stock-places", () => ({ useStockPlaces: () => places }));
 vi.mock("@/hooks/use-permission", () => ({ usePermission: () => canTransfer }));
 
@@ -86,6 +92,7 @@ function business(over: Partial<ReserveState> = {}) {
 
 beforeEach(() => {
   vi.mocked(api.POST).mockClear();
+  push.mockClear();
   canTransfer = true;
   business();
 });
@@ -112,6 +119,15 @@ describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
       }),
     );
     expect(await screen.findByText(t.done)).toBeInTheDocument();
+    // Ouvert depuis Stock : on reste ici.
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("ouvert depuis la page Dépôt, y revient avec le message (point 7.4)", async () => {
+    renderWithClient(<TransferForm productId="riz" fromDepot />);
+    await userEvent.type(await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg")), "5");
+    await userEvent.click(screen.getByRole("button", { name: t.submit }));
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/inventory/depot?transfert=ok"));
   });
 
   it("refuse avant l'envoi plus que le départ n'en a, et le sens s'inverse", async () => {

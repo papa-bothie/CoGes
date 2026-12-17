@@ -464,13 +464,12 @@ def _place_status(view: _PlaceView, location: str, summary: ProductSummary) -> s
 
 
 def _in_place(view: _PlaceView | None, location: str) -> bool:
-    """La vue d'un lieu : ce qu'il contient ; au Magasin, aussi ce qu'il faut y sortir de la
-    Réserve (le Magasin vide d'un article que la Réserve garde)."""
-    if view is None:
-        return False
+    """La vue d'un lieu (ADR 0148, point 7 de l'amendement du 17 décembre) : la boutique
+    est l'écran Stock, qui liste **tous** les articles (non suivis compris) ; le dépôt ne
+    liste que ce qu'il contient."""
     if location == STORE:
-        return view.store_qty > 0 or view.to_move
-    return view.reserve_qty > 0
+        return True
+    return view is not None and view.reserve_qty > 0
 
 
 def get_stock(
@@ -484,6 +483,7 @@ def get_stock(
     category_id: UUID | None = None,
     search: str | None = None,
     location: str | None = None,
+    sort: str = "status",
 ) -> tuple[list[StockLine], int]:
     """Stock valorisé, joint aux fiches produit, filtré et trié (ADR 0012, ADR 0071).
 
@@ -509,9 +509,14 @@ def get_stock(
             continue
         view = _place_view(places, row.product_id, summary)
         if location is not None:
-            if view is None or not _in_place(view, location):
+            if not _in_place(view, location):
                 continue
-            state = _place_status(view, location, summary)
+            # Un article non suivi n'a pas de lieu : son état reste celui de la fiche.
+            state = (
+                _row_status(row, summary)
+                if view is None
+                else _place_status(view, location, summary)
+            )
         else:
             state = _row_status(row, summary)
         if status == "watch":
@@ -544,14 +549,31 @@ def get_stock(
             if (view := _place_view(places, row.product_id, summary)) is not None and view.to_move
         }
     )
-    selected.sort(
-        key=lambda item: (
-            closeness(item[1].name),
-            item[0].product_id not in moving,
-            _STATUS_ORDER[item[2]],
-            item[1].name.casefold(),
+
+    def quantity(row: _StockRow, summary: ProductSummary) -> Decimal:
+        view = None if location is None else _place_view(places, row.product_id, summary)
+        if view is None:
+            return row.qty_on_hand
+        return view.store_qty if location == STORE else view.reserve_qty
+
+    if sort == "qty":
+        # Par quantité, la plus grande d'abord (la quantité du lieu dans sa vue).
+        selected.sort(
+            key=lambda item: (
+                closeness(item[1].name),
+                -quantity(item[0], item[1]),
+                item[1].name.casefold(),
+            )
         )
-    )
+    else:
+        selected.sort(
+            key=lambda item: (
+                closeness(item[1].name),
+                item[0].product_id not in moving,
+                _STATUS_ORDER[item[2]],
+                item[1].name.casefold(),
+            )
+        )
     shown = selected[(page - 1) * page_size : page * page_size]
 
     shown_ids = [row.product_id for row, _, _ in shown]
@@ -721,14 +743,19 @@ def stock_summary(
             out_count=states.count("out"),
             to_move_count=to_move_count,
         )
-    shown: list[tuple[_StockRow, ProductSummary, _PlaceView]] = []
+    shown: list[tuple[_StockRow, ProductSummary, _PlaceView | None]] = []
     for row, summary in live:
         view = views[row.product_id]
-        if view is not None and _in_place(view, location):
+        if _in_place(view, location):
             shown.append((row, summary, view))
-    place_states = [_place_status(view, location, summary) for _, summary, view in shown]
+    place_states = [
+        _row_status(row, summary) if view is None else _place_status(view, location, summary)
+        for row, summary, view in shown
+    ]
 
-    def qty_at(view: _PlaceView) -> Decimal:
+    def qty_at(view: _PlaceView | None) -> Decimal:
+        if view is None:
+            return Decimal("0")
         return view.store_qty if location == STORE else view.reserve_qty
 
     return StockSummary(

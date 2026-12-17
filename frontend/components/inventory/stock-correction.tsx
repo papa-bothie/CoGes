@@ -105,7 +105,14 @@ function stockText(line: StockLine): string {
  * le premier article, « Moins », 1 et « Abîmé ou cassé » sont choisis d'office. Le type du
  * mouvement se déduit de la raison, le coût est le CMP (ADR 0067).
  */
-export function StockCorrection({ productId }: { productId?: string }) {
+export function StockCorrection({
+  productId,
+  place: askedPlace,
+}: {
+  productId?: string;
+  /** « Corriger le dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
+  place?: Place;
+}) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [pickedId, setPickedId] = useState<string | undefined>(productId);
@@ -115,7 +122,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
   // Où se trouve la marchandise (ADR 0148) : seulement avec une Réserve, en Business.
   const places = useStockPlaces();
   const choosable = places.hasReserve && places.canUseReserve;
-  const [placeChoice, setPlaceChoice] = useState<Place>("store");
+  const [placeChoice, setPlaceChoice] = useState<Place>(askedPlace ?? "store");
   const place: Place = choosable ? placeChoice : "store";
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);

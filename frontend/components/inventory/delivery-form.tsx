@@ -137,10 +137,13 @@ function lineTotal(line: Line): bigint {
 export function DeliveryForm({
   productId,
   supplierId: askedSupplierId,
+  place: askedPlace,
 }: {
   productId?: string;
   /** « Recevoir une livraison » depuis une fiche fournisseur (écran 16) : déjà choisi. */
   supplierId?: string;
+  /** « Recevoir au dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
+  place?: Place;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -154,7 +157,7 @@ export function DeliveryForm({
   const [dueDays, setDueDays] = useState<(typeof DUE_DAYS)[number]>(15);
   // Où ranger la livraison (ADR 0148) : le dernier choix est proposé.
   const places = useStockPlaces();
-  const [placeChoice, setPlaceChoice] = useState<Place | null>(null);
+  const [placeChoice, setPlaceChoice] = useState<Place | null>(askedPlace ?? null);
   const choosable = places.hasReserve && places.canUseReserve;
   const storeIn: Place = choosable ? (placeChoice ?? lastDeliveryPlace() ?? "store") : "store";
   const [creating, setCreating] = useState(false);

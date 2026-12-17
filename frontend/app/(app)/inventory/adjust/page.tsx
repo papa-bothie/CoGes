@@ -6,6 +6,11 @@ import { labels } from "@/lib/labels";
 export const metadata: Metadata = { title: labels.stock.correction.title };
 
 export default async function AdjustPage({ searchParams }: PageProps<"/inventory/adjust">) {
-  const { product } = await searchParams;
-  return <StockCorrection productId={typeof product === "string" ? product : undefined} />;
+  const { product, place } = await searchParams;
+  return (
+    <StockCorrection
+      productId={typeof product === "string" ? product : undefined}
+      place={place === "reserve" ? "reserve" : undefined}
+    />
+  );
 }

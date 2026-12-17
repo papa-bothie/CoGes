@@ -136,25 +136,8 @@ export function reserveOfferFrom(error: unknown): ReserveOffer | null {
   return missing ? { productId: product_id, missing } : null;
 }
 
-const STOCK_TAB_KEY = "coges:stock-place";
-
-/** L'onglet du Stock choisi la dernière fois (« Tout » à la première visite). */
-export function lastStockTab(): Place | "all" | null {
-  try {
-    const value = window.localStorage.getItem(STOCK_TAB_KEY);
-    return value === "all" || value === "store" || value === "reserve" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-export function rememberStockTab(tab: Place | "all"): void {
-  try {
-    window.localStorage.setItem(STOCK_TAB_KEY, tab);
-  } catch {
-    // Stockage refusé : l'adresse de la page garde encore le choix.
-  }
-}
+/** La page Dépôt (point 7 de l'amendement du 17 décembre). */
+export const DEPOT_PATH = "/inventory/depot";
 
 const PRO_CARD_KEY = "coges:depot-pro-card";
 /** La carte « Vous avez un dépôt ? » masquée ne revient pas avant 30 jours. */

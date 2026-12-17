@@ -2869,28 +2869,41 @@ export const labels = {
     placeQty: (place: string, qty: string) => `${place} : ${qty}`,
     empty: "Vide",
     transferShortcut: "Transférer",
-    tabs: {
-      label: "Où est le stock",
-      all: "Tout",
-      count: (count: number) => `${count} ${count > 1 ? "articles" : "article"}`,
-      name: (place: string, count: number, alerts: number, alertText: string) =>
-        `${place}, ${count} ${count > 1 ? "articles" : "article"}${alerts > 0 ? `, ${alerts} ${alertText}` : ""}`,
-      toOrder: "à commander",
-      toMove: "à sortir du dépôt",
-    },
-    band: {
-      summary: (count: number, qty: string) =>
-        `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
-      // Dans l'en-tête du lieu : « Au dépôt … · Valeur 13 200 F » se lit comme sa valeur.
-      value: (amount: string) => `Valeur ${amount}`,
-      toStore: "Transférer vers la boutique",
-      empty: (place: string) => `Rien ${place.toLowerCase()} pour l'instant.`,
-    },
+    // L'écran Stock est la boutique (point 7 de l'amendement du 17 décembre).
+    storeTag: "Boutique",
+    plusReserve: (qty: string) => `+ ${qty} au dépôt`,
     moveOut: "Sortir du dépôt",
     toMoveGroup: (count: number) => `À sortir du dépôt (${count})`,
-    shortcuts: "Raccourcis du stock",
     totalLine: (count: number) =>
       `Au total (boutique + dépôt) : ${count} ${count > 1 ? "articles" : "article"}`,
+    summary: (count: number, qty: string) =>
+      `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
+    value: (amount: string) => `Valeur ${amount}`,
+    card: {
+      title: "Dépôt",
+      toMove: (count: number) => `${count} ${count > 1 ? "articles" : "article"} à sortir`,
+      name: (count: number, toMove: number) =>
+        `Dépôt : ${count} ${count > 1 ? "articles" : "article"}${
+          toMove > 0 ? `, ${toMove} à sortir` : ""
+        }, ouvrir`,
+    },
+    page: {
+      title: "Dépôt",
+      toStore: "Transférer vers la boutique",
+      receive: "Recevoir au dépôt",
+      adjust: "Corriger le dépôt",
+      empty: "Le dépôt est vide",
+      emptyHint: "Recevez une livraison au dépôt pour commencer.",
+      noMatch: "Aucun article du dépôt ne correspond.",
+      search: "Chercher au dépôt",
+      searchLabel: "Chercher un article au dépôt",
+      sort: "Trier",
+      sortName: "Par nom",
+      sortQty: "Par quantité",
+      done: "Transfert enregistré : le dépôt est à jour.",
+      noReserve: "Le dépôt n'est pas activé.",
+      list: "Articles au dépôt",
+    },
     moveOutLabel: (name: string) => `Sortir ${name} du dépôt`,
     activateCard: {
       title: "Activer le dépôt",

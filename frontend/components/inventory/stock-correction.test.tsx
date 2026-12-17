@@ -125,6 +125,17 @@ describe("Corriger le stock", { timeout: 15_000 }, () => {
 });
 
 describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () => {
+  it("« Corriger le dépôt » depuis la page Dépôt : « Au dépôt » déjà choisi (point 7.3)", async () => {
+    depot.reserve = true;
+    renderWithClient(<StockCorrection place="reserve" />);
+    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
+    expect(within(group).getByRole("button", { name: /Au dépôt/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   it("avec une réserve, corrige le lieu choisi et compte dans ce lieu", async () => {
     depot.reserve = true;
     renderWithClient(<StockCorrection />);

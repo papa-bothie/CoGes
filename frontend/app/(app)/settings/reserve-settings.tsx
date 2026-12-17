@@ -40,7 +40,7 @@ export function ReserveSettings() {
       className="mt-6 flex scroll-mt-24 flex-col gap-3 rounded-carte border border-border bg-card p-carte"
     >
       <h2 id="reserve-title" className="flex flex-wrap items-center gap-2.5 text-titre-carte">
-        <Package className="size-6 text-stock" aria-hidden />
+        <Package className="size-6 text-depot-encre" aria-hidden />
         {t.title}
         {locked && <BusinessBadge />}
       </h2>

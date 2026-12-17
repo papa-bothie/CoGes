@@ -3,6 +3,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Check, Search, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { BackLink } from "@/components/back-link";
@@ -29,7 +30,7 @@ import { cleanScannedCode } from "@/lib/delivery-scan";
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatDateTime, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { placeQty, transferPreview, type Place, placeIn } from "@/lib/locations";
+import { DEPOT_PATH, placeQty, transferPreview, type Place, placeIn } from "@/lib/locations";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +76,15 @@ async function stockLines(ids: readonly string[]): Promise<StockLine[]> {
  * le serveur déplace tout ou rien. Une boutique repassée sur Pro ne fait que vider sa
  * Réserve vers le Magasin.
  */
-export function TransferForm({ productId }: { productId?: string }) {
+export function TransferForm({
+  productId,
+  fromDepot = false,
+}: {
+  productId?: string;
+  /** Ouvert depuis la page Dépôt : on y revient après le transfert (point 7.4). */
+  fromDepot?: boolean;
+}) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { timeZone } = useCompanyLocale();
   const idempotency = useIdempotencyKey();
@@ -246,6 +255,7 @@ export function TransferForm({ productId }: { productId?: string }) {
       for (const key of [queryKeys.stock.all, queryKeys.products.all, queryKeys.movements.all]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
+      if (fromDepot) router.push(`${DEPOT_PATH}?transfert=ok`);
     },
     onError: (failure) => {
       if (failure instanceof ApiError && failure.code === "insufficient_stock_at_location") {

@@ -64,6 +64,9 @@ type StockStatus = Literal["ok", "low", "out"]
 #: Filtre de l'écran Stock : un statut, ou `watch` = bientôt épuisés **et** épuisés, la
 #: carte « À surveiller » de l'accueil (prompt 34, bloc F, ADR 0110).
 type StockFilter = Literal["ok", "low", "out", "watch"]
+# Tri de la liste : par état puis par nom (défaut), ou par quantité, la plus grande d'abord
+# (la quantité du lieu dans la vue d'un lieu ; page Dépôt, ADR 0148).
+type StockSort = Literal["status", "qty"]
 
 type MovementNote = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX_LENGTH)

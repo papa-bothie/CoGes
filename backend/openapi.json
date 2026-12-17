@@ -2706,7 +2706,7 @@
           "inventory"
         ],
         "summary": "List Stock",
-        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` donne la vue d'un lieu (ADR 0148) : les articles qu'il contient (au\nMagasin, aussi ceux à sortir de la Réserve), avec `place_qty`, `place_status` et\n`place_level` ; `status` et le tri se lisent alors sur le lieu.",
+        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran\nStock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;\navec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur\nle lieu. `sort=qty` classe par quantité, la plus grande d'abord.",
         "operationId": "list_stock_api_v1_inventory_stock_get",
         "parameters": [
           {
@@ -2817,6 +2817,15 @@
                 }
               ],
               "title": "Location"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StockSort",
+              "default": "status"
             }
           }
         ],
@@ -27528,6 +27537,13 @@
           "count_error",
           "found",
           "supplier_gift"
+        ]
+      },
+      "StockSort": {
+        "type": "string",
+        "enum": [
+          "status",
+          "qty"
         ]
       },
       "StockStatus": {

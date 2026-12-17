@@ -13,10 +13,11 @@ import {
 
 /**
  * Le dépôt, les écrans (prompt 49, F2, ADR 0148 ; mots et écrans de l'amendement du
- * 17 décembre) : activer le dépôt, y ranger une livraison et la voir dans l'onglet « Au
- * dépôt », transférer, vendre quand la boutique manque (le transfert en un geste), les
- * onglets du Stock à 360 px en clair et en sombre, une boutique Pro qui voit le dépôt comme
- * une possibilité et une boutique repassée sur Pro qui ne fait plus que vider son dépôt.
+ * 17 décembre, point 7) : activer le dépôt, y ranger une livraison et la voir sur la page
+ * Dépôt, transférer, vendre quand la boutique manque (le transfert en un geste), Stock →
+ * carte Dépôt → page Dépôt → transfert → retour à 360 px en clair et en sombre, une
+ * boutique Pro qui voit le dépôt comme une possibilité et une boutique repassée sur Pro qui
+ * ne fait plus que vider son dépôt.
  * Deux boutiques à part (`depot-e2e`, `depot-pro-e2e`) : le dépôt ne change aucun autre
  * parcours.
  */
@@ -50,15 +51,6 @@ async function noAxeViolation(page: Page) {
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(results.violations.map((violation) => violation.id)).toEqual([]);
-}
-
-/** À 360 px, le nom du premier article se voit sans défiler, au-dessus de la barre basse. */
-async function firstRowVisible(page: Page) {
-  const row = page.getByRole("tabpanel").locator('section a[href^="/products/"]').first();
-  await expect(row).toBeVisible();
-  const name = (await row.locator(".text-libelle").first().boundingBox())!;
-  const bar = (await page.getByRole("navigation").last().boundingBox())!;
-  expect(name.y + name.height).toBeLessThanOrEqual(bar.y);
 }
 
 async function noHorizontalScroll(page: Page) {
@@ -122,11 +114,12 @@ test("le gérant Business active le dépôt depuis le Stock et les réglages", a
 
   await page.goto("/products");
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
-  await expect(page.getByRole("tablist", { name: "Où est le stock" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Dépôt : 0 article, ouvrir$/ })).toBeVisible();
+  await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Transférer" })).toBeVisible();
 });
 
-test("une livraison rangée au dépôt, vue dans l'onglet « Au dépôt », puis transférée", async ({
+test("une livraison rangée au dépôt, vue sur la page Dépôt, puis transférée", async ({
   page,
   request,
 }) => {
@@ -145,14 +138,16 @@ test("une livraison rangée au dépôt, vue dans l'onglet « Au dépôt », puis
   await page.getByRole("button", { name: "Enregistrer la livraison" }).click();
   await expect(page.getByText("Rangée : au dépôt")).toBeVisible();
 
-  // L'onglet « Au dépôt » : la quantité reçue est le chiffre principal, le total en petit.
-  await page.goto(`/products?search=${encodeURIComponent(product.name)}`);
-  await page.getByRole("tab", { name: /^Au dépôt/ }).click();
-  await expect(page).toHaveURL(/place=reserve/);
+  // La page Dépôt : la quantité reçue est le chiffre principal, la boutique en petit.
+  await page.goto(`/inventory/depot?search=${encodeURIComponent(product.name)}`);
   const row = page.getByRole("link", { name: new RegExp(product.name) });
   await expect(row.getByText("Au dépôt : 10 pièces")).toBeVisible();
-  await expect(row.getByText("Total 12 pièces")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Au dépôt" })).toBeVisible();
+  await expect(row.getByText("En boutique : 2")).toBeVisible();
+  // Sur Stock, la boutique en grand et « + 10 au dépôt » en petit.
+  await page.goto(`/products?search=${encodeURIComponent(product.name)}`);
+  const stockRow = page.getByRole("link", { name: new RegExp(product.name) }).first();
+  await expect(stockRow.getByText("En boutique : 2 pièces")).toBeVisible();
+  await expect(stockRow.getByText("+ 10 au dépôt")).toBeVisible();
 
   await page.goto(`/inventory/transfer?product=${product.id}`);
   await expect(page.getByText("Dépôt → Boutique").first()).toBeVisible();
@@ -213,7 +208,8 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   await login(page, PRO);
   await page.goto("/products");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Dépôt :/ })).toHaveCount(0);
+  await expect(page.getByText("Boutique", { exact: true })).toHaveCount(0);
   // Sans dépôt, la ligne sous le titre reste comme avant.
   await expect(page.getByText(/votre stock vaut/)).toBeVisible();
   await expect(page.getByText(/Au total \(boutique/)).toHaveCount(0);
@@ -269,72 +265,99 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
 });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`les onglets du Stock à 360 px, en ${scheme === "light" ? "clair" : "sombre"}`, async ({
+  test(`Stock, carte Dépôt et page Dépôt à 360 px, en ${scheme === "light" ? "clair" : "sombre"}`, async ({
     page,
     request,
   }) => {
-    const client = await ensureReserve(request, DEPOT);
-    // De quoi remplir chaque onglet, et un article « à sortir du dépôt ».
-    await splitProduct(client, {
-      store: 0,
-      reserve: 6,
-      name: `Riz onglets ${crypto.randomUUID().slice(0, 6)}`,
+    // Un dépôt vide au départ (les captures se rejouent à l'identique) : il revient en
+    // boutique, se ferme, puis se rouvre.
+    execFileSync("../deploy/scripts/e2e.sh", ["system", "reserve-off", DEPOT.slug], {
+      stdio: "inherit",
     });
+    const client = await ensureReserve(request, DEPOT);
+    const dir = `../docs/design/captures/prompt-49/${scheme}`;
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 360, height: 800 });
     await login(page, DEPOT);
+
+    // Le dépôt vide.
+    await page.goto("/inventory/depot");
+    await expect(page.getByText("Le dépôt est vide")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Recevoir au dépôt" }).last()).toHaveAttribute(
+      "href",
+      "/inventory/receive?place=reserve&from=%2Finventory%2Fdepot",
+    );
+    await noAxeViolation(page);
+    await noHorizontalScroll(page);
+    await page.screenshot({ path: `${dir}/page-depot-vide.png` });
+
+    const marker = crypto.randomUUID().slice(0, 6);
+    const rice = await splitProduct(client, { store: 0, reserve: 6, name: `Riz ${marker}` });
+    const oil = await splitProduct(client, { store: 8, reserve: 30, name: `Huile ${marker}` });
+
+    // Stock = la boutique, la carte Dépôt sous « Nouvel article », au-dessus des raccourcis.
     await page.goto("/products");
-    const tablist = page.getByRole("tablist", { name: "Où est le stock" });
-    await expect(tablist).toBeVisible();
-    await page.getByRole("tab", { name: "Tout" }).click();
-    const all = page.getByRole("tab", { name: /^Tout/ });
-    await expect(all).toHaveAttribute("aria-selected", "true");
-    const store = page.getByRole("tab", {
-      name: /^En boutique, \d+ articles?, \d+ à sortir du dépôt/,
-    });
-    await expect(store).toBeVisible();
+    await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
-    const box = await store.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(56);
-    await noAxeViolation(page);
-    await noHorizontalScroll(page);
-    const dir = `../docs/design/captures/prompt-49/${scheme}`;
-    await page.screenshot({ path: `${dir}/stock-tout.png` });
-
-    // Les flèches : de « Tout » à « En boutique ».
-    await all.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(store).toHaveAttribute("aria-selected", "true");
-    await expect(page).toHaveURL(/place=store/);
-    await expect(page.getByRole("region", { name: "En boutique" })).toBeVisible();
+    const card = page.getByRole("link", { name: "Dépôt : 2 articles, 1 à sortir, ouvrir" });
+    await expect(card).toBeVisible();
+    await expect(card.getByText(/2 articles · 36 unités/)).toBeVisible();
+    await expect(card.getByText("1 article à sortir")).toBeVisible();
+    const cardBox = (await card.boundingBox())!;
+    const newBox = (await page.getByRole("link", { name: "Nouvel article" }).boundingBox())!;
+    const receiveBox = (await page
+      .getByRole("link", { name: "Recevoir une livraison" })
+      .boundingBox())!;
+    expect(cardBox.y).toBeGreaterThan(newBox.y);
+    expect(cardBox.y).toBeLessThan(receiveBox.y);
+    expect(cardBox.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Sortir .* du dépôt$/ }).first()).toBeVisible();
-    await firstRowVisible(page);
     await noAxeViolation(page);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: `${dir}/stock-en-boutique.png` });
+    await page.screenshot({ path: `${dir}/stock-boutique.png` });
+    const riceRow = page.getByRole("link", { name: new RegExp(rice.name) }).first();
+    await expect(riceRow.getByText("+ 6 au dépôt")).toBeVisible();
+    // La liste : « À sortir du dépôt » en tête, la boutique en grand, « + N au dépôt ».
+    await page
+      .getByRole("heading", { name: /^À sortir du dépôt/ })
+      .evaluate((node) => node.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: `${dir}/stock-boutique-liste.png` });
 
-    await page.getByRole("tab", { name: /^Au dépôt/ }).click();
-    const band = page.getByRole("region", { name: "Au dépôt" });
-    await expect(band.getByRole("link", { name: "Transférer vers la boutique" })).toBeVisible();
-    await firstRowVisible(page);
+    // La carte ouvre la page Dépôt.
+    await card.click();
+    await expect(page).toHaveURL(/\/inventory\/depot$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Dépôt" })).toBeVisible();
+    const oilRow = page.getByRole("link", { name: new RegExp(oil.name) });
+    await expect(oilRow.getByText("Au dépôt : 30 pièces")).toBeVisible();
+    await expect(oilRow.getByText("En boutique : 8")).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
-    await page.screenshot({ path: `${dir}/stock-au-depot.png` });
+    await page.screenshot({ path: `${dir}/page-depot.png` });
 
-    // La barre reste en haut quand la liste défile.
-    await page.mouse.wheel(0, 1500);
-    await page.waitForTimeout(300);
-    const top = (await tablist.boundingBox())!.y;
-    expect(top).toBeGreaterThanOrEqual(-1);
-    expect(top).toBeLessThan(120);
-    await page.screenshot({ path: `${dir}/stock-barre-collante.png` });
+    // Transférer vers la boutique, puis retour à la page Dépôt, chiffres à jour.
+    await page.getByRole("link", { name: "Transférer vers la boutique" }).click();
+    await expect(page).toHaveURL(/\/inventory\/transfer\?from=/);
+    await page.getByRole("searchbox", { name: "Chercher un autre article" }).fill(rice.name);
+    await page.getByRole("button", { name: `+ ${rice.name}` }).click();
+    await page.getByLabel(`Quantité de ${rice.name} à transférer`).fill("6");
+    await page.getByRole("button", { name: "Transférer", exact: true }).click();
+    await expect(page).toHaveURL(/\/inventory\/depot\?transfert=ok$/);
+    await expect(page.getByText("Transfert enregistré : le dépôt est à jour.")).toBeVisible();
+    await expect(page.getByRole("link", { name: new RegExp(rice.name) })).toHaveCount(0);
+    await expect(page.getByText(/1 article · 30 unités/)).toBeVisible();
+    await page.getByRole("link", { name: "Stock" }).first().click();
+    await expect(page.getByRole("link", { name: "Dépôt : 1 article, ouvrir" })).toBeVisible();
 
-    // Le choix est retenu : revenir au Stock rouvre « Au dépôt ».
-    await page.goto("/dashboard");
-    await page.goto("/products");
-    await expect(page).toHaveURL(/place=reserve/);
-    await page.getByRole("tab", { name: "Tout" }).click();
+    // La fiche d'un article : chaque lieu avec son icône et sa couleur.
+    await page.goto(`/products/${oil.id}`);
+    const places = page.getByRole("region", { name: "Où est le stock" });
+    await expect(places.getByText("En boutique 8")).toBeVisible();
+    await expect(places.getByText("Au dépôt 30")).toBeVisible();
+    await expect(places.getByText("Total 38")).toBeVisible();
+    await noAxeViolation(page);
+    await noHorizontalScroll(page);
+    await places.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${dir}/fiche-article-lieux.png` });
   });
 }
 
@@ -372,8 +395,14 @@ test("repassée sur Pro : le dépôt se vide seulement vers la boutique", async 
     await login(page, DEPOT_PRO);
     await page.goto("/products");
     await expect(page.getByText(/Votre dépôt contient encore 1 article/)).toBeVisible();
-    await page.getByRole("link", { name: "Transférer vers la boutique" }).first().click();
-    await expect(page).toHaveURL(/\/inventory\/transfer$/);
+    // La page Dépôt reste ouverte : seul « Transférer vers la boutique » y est proposé.
+    await page.goto("/inventory/depot");
+    await expect(page.getByText(/Votre dépôt contient encore 1 article/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Recevoir au dépôt" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Corriger le dépôt" })).toHaveCount(0);
+    await noAxeViolation(page);
+    await page.getByRole("link", { name: "Transférer vers la boutique" }).click();
+    await expect(page).toHaveURL(/\/inventory\/transfer\?from=/);
     await expect(page.getByText("Dépôt → Boutique").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Inverser le sens" })).toHaveCount(0);
 

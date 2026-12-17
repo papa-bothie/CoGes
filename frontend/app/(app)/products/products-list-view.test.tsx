@@ -10,9 +10,10 @@ import { renderWithClient } from "@/test/render";
 import { ProductsListView } from "./products-list-view";
 
 /**
- * L'écran Stock d'une boutique avec dépôt (prompt 49, amendement du 17 décembre, points 4
- * à 6) : de vrais onglets « Tout · En boutique · Au dépôt », la vue d'un lieu qui montre sa
- * quantité, et rien de tout cela pour une boutique Pro, qui ne voit qu'une carte masquable.
+ * L'écran Stock d'une boutique avec dépôt (prompt 49, amendement du 17 décembre, point 7) :
+ * c'est la boutique (étiquette, quantité en boutique en grand, « + N au dépôt »), avec la
+ * carte Dépôt ambre qui mène à sa page ; rien de tout cela pour une boutique Pro, qui ne
+ * voit qu'une carte masquable (point 5).
  */
 const d = labels.depot;
 let search = "";
@@ -154,7 +155,10 @@ const base: ReserveState & { loading: boolean } = {
   loading: false,
 };
 
+const defaultGet = vi.mocked(api.GET).getMockImplementation()!;
+
 beforeEach(() => {
+  vi.mocked(api.GET).mockImplementation(defaultGet);
   search = "";
   manager = true;
   places = { ...base };
@@ -163,130 +167,107 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe("Stock : les onglets du lieu (point 6)", () => {
-  it("trois onglets au-dessus de la recherche, chacun nommé avec son nombre d'articles", async () => {
-    renderWithClient(<ProductsListView />);
-    const tablist = screen.getByRole("tablist", { name: d.tabs.label });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    // « À sortir du dépôt » en pastille sur « En boutique », une fois le résumé lu.
-    expect(
-      await within(tablist).findByRole("tab", {
-        name: "En boutique, 2 articles, 1 à sortir du dépôt",
-      }),
-    ).toBeInTheDocument();
-    expect(within(tablist).getByRole("tab", { name: "Au dépôt, 1 article" })).toBeInTheDocument();
-    // La barre vient avant la recherche, et contrôle le panneau.
-    const searchBox = screen.getByRole("searchbox");
-    expect(tablist.compareDocumentPosition(searchBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tabs[0]!.id);
-  });
+const follows = (first: Element, second: Element) =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) ===
+  Node.DOCUMENT_POSITION_FOLLOWING;
 
-  it("les flèches changent d'onglet ; le choix va dans l'adresse et reste retenu", async () => {
+describe("Stock : l'écran est la boutique (point 7.1)", () => {
+  it("l'étiquette « Boutique » à côté du titre, la ligne du total, aucun onglet", async () => {
     renderWithClient(<ProductsListView />);
-    const [all] = screen.getAllByRole("tab");
-    all!.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(replace).toHaveBeenLastCalledWith("/products?place=store", { scroll: false });
-    expect(window.localStorage.getItem("coges:stock-place")).toBe("store");
-    await userEvent.keyboard("{ArrowLeft}");
-    expect(replace).toHaveBeenLastCalledWith("/products", { scroll: false });
-  });
-
-  it("à la visite suivante, l'onglet retenu revient", () => {
-    window.localStorage.setItem("coges:stock-place", "reserve");
-    renderWithClient(<ProductsListView />);
-    expect(replace).toHaveBeenCalledWith("/products?place=reserve", { scroll: false });
-  });
-
-  it("la ligne sous le titre dit que c'est le total des deux lieux", async () => {
-    renderWithClient(<ProductsListView />);
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.parentElement).toHaveTextContent(d.storeTag);
     expect(await screen.findByText(d.totalLine(2))).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
-  it("« Tout » montre chaque lieu en pastille et le total", async () => {
-    renderWithClient(<ProductsListView />);
-    const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
-    expect(row).toHaveTextContent("En boutique 8");
-    expect(row).toHaveTextContent("Au dépôt 30");
-    expect(row).toHaveTextContent("Total 38");
-  });
-});
-
-describe("Stock : la vue d'un lieu (point 4)", () => {
-  it("au dépôt : la quantité du lieu est le chiffre principal, le total en petit", async () => {
-    search = "place=reserve";
-    renderWithClient(<ProductsListView />);
-    const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
-    expect(row).toHaveTextContent("Au dépôt : 30 sacs");
-    expect(row).toHaveTextContent("Total 38 sacs");
-    // L'huile n'est pas au dépôt : elle n'est pas listée.
-    expect(screen.queryByText("Huile 5 L")).toBeNull();
-    // L'en-tête du lieu : nom, articles, quantité, valeur, et le transfert en évidence.
-    const band = screen.getByRole("region", { name: d.inReserve });
-    expect(band).toHaveTextContent("1 article · 30 unités");
-    expect(band).toHaveTextContent(/Valeur 420\s000/);
-    expect(within(band).getByRole("link", { name: d.band.toStore })).toHaveAttribute(
-      "href",
-      "/inventory/transfer",
-    );
-    // Au dépôt, pas de seuil : pas de puces d'état.
-    expect(screen.queryByRole("button", { name: /Bientôt épuisés/ })).toBeNull();
-  });
-
-  it("en boutique : quantité du lieu, état au seuil boutique, « Sortir du dépôt »", async () => {
-    search = "place=store";
+  it("la quantité en boutique en grand, « + N au dépôt » en petit couleur dépôt", async () => {
     renderWithClient(<ProductsListView />);
     const rice = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
-    expect(rice).toHaveTextContent("En boutique : 8 sacs");
-    expect(screen.getByText("En boutique : 8 sacs")).toHaveClass("text-stock-encre");
-    const move = screen.getByRole("link", { name: d.moveOutLabel("Riz brisé 25 kg") });
-    expect(move).toHaveAttribute("href", "/inventory/transfer?product=p-rice");
-    // L'huile n'a rien à sortir du dépôt.
-    expect(screen.queryByRole("link", { name: d.moveOutLabel("Huile 5 L") })).toBeNull();
-    // Le vendeur ne voit pas la valeur : le serveur ne la donne pas.
-    const band = screen.getByRole("region", { name: d.inStore });
-    expect(band).toHaveTextContent("2 articles · 14 unités");
-    expect(band).not.toHaveTextContent("Valeur");
+    expect(within(rice).getByText("En boutique : 8 sacs")).toHaveClass("text-stock-encre");
+    expect(within(rice).getByText("+ 30 au dépôt")).toHaveClass("text-depot-encre");
+    const oil = screen.getByText("Huile 5 L").closest("a")!;
+    expect(oil).toHaveTextContent("En boutique : 6 bouteilles");
+    expect(oil).not.toHaveTextContent("au dépôt");
+    // La liste est lue sur la boutique : tous les articles, état au seuil boutique.
+    expect(api.GET).toHaveBeenCalledWith(
+      "/api/v1/inventory/stock",
+      expect.objectContaining({
+        params: { query: expect.objectContaining({ location: "store" }) },
+      }),
+    );
   });
-});
 
-describe("Stock : en boutique, « À sortir du dépôt » en tête ; raccourcis sous la liste", () => {
-  it("le groupe a son titre et son nombre, avant les autres articles", async () => {
-    search = "place=store";
+  it("« À sortir du dépôt » en tête, sous son titre, avec « Sortir du dépôt »", async () => {
     renderWithClient(<ProductsListView />);
     const heading = await screen.findByRole("heading", { name: d.toMoveGroup(1) });
     const group = screen.getByRole("list", { name: d.toMoveGroup(1) });
     expect(within(group).getByText("Riz brisé 25 kg")).toBeInTheDocument();
     expect(within(group).queryByText("Huile 5 L")).toBeNull();
-    const oil = screen.getByText("Huile 5 L");
-    expect(heading.compareDocumentPosition(oil) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    expect(follows(heading, screen.getByText("Huile 5 L"))).toBe(true);
+    expect(screen.getByRole("link", { name: d.moveOutLabel("Riz brisé 25 kg") })).toHaveAttribute(
+      "href",
+      "/inventory/transfer?product=p-rice",
     );
+    expect(screen.queryByRole("link", { name: d.moveOutLabel("Huile 5 L") })).toBeNull();
   });
 
-  it("dans la vue d'un lieu, la liste vient sous le bandeau et les raccourcis après elle", async () => {
-    search = "place=reserve";
-    renderWithClient(<ProductsListView />);
-    const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
-    const shortcuts = screen.getByRole("navigation", { name: d.shortcuts });
-    expect(row.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(within(shortcuts).getByRole("link", { name: /Recevoir une livraison/ })).toBeVisible();
-  });
-
-  it("« Tout » garde les grands raccourcis au-dessus de la liste", async () => {
+  it("les grands raccourcis sont en haut, au-dessus de la liste", async () => {
     renderWithClient(<ProductsListView />);
     const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
     const receive = screen.getByRole("link", { name: /Recevoir une livraison/ });
-    expect(receive.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(screen.queryByRole("navigation", { name: d.shortcuts })).toBeNull();
+    expect(follows(receive, row)).toBe(true);
+    expect(screen.getByRole("link", { name: d.transferShortcut })).toBeInTheDocument();
+  });
+});
+
+describe("Stock : la carte Dépôt (point 7.2)", () => {
+  it("ses chiffres, son alerte et son lien, entre « Nouvel article » et les raccourcis", async () => {
+    renderWithClient(<ProductsListView />);
+    const card = await screen.findByRole("link", { name: d.card.name(1, 1) });
+    expect(card).toHaveAttribute("href", "/inventory/depot");
+    expect(card).toHaveClass("bg-depot");
+    expect(card).toHaveTextContent(d.card.title);
+    expect(await within(card).findByText(/1 article · 30 unités/)).toBeInTheDocument();
+    expect(card).toHaveTextContent(/Valeur 420\s000/);
+    expect(card).toHaveTextContent(d.card.toMove(1));
+    const newArticle = screen.getByRole("link", { name: labels.stockScreens.list.newArticle });
+    const receive = screen.getByRole("link", { name: /Recevoir une livraison/ });
+    expect(follows(newArticle, card)).toBe(true);
+    expect(follows(card, receive)).toBe(true);
+  });
+
+  it("sans valeur pour qui ne voit pas les coûts, sans alerte s'il n'y a rien à sortir", async () => {
+    vi.mocked(api.GET).mockImplementation((async (
+      path: string,
+      init?: { params?: { query?: Record<string, unknown> } },
+    ) => {
+      if (path === "/api/v1/inventory/stock/summary") {
+        return {
+          product_count: 1,
+          stock_value: null,
+          incomplete_count: 0,
+          low_count: 0,
+          out_count: 0,
+          to_move_count: 0,
+          place_qty: init?.params?.query?.location ? "30.000" : null,
+        };
+      }
+      return { items: [], page: 1, page_size: 50, total: 0 };
+    }) as never);
+    renderWithClient(<ProductsListView />);
+    const card = await screen.findByRole("link", { name: d.card.name(1, 0) });
+    await within(card).findByText(/30 unités/);
+    expect(card).not.toHaveTextContent("Valeur");
+    expect(card).not.toHaveTextContent("à sortir");
+  });
+
+  it("Business sans dépôt activé : ni carte, ni étiquette ; la carte d'activation au gérant", async () => {
+    places = { ...base, reserve: null, hasReserve: false };
+    renderWithClient(<ProductsListView />);
+    await screen.findByText("Riz brisé 25 kg");
+    expect(screen.queryByRole("link", { name: /^Dépôt :/ })).toBeNull();
+    expect(screen.queryByText(d.storeTag)).toBeNull();
+    expect(screen.getByRole("heading", { name: d.activateCard.title })).toBeInTheDocument();
   });
 });
 
@@ -295,11 +276,12 @@ describe("Stock d'une boutique Pro (point 5)", () => {
     places = { ...base, reserve: null, hasReserve: false, canUseReserve: false };
   });
 
-  it("ni onglets ni pastilles, seulement une carte discrète, masquable 30 jours", async () => {
+  it("ni carte Dépôt ni étiquette, seulement une carte discrète, masquable 30 jours", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const first = renderWithClient(<ProductsListView />);
-      expect(screen.queryByRole("tablist")).toBeNull();
+      expect(screen.queryByRole("link", { name: /^Dépôt :/ })).toBeNull();
+      expect(screen.queryByText(d.storeTag)).toBeNull();
       const card = await screen.findByRole("region", { name: d.proCard.title });
       expect(within(card).getByRole("link", { name: d.proCard.link })).toHaveAttribute(
         "href",
