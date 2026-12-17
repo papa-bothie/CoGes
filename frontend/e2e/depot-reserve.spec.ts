@@ -301,19 +301,19 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
     const card = page.getByRole("link", { name: "Dépôt : 2 articles, 1 à sortir, ouvrir" });
     await expect(card).toBeVisible();
-    await expect(card.getByText(/2 articles · 36 unités/)).toBeVisible();
-    await expect(card.getByText("1 article à sortir")).toBeVisible();
+    await expect(card.getByText("2 art.")).toBeVisible();
+    await expect(card).not.toContainText("Valeur");
+    // Petite, sur la ligne de « Nouvel article », à sa droite et de sa hauteur (point 7.6).
     const cardBox = (await card.boundingBox())!;
     const newBox = (await page.getByRole("link", { name: "Nouvel article" }).boundingBox())!;
-    const receiveBox = (await page
-      .getByRole("link", { name: "Recevoir une livraison" })
-      .boundingBox())!;
-    expect(cardBox.y).toBeGreaterThan(newBox.y);
-    expect(cardBox.y).toBeLessThan(receiveBox.y);
+    expect(Math.abs(cardBox.y - newBox.y)).toBeLessThan(2);
+    expect(cardBox.x).toBeGreaterThan(newBox.x + newBox.width);
+    expect(Math.abs(cardBox.height - newBox.height)).toBeLessThan(2);
     expect(cardBox.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
+    await page.mouse.move(0, 0);
     await page.screenshot({ path: `${dir}/stock-boutique.png` });
     const riceRow = page.getByRole("link", { name: new RegExp(rice.name) }).first();
     await expect(riceRow.getByText("+ 6 au dépôt")).toBeVisible();
@@ -332,6 +332,15 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(oilRow.getByText("En boutique : 8")).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
+    // « Recevoir au dépôt » et « Corriger le dépôt » côte à côte, de même hauteur.
+    const receiveAt = (await page.getByRole("link", { name: "Recevoir au dépôt" }).boundingBox())!;
+    const adjustAt = (await page.getByRole("link", { name: "Corriger le dépôt" }).boundingBox())!;
+    expect(Math.abs(receiveAt.y - adjustAt.y)).toBeLessThan(2);
+    expect(adjustAt.x).toBeGreaterThan(receiveAt.x);
+    // Chacun sur une seule ligne de texte.
+    expect(Math.abs(receiveAt.height - adjustAt.height)).toBeLessThan(2);
+    expect(receiveAt.height).toBeLessThan(60);
+    await page.mouse.move(0, 0);
     await page.screenshot({ path: `${dir}/page-depot.png` });
 
     // Transférer vers la boutique, puis retour à la page Dépôt, chiffres à jour.

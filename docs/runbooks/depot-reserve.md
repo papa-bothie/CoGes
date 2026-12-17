@@ -59,9 +59,10 @@ Transférer), et tous les articles. Sous le titre, la ligne dit le total des deu
   d'alerte.
 - Les articles à sortir du dépôt sont groupés en tête sous « À sortir du dépôt (N) », avec
   « Sortir du dépôt » (le transfert, l'article déjà sur la liste).
-- **La carte Dépôt**, ambre, sous « Nouvel article » : « 3 articles · 16 unités · Valeur
-  9 600 F » (la valeur pour qui voit les coûts) et « 1 article à sortir » s'il y en a.
-  Toute la carte ouvre la page Dépôt.
+- **La carte Dépôt**, petite et ambre, à droite de « Nouvel article » et de sa hauteur :
+  « Dépôt », le nombre d'articles (« 2 art. ») et, en pastille ronde, le nombre d'articles
+  à sortir s'il y en a. Toute la carte ouvre la page Dépôt, où sont les unités et la
+  valeur.
 
 L'ambre est la couleur du dépôt et de lui seul : il se distingue de l'orange des boutons
 principaux (« Nouvel article », « Transférer vers la boutique »).
@@ -69,8 +70,8 @@ principaux (« Nouvel article », « Transférer vers la boutique »).
 ## La page Dépôt
 
 `/inventory/depot` : en-tête ambre (« ← Stock », « Dépôt », articles · unités · valeur),
-**« Transférer vers la boutique »** en évidence, puis « Recevoir au dépôt » et « Corriger le
-dépôt », qui ouvrent la réception et la correction avec « Au dépôt » déjà choisi. La liste
+**« Transférer vers la boutique »** en évidence, puis, côte à côte, « Recevoir au dépôt » et
+« Corriger le dépôt », qui ouvrent la réception et la correction avec « Au dépôt » déjà choisi. La liste
 ne montre que ce que contient le dépôt : « Au dépôt : 30 sacs » en grand, « En boutique :
 8 » en petit et en vert ; recherche, tri par quantité ou par nom. Toucher une ligne ouvre la
 fiche de l'article (son lien de retour ramène au dépôt). Après un transfert lancé d'ici, on

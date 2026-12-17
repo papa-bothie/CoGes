@@ -176,18 +176,25 @@ export function DepotView() {
                 </Link>
               )}
               {canFill && (
-                <Can permission={{ allOf: ["inventory:create", "debts:create"] }}>
-                  <SecondaryLink href={`/inventory/receive?place=reserve&${FROM}`}>
-                    {p.receive}
-                  </SecondaryLink>
-                </Can>
-              )}
-              {canFill && (
-                <Can permission="inventory:create">
-                  <SecondaryLink href={`/inventory/adjust?place=reserve&${FROM}`}>
-                    {p.adjust}
-                  </SecondaryLink>
-                </Can>
+                // Côte à côte, sur une ligne et du même style (point 7.6).
+                <div className="flex w-full gap-3">
+                  <Can permission={{ allOf: ["inventory:create", "debts:create"] }}>
+                    <SecondaryLink
+                      href={`/inventory/receive?place=reserve&${FROM}`}
+                      className="min-w-0 flex-1 px-2 text-[15px] whitespace-nowrap"
+                    >
+                      {p.receive}
+                    </SecondaryLink>
+                  </Can>
+                  <Can permission="inventory:create">
+                    <SecondaryLink
+                      href={`/inventory/adjust?place=reserve&${FROM}`}
+                      className="min-w-0 flex-1 px-2 text-[15px] whitespace-nowrap"
+                    >
+                      {p.adjust}
+                    </SecondaryLink>
+                  </Can>
+                </div>
               )}
               {/* F3 : « Exporter en PDF » pour le dépôt seul viendra ici. */}
             </div>

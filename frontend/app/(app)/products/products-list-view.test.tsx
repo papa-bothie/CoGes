@@ -220,45 +220,41 @@ describe("Stock : l'écran est la boutique (point 7.1)", () => {
   });
 });
 
-describe("Stock : la carte Dépôt (point 7.2)", () => {
-  it("ses chiffres, son alerte et son lien, entre « Nouvel article » et les raccourcis", async () => {
+describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
+  it("petite, à côté de « Nouvel article » : « Dépôt », « 1 art. » et la pastille à sortir", async () => {
     renderWithClient(<ProductsListView />);
     const card = await screen.findByRole("link", { name: d.card.name(1, 1) });
     expect(card).toHaveAttribute("href", "/inventory/depot");
     expect(card).toHaveClass("bg-depot");
     expect(card).toHaveTextContent(d.card.title);
-    expect(await within(card).findByText(/1 article · 30 unités/)).toBeInTheDocument();
-    expect(card).toHaveTextContent(/Valeur 420\s000/);
-    expect(card).toHaveTextContent(d.card.toMove(1));
+    expect(await within(card).findByText(d.card.short(1))).toBeInTheDocument();
+    // Unités et valeur restent sur la page Dépôt.
+    expect(card).not.toHaveTextContent("unités");
+    expect(card).not.toHaveTextContent("Valeur");
     const newArticle = screen.getByRole("link", { name: labels.stockScreens.list.newArticle });
-    const receive = screen.getByRole("link", { name: /Recevoir une livraison/ });
+    // Même rangée que « Nouvel article », à sa droite, avant les raccourcis.
+    expect(card.parentElement).toBe(newArticle.parentElement);
     expect(follows(newArticle, card)).toBe(true);
-    expect(follows(card, receive)).toBe(true);
+    expect(follows(card, screen.getByRole("link", { name: /Recevoir une livraison/ }))).toBe(true);
   });
 
-  it("sans valeur pour qui ne voit pas les coûts, sans alerte s'il n'y a rien à sortir", async () => {
-    vi.mocked(api.GET).mockImplementation((async (
-      path: string,
-      init?: { params?: { query?: Record<string, unknown> } },
-    ) => {
-      if (path === "/api/v1/inventory/stock/summary") {
-        return {
-          product_count: 1,
-          stock_value: null,
-          incomplete_count: 0,
-          low_count: 0,
-          out_count: 0,
-          to_move_count: 0,
-          place_qty: init?.params?.query?.location ? "30.000" : null,
-        };
-      }
-      return { items: [], page: 1, page_size: 50, total: 0 };
-    }) as never);
+  it("sans article à sortir, pas de pastille", async () => {
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/inventory/stock/summary"
+        ? {
+            product_count: 2,
+            stock_value: null,
+            incomplete_count: 0,
+            low_count: 0,
+            out_count: 0,
+            to_move_count: 0,
+            place_qty: "30.000",
+          }
+        : { items: [], page: 1, page_size: 50, total: 0 }) as never);
     renderWithClient(<ProductsListView />);
-    const card = await screen.findByRole("link", { name: d.card.name(1, 0) });
-    await within(card).findByText(/30 unités/);
-    expect(card).not.toHaveTextContent("Valeur");
-    expect(card).not.toHaveTextContent("à sortir");
+    const card = await screen.findByRole("link", { name: d.card.name(2, 0) });
+    expect(await within(card).findByText(d.card.short(2))).toBeInTheDocument();
+    expect(card.textContent).toBe(`${d.card.title}${d.card.short(2)}`);
   });
 
   it("Business sans dépôt activé : ni carte, ni étiquette ; la carte d'activation au gérant", async () => {

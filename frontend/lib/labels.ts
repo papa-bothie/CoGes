@@ -2881,6 +2881,7 @@ export const labels = {
     value: (amount: string) => `Valeur ${amount}`,
     card: {
       title: "Dépôt",
+      short: (count: number) => `${count} art.`,
       toMove: (count: number) => `${count} ${count > 1 ? "articles" : "article"} à sortir`,
       name: (count: number, toMove: number) =>
         `Dépôt : ${count} ${count > 1 ? "articles" : "article"}${

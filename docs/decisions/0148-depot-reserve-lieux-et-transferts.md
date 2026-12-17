@@ -257,6 +257,14 @@ boutique » sur l'écran Stock (points 2 et 5 en partie)**. `StockPlaceTabs`, la
    invalidées). La fiche article montre « En boutique 8 · Au dépôt 30 · Total 38 » avec
    icône et couleur de chaque lieu, et son retour suit `?from=`.
 
+6. **Carte plus petite** (point 7.6, après les captures) : elle se place sur la ligne de
+   « Nouvel article », à sa droite et de sa hauteur (60 px), à sa largeur naturelle (sous
+   le bouton si la place manque, jamais pleine largeur) : icône carton, « Dépôt », « 2
+   art. », et le nombre d'articles à sortir en pastille ronde, au style de la pastille des
+   alertes (`aria-hidden`, le nom accessible dit tout). Unités et valeur ne sont plus que
+   dans l'en-tête de la page Dépôt. Sur cette page, « Recevoir au dépôt » et « Corriger le
+   dépôt » sont côte à côte, sur une ligne, du même style.
+
 Tests : `test_stock_locations_screens.py` (la boutique liste tout, tri par quantité,
 `sort` refusé hors liste), Vitest de l'écran Stock, de la page Dépôt, du transfert (retour
 au dépôt), de la livraison et de la correction préréglées ; e2e `depot-reserve.spec.ts` à

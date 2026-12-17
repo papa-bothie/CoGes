@@ -3,14 +3,12 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
-  ChevronRight,
   Loader2,
   Menu,
   Package,
   Plus,
   Search,
   SlidersVertical,
-  TriangleAlert,
   Truck,
   X,
 } from "lucide-react";
@@ -344,18 +342,27 @@ export function ProductsListView() {
             </p>
           )}
         </div>
-        <Can permission="products:create">
-          <Link
-            href="/products/new"
-            className={cn(
-              "inline-flex min-h-[60px] items-center gap-2.5 rounded-bouton bg-stock px-[22px] text-[19px] font-bold text-primary-foreground",
-              "outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50",
-            )}
-          >
-            <Plus className="size-6" aria-hidden />
-            {t.newArticle}
-          </Link>
-        </Can>
+        {/* « Nouvel article » et, à sa droite, la petite carte Dépôt (point 7.6). */}
+        <div className="flex flex-wrap items-stretch gap-3">
+          <Can permission="products:create">
+            <Link
+              href="/products/new"
+              className={cn(
+                "inline-flex min-h-[60px] items-center gap-2.5 rounded-bouton bg-stock px-[22px] text-[19px] font-bold text-primary-foreground",
+                "outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50",
+              )}
+            >
+              <Plus className="size-6" aria-hidden />
+              {t.newArticle}
+            </Link>
+          </Can>
+          {atStore && (
+            <DepotCard
+              count={reserveSummary.data?.product_count}
+              toMove={counts?.to_move_count ?? 0}
+            />
+          )}
+        </div>
       </div>
 
       {places.emptyOnly && places.leftInReserve > 0 && (
@@ -411,14 +418,6 @@ export function ProductsListView() {
             <X className="size-5" aria-hidden />
           </button>
         </section>
-      )}
-
-      {atStore && (
-        <DepotCard
-          summary={reserveSummary.data}
-          toMove={counts?.to_move_count ?? 0}
-          currency={currency}
-        />
       )}
 
       <Can permission="inventory:create">
@@ -535,50 +534,37 @@ export function ProductsListView() {
 }
 
 /**
- * La carte Dépôt (prompt 49, point 7.2) : un lieu, pas un raccourci. Fond ambre plein, la
- * seule carte colorée de l'écran ; toute la carte mène à la page Dépôt.
+ * La carte Dépôt (prompt 49, points 7.2 et 7.6) : un lieu, pas un raccourci. Petite, à côté
+ * de « Nouvel article » et de sa hauteur, fond ambre (la seule carte colorée de l'écran) ;
+ * le nombre d'articles en petit, et en pastille ceux à sortir. Unités et valeur sont sur la
+ * page Dépôt.
  */
-function DepotCard({
-  summary,
-  toMove,
-  currency,
-}: {
-  summary: Schemas["StockSummary"] | undefined;
-  toMove: number;
-  currency: string;
-}) {
-  const count = summary?.product_count ?? 0;
+function DepotCard({ count, toMove }: { count: number | undefined; toMove: number }) {
   return (
     <Link
       href={DEPOT_PATH}
-      aria-label={d.card.name(count, toMove)}
+      aria-label={d.card.name(count ?? 0, toMove)}
       className={cn(
-        "flex min-h-24 items-center gap-4 rounded-carte bg-depot px-5 py-4 text-sur-depot",
+        "relative inline-flex min-h-[60px] items-center gap-2 rounded-bouton bg-depot py-1.5 pr-3.5 pl-3 text-sur-depot",
         "outline-none hover:bg-depot/90 focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
     >
-      <Package className="size-11 shrink-0" strokeWidth={1.75} aria-hidden />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-libelle font-extrabold tracking-[0.08em] uppercase">
-          {d.card.title}
+      <Package className="size-6 shrink-0" strokeWidth={2} aria-hidden />
+      <span className="flex flex-col leading-tight">
+        <span className="text-[17px] font-extrabold">{d.card.title}</span>
+        <span className="text-petit numeric">
+          {count === undefined ? " " : d.card.short(count)}
         </span>
-        <span className="numeric">
-          {summary ? d.summary(count, formatQty(summary.place_qty ?? "0")) : " "}
-        </span>
-        {/* La valeur sur sa ligne : à 360 px, jamais coupée après le point. */}
-        {summary?.stock_value && (
-          <span className="font-bold numeric">
-            {d.value(formatAmount(summary.stock_value, currency))}
-          </span>
-        )}
-        {toMove > 0 && (
-          <span className="inline-flex items-center gap-1.5 font-bold">
-            <TriangleAlert className="size-4" aria-hidden />
-            {d.card.toMove(toMove)}
-          </span>
-        )}
       </span>
-      <ChevronRight className="size-7 shrink-0" aria-hidden />
+      {toMove > 0 && (
+        // Comme la pastille des alertes : le nombre à sortir, dit en entier dans le nom.
+        <span
+          aria-hidden
+          className="absolute -top-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full bg-stock px-1 text-mini leading-none font-extrabold numeric text-primary-foreground ring-2 ring-background"
+        >
+          {toMove}
+        </span>
+      )}
     </Link>
   );
 }
