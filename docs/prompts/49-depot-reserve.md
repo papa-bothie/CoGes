@@ -203,3 +203,44 @@ d'une réserve, seconde boutique (caisse et ventes propres), transferts entre bo
 - Accessibilité : `role="tablist"` / `tab` / `tabpanel`, flèches gauche/droite, `aria-selected`, nom accessible avec le nombre d'articles.
 - Boutique sans dépôt (Pro ou Business non activé) : aucune barre d'onglets, l'écran reste tel qu'aujourd'hui.
 - Tests : Vitest (onglets, pastilles, choix retenu), e2e à 360 px en clair et en sombre avec axe, et capture de la barre pour le propriétaire.
+
+## Amendement du propriétaire (17 décembre 2026, fin) : point 7, une page Dépôt au lieu des onglets — à faire dans F2 avant sa fusion
+
+Après essai, le propriétaire ne veut ni des onglets ni des raccourcis repoussés sous la liste. **Le point 7 remplace le point 6 en entier et la partie « vue d'un lieu » du point 4.** Le reste de F2 ne change pas : les mots « En boutique / Au dépôt », le transfert, les seuils, l'alerte, le point 5 (boutique Pro), le calcul côté serveur du résumé d'un lieu (réutilisé ici).
+
+**7.1 L'écran Stock redevient la boutique** (boutique Business avec dépôt actif ; sans dépôt, l'écran reste exactement celui d'avant F2)
+
+- Plus de barre d'onglets « Tout · En boutique · Au dépôt ».
+- Les grandes cartes de raccourcis (Recevoir une livraison, Corriger le stock, Gérer les rayons, Transférer) **reviennent en haut, au-dessus de la liste**, dans l'ordre et l'apparence d'avant.
+- À côté du titre « Stock », une petite étiquette verte « 🏪 Boutique ». La ligne « Au total (boutique + dépôt) : N articles · X F » reste.
+- Liste : tous les articles, comme avant. Le **chiffre principal est la quantité en boutique** (« En boutique : 8 sacs ») ; si l'article a du stock au dépôt, une mention en petit couleur dépôt « + 30 au dépôt ». Niveau, couleur et filtres « À surveiller », etc. se calculent sur la boutique (seuil boutique, sinon seuil de l'article).
+- Le groupe « À sortir du dépôt (N) » reste en tête de la liste, avec « Sortir du dépôt » sur chaque ligne.
+
+**7.2 La carte Dépôt : un lieu, pas un raccourci**
+
+- Placée **sous « Nouvel article » et au-dessus des raccourcis**, pleine largeur.
+- **Fond ambre plein** (la seule carte colorée de l'écran ; les raccourcis restent blancs), grande icône carton, titre « DÉPÔT », chevron ›.
+- Contenu à jour : « 3 articles · 16 unités · Valeur 9 600 F » (la valeur seulement pour qui voit les coûts, ADR 0137), et « ⚠ 1 article à sortir » s'il y en a.
+- Toute la carte est un lien vers la page Dépôt (`/inventory/depot` ou nom équivalent), nom accessible complet (« Dépôt : 3 articles, 1 à sortir, ouvrir »), cible tactile pleine.
+- **Couleur dépôt distincte de l'orange des boutons principaux** (« Nouvel article », « Transférer vers la boutique » ne doivent pas se confondre avec le dépôt) : un jeton dédié, ambre ou terre, contraste AA en clair et en sombre. Cette couleur est réservée au dépôt partout (carte, page, « + 30 au dépôt », fiche article, transferts).
+- Boutique Pro : pas de carte Dépôt, seulement la petite carte du point 5.
+
+**7.3 La page Dépôt**
+
+- En-tête **ambre sur toute la largeur** : « ← Stock », titre « Dépôt », résumé (articles · unités · valeur).
+- Bouton principal **« Transférer vers la boutique »** ; à côté, plus discrets : « Recevoir au dépôt » (ouvre la réception avec le lieu « Au dépôt » déjà choisi) et « Corriger le dépôt » (ouvre la correction avec « Au dépôt » déjà choisi).
+- Liste : **seulement les articles présents au dépôt**. Chiffre principal « Au dépôt : 30 sacs », en petit et en vert « En boutique : 8 ». Recherche et tri. Toucher une ligne ouvre **la même fiche article** que depuis Stock.
+- État vide : « Le dépôt est vide » + « Recevoir au dépôt ».
+- Boutique repassée sur Pro avec un dépôt non vide : la page reste accessible, seul « Transférer vers la boutique » est proposé (règle F1), avec le bandeau existant.
+- F3 y ajoutera « Exporter en PDF » pour le dépôt seul (prévoir la place).
+
+**7.4 Liens entre les deux**
+
+- Fiche article : « En boutique 8 · Au dépôt 30 · Total 38 », chaque lieu avec son icône et sa couleur.
+- Après un transfert lancé depuis la page Dépôt, retour à la page Dépôt avec le message de confirmation ; les chiffres de la carte Dépôt et de Stock sont à jour au retour.
+
+**7.5 Tests et captures**
+
+- Vitest : étiquette « Boutique », carte Dépôt (chiffres, alerte, lien, absente en Pro et sans dépôt), chiffre principal = boutique et « + N au dépôt », page Dépôt (liste limitée au dépôt, état vide, boutons préremplis).
+- e2e à 360 px, clair et sombre, avec axe : Stock → carte Dépôt → page Dépôt → Transférer vers la boutique → retour, chiffres à jour ; boutique Pro ; boutique repassée sur Pro.
+- Captures pour le propriétaire : stock-boutique.png, page-depot.png, page-depot-vide.png, fiche-article-lieux.png, stock-pro.png (clair et sombre).
