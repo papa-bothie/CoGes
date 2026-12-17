@@ -91,12 +91,12 @@ beforeEach(() => {
 });
 
 describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
-  it("montre avant de valider ce qui restera de chaque côté, puis envoie Réserve → Magasin", async () => {
+  it("montre avant de valider ce qui restera de chaque côté, puis envoie du dépôt vers la boutique", async () => {
     renderWithClient(<TransferForm productId="riz" />);
     const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
-    expect(screen.getByText("Réserve → Magasin")).toBeInTheDocument();
+    expect(screen.getByText("Dépôt → Boutique")).toBeInTheDocument();
     await userEvent.type(field, "5");
-    expect(screen.getByText("Réserve 30 → 25, Magasin 8 → 13")).toBeInTheDocument();
+    expect(screen.getByText("Dépôt 30 → 25, Boutique 8 → 13")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: t.submit }));
     expect(api.POST).toHaveBeenCalledWith(
@@ -118,17 +118,17 @@ describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
     renderWithClient(<TransferForm productId="riz" />);
     const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
     await userEvent.click(screen.getByRole("button", { name: t.swap }));
-    expect(screen.getByText("Magasin → Réserve")).toBeInTheDocument();
+    expect(screen.getByText("Boutique → Dépôt")).toBeInTheDocument();
     await userEvent.type(field, "9");
-    expect(screen.getByText(/Il n'en reste que 8 sacs dans le magasin/)).toBeInTheDocument();
+    expect(screen.getByText(/Il n'en reste que 8 sacs en boutique/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.submit })).toBeDisabled();
   });
 
-  it("repassée sur Pro : seulement Réserve → Magasin, sans bouton pour inverser", async () => {
+  it("repassée sur Pro : seulement du dépôt vers la boutique, sans bouton pour inverser", async () => {
     business({ canUseReserve: false, emptyOnly: true, leftInReserve: 1 });
     renderWithClient(<TransferForm productId="riz" />);
     await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
-    expect(screen.getByText("Réserve → Magasin")).toBeInTheDocument();
+    expect(screen.getByText("Dépôt → Boutique")).toBeInTheDocument();
     expect(screen.getByText(t.emptyOnly)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.swap })).toBeNull();
   });

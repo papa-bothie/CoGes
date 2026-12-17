@@ -1,10 +1,11 @@
 /**
- * Le dépôt-réserve côté écran (prompt 49, F2, ADR 0148) : le Magasin, d'où l'on vend, et
- * une Réserve, Business seulement. Le serveur tient les quantités et refuse ce que l'offre
+ * Le dépôt-réserve côté écran (prompt 49, F2, ADR 0148) : la boutique (`store`), d’où l’on vend, et
+ * le dépôt (`reserve`), Business seulement. Le serveur tient les quantités et refuse ce que l'offre
  * ne permet pas ; ces fonctions ne font que les lire et préparer l'aperçu d'un transfert.
  */
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, subtractDecimal, addDecimal } from "@/lib/decimal";
+import { labels } from "@/lib/labels";
 import { hasFeature } from "@/lib/offres";
 
 export type Place = Schemas["LocationKind"];
@@ -80,6 +81,11 @@ export function missingFromReserve(
   return compareDecimal(inReserve, missing) === -1 ? null : missing;
 }
 
+/** « En boutique » / « Au dépôt » : le lieu dit comme un endroit (amendement du 17 décembre). */
+export function placeIn(place: Place): string {
+  return place === "store" ? labels.depot.inStore : labels.depot.inReserve;
+}
+
 const LAST_PLACE_KEY = "coges:delivery-place";
 
 /** Le dernier lieu choisi pour une livraison, proposé la fois suivante. */
@@ -128,4 +134,45 @@ export function reserveOfferFrom(error: unknown): ReserveOffer | null {
   const storeLeft = compareDecimal(available, "0") === 1 ? available : "0";
   const missing = missingFromReserve(requested, storeLeft, in_reserve);
   return missing ? { productId: product_id, missing } : null;
+}
+
+const STOCK_TAB_KEY = "coges:stock-place";
+
+/** L'onglet du Stock choisi la dernière fois (« Tout » à la première visite). */
+export function lastStockTab(): Place | "all" | null {
+  try {
+    const value = window.localStorage.getItem(STOCK_TAB_KEY);
+    return value === "all" || value === "store" || value === "reserve" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberStockTab(tab: Place | "all"): void {
+  try {
+    window.localStorage.setItem(STOCK_TAB_KEY, tab);
+  } catch {
+    // Stockage refusé : l'adresse de la page garde encore le choix.
+  }
+}
+
+const PRO_CARD_KEY = "coges:depot-pro-card";
+/** La carte « Vous avez un dépôt ? » masquée ne revient pas avant 30 jours. */
+export const PRO_CARD_QUIET_DAYS = 30;
+
+export function proCardHidden(now: Date = new Date()): boolean {
+  try {
+    const value = Number(window.localStorage.getItem(PRO_CARD_KEY));
+    return value > 0 && now.getTime() - value < PRO_CARD_QUIET_DAYS * 86_400_000;
+  } catch {
+    return false;
+  }
+}
+
+export function hideProCard(now: Date = new Date()): void {
+  try {
+    window.localStorage.setItem(PRO_CARD_KEY, String(now.getTime()));
+  } catch {
+    // Stockage refusé : la carte reviendra, sans gêner.
+  }
 }

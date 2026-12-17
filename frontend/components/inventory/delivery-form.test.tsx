@@ -177,10 +177,10 @@ describe("Recevoir une livraison : où la ranger (prompt 49, F2)", { timeout: 20
     window.localStorage.setItem("coges:delivery-place", "reserve");
     renderWithClient(<DeliveryForm />);
     const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
-    const reserve = within(group).getByRole("button", { name: "Réserve" });
+    const reserve = within(group).getByRole("button", { name: "Au dépôt" });
     expect(reserve).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(within(group).getByRole("button", { name: "Magasin" }));
-    expect(within(group).getByRole("button", { name: "Magasin" })).toHaveAttribute(
+    await userEvent.click(within(group).getByRole("button", { name: "En boutique" }));
+    expect(within(group).getByRole("button", { name: "En boutique" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

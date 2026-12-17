@@ -39,7 +39,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, parseDecimalInput, subtractDecimal } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { placeQty, type Place } from "@/lib/locations";
+import { placeIn, placeQty, type Place } from "@/lib/locations";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -352,7 +352,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
                           setDone(null);
                         }}
                       >
-                        {labels.depot[value]}{" "}
+                        {placeIn(value)}{" "}
                         <span className="numeric">{formatQty(placeQty(line, value))}</span>
                       </Chip>
                     ))}

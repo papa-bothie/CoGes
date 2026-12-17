@@ -2851,37 +2851,70 @@ export const labels = {
       subtitle: "Vitrine de développement : chaque composant et ses états.",
     },
   },
-  /** Le dépôt-réserve (prompt 49, F2, ADR 0148) : Magasin, Réserve, transferts. */
+  /**
+   * Le dépôt-réserve (prompt 49, F2, ADR 0148) : la boutique, d'où l'on vend, et le dépôt.
+   * Mots du propriétaire (amendement du 17 décembre) : « En boutique » / « Au dépôt » pour
+   * les lieux, jamais « magasin » ni « réserve » ; « Boutique » seul seulement à côté de
+   * « Dépôt » (pastilles, sens d'un transfert), là où il ne peut pas désigner l'entreprise.
+   */
   depot: {
-    store: "Magasin",
-    reserve: "Réserve",
+    store: "Boutique",
+    reserve: "Dépôt",
+    inStore: "En boutique",
+    inReserve: "Au dépôt",
     places: (store: string, reserve: string, total: string) =>
-      `Magasin ${store} · Réserve ${reserve} · Total ${total}`,
-    placeFilters: "Lieu",
-    allPlaces: "Tous",
+      `En boutique ${store} · Au dépôt ${reserve} · Total ${total}`,
+    pill: (place: string, qty: string) => `${place} ${qty}`,
+    total: (qty: string) => `Total ${qty}`,
+    placeQty: (place: string, qty: string) => `${place} : ${qty}`,
+    empty: "Vide",
     transferShortcut: "Transférer",
+    tabs: {
+      label: "Où est le stock",
+      all: "Tout",
+      count: (count: number) => `${count} ${count > 1 ? "articles" : "article"}`,
+      name: (place: string, count: number, alerts: number, alertText: string) =>
+        `${place}, ${count} ${count > 1 ? "articles" : "article"}${alerts > 0 ? `, ${alerts} ${alertText}` : ""}`,
+      toOrder: "à commander",
+      toMove: "à sortir du dépôt",
+    },
+    band: {
+      summary: (count: number, qty: string) =>
+        `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
+      value: (place: string, amount: string) => `Valeur ${place.toLowerCase()} : ${amount}`,
+      toStore: "Transférer vers la boutique",
+      empty: (place: string) => `Rien ${place.toLowerCase()} pour l'instant.`,
+    },
+    moveOut: "Sortir du dépôt",
+    moveOutLabel: (name: string) => `Sortir ${name} du dépôt`,
     activateCard: {
-      title: "Activer la réserve",
-      text: "Rangez une partie de la marchandise en réserve, et vendez depuis le magasin.",
+      title: "Activer le dépôt",
+      text: "Rangez une partie de la marchandise au dépôt, et vendez depuis la boutique.",
       link: "Voir le réglage",
     },
+    proCard: {
+      title: "Vous avez un dépôt ?",
+      text: "Suivez ce qui est en boutique et au dépôt avec Business.",
+      link: "Voir l'offre Business",
+      dismiss: "Masquer ce conseil",
+    },
     downgraded: (count: number) =>
-      `Votre réserve contient encore ${count} ${count > 1 ? "articles" : "article"} : transférez-les vers le magasin.`,
-    downgradedAction: "Transférer vers le magasin",
+      `Votre dépôt contient encore ${count} ${count > 1 ? "articles" : "article"} : transférez-les vers la boutique.`,
+    downgradedAction: "Transférer vers la boutique",
     settings: {
-      title: "Réserve",
-      text: "Avec une réserve, CoGes compte votre stock à deux endroits : le magasin, d'où l'on vend, et la réserve. Chaque livraison va où vous voulez, et vous sortez la marchandise de la réserve quand il le faut. Le total, le prix d'achat moyen et la valeur ne changent pas.",
-      activate: "Activer la réserve",
+      title: "Dépôt",
+      text: "Avec un dépôt, CoGes compte votre stock à deux endroits : en boutique, d'où l'on vend, et au dépôt. Chaque livraison va où vous voulez, et vous sortez la marchandise du dépôt quand il le faut. Le total, le prix d'achat moyen et la valeur ne changent pas.",
+      proText: "Rangez votre stock en boutique et au dépôt, transférez en un geste.",
+      upgrade: "Passer à Business",
+      activate: "Activer le dépôt",
       activating: "Activation…",
-      active: "La réserve est activée.",
-      business: "Disponible avec l'offre Business.",
-      seeOffers: "Voir les offres",
+      active: "Le dépôt est activé.",
       emptyOnly:
-        "Votre offre ne permet plus de ranger en réserve : vous pouvez seulement la vider vers le magasin.",
+        "Votre offre ne permet plus de ranger au dépôt : vous pouvez seulement le vider vers la boutique.",
     },
     transfer: {
       title: "Transférer",
-      subtitle: "Déplacer de la marchandise entre la réserve et le magasin.",
+      subtitle: "Déplacer de la marchandise entre le dépôt et la boutique.",
       back: "Stock",
       from: "De",
       to: "Vers",
@@ -2899,13 +2932,13 @@ export const labels = {
         toBefore: string,
         toAfter: string,
       ) => `${from} ${fromBefore} → ${fromAfter}, ${to} ${toBefore} → ${toAfter}`,
-      short: (place: string, qty: string) => `Il n'en reste que ${qty} dans ${place}.`,
+      short: (place: string, qty: string) => `Il n'en reste que ${qty} ${place.toLowerCase()}.`,
       note: "Note (facultatif)",
       submit: "Transférer",
       submitting: "Transfert…",
       done: "Transfert enregistré.",
-      emptyOnly: "Votre offre permet seulement de vider la réserve vers le magasin.",
-      noReserve: "Activez d'abord la réserve dans les réglages de la boutique.",
+      emptyOnly: "Votre offre permet seulement de vider le dépôt vers la boutique.",
+      noReserve: "Activez d'abord le dépôt dans les réglages de la boutique.",
       history: "Derniers transferts",
       historyEmpty: "Aucun transfert pour l'instant.",
       historyLine: (who: string | null, when: string) => (who ? `${who} · ${when}` : when),
@@ -2914,24 +2947,25 @@ export const labels = {
     sale: {
       move: (qty: string) => `Transférer ${qty} et continuer`,
       moving: "Transfert…",
-      askManager: "Prévenez le gérant pour sortir la marchandise de la réserve.",
+      askManager: "Prévenez le gérant pour sortir la marchandise du dépôt.",
     },
     receive: {
       question: "Où rangez-vous cette livraison ?",
-      recap: (place: string) => `Rangée : ${place}`,
+      recap: (place: string) => `Rangée : ${place.toLowerCase()}`,
     },
     adjust: {
       question: "Où se trouve la marchandise ?",
     },
     sheet: {
       title: "Où est le stock",
-      storePoint: "Seuil magasin",
+      storePoint: "Seuil en boutique",
       storePointHelp:
-        "Facultatif. Sous ce nombre au magasin, CoGes vous dit de sortir de la réserve.",
-      storePointNone: "Pas de seuil magasin",
+        "Facultatif. Sous ce nombre en boutique, CoGes vous dit de sortir la marchandise du dépôt.",
+      storePointNone: "Pas de seuil en boutique",
     },
     alert: {
       action: "Transférer",
     },
+    planLocked: "Disponible avec Business.",
   },
 } as const;

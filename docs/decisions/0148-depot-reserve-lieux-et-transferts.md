@@ -165,3 +165,46 @@ transfert de plusieurs articles débordait à 360 px : `numeric` interdit le ret
 ligne). L'alerte
 elle-même n'a pas de parcours e2e (l'API des parcours tourne sans worker) : elle est prouvée
 par la suite backend (`test_stock_locations_screens.py`) et par Vitest (lien et action).
+
+## Amendement du propriétaire (2026-12-17), dans F2
+
+Ajout seulement ; les décisions ci-dessus restent vraies sous leurs anciens noms.
+
+1. **Mots affichés** : « En boutique » / « Au dépôt » (« Boutique » et « Dépôt » seuls
+   seulement côte à côte, sens d'un transfert et pastilles) ; réglage « Activer le dépôt »,
+   alerte « À sortir du dépôt », « Seuil en boutique », refus de vente « Il n'en reste plus
+   en boutique. 12 sacs au dépôt. ». Les codes (`store`, `reserve`), les tables, les routes,
+   le nom rangé en base (`stock_locations.name`, jamais affiché : l'écran dit le lieu par son
+   `kind`) et les ADR ne changent pas. Deux tests l'imposent :
+   `frontend/lib/depot-vocabulary.test.ts` (libellés et chaînes des écrans) et
+   `backend/tests/unit/test_depot_vocabulary.py` (chaînes du serveur hors docstrings), avec
+   leurs exceptions commentées (« réserves » d'un bon de livraison, « magasin
+   d'applications »). `FEATURE_LABELS.physical_inventory` devient « Inventaire du stock
+   (bientôt) ».
+2. **La vue d'un lieu** (point 4) : `GET /inventory/stock?location=` rend `place_qty`,
+   `place_status` (en boutique contre `store_reorder_point`, sinon `reorder_point` ; au dépôt,
+   vide ou pas) et `place_level` (quantité du lieu sur le même plus haut des 90 jours) ;
+   `status` filtre et trie sur le lieu ; `status` de la ligne garde l'état du total. Chaque
+   ligne d'une boutique avec dépôt porte `to_move` (la règle de l'alerte). La vue « En
+   boutique » liste aussi les articles vides en boutique que le dépôt garde (`to_move`),
+   pour que la pastille de l'onglet et ses lignes « Sortir du dépôt » se correspondent ;
+   « Au dépôt » ne liste que ce qu'il contient. `GET /inventory/stock/summary?location=`
+   rend le résumé du lieu (`product_count`, `place_qty`, `stock_value` = quantité du lieu ×
+   coût moyen, masquée comme la valeur totale, ADR 0137) ; sans `location`,
+   `to_move_count` (`null` sans dépôt).
+3. **Boutique Pro** (point 5) : bloc « Dépôt » des réglages avec le badge « Business » et
+   « Passer à Business » vers « Mon abonnement » ; carte « Vous avez un dépôt ? » sur le
+   Stock, gérant seulement, masquée 30 jours (`coges:depot-pro-card`, navigateur) ;
+   `plan_feature_required` toujours dit « Disponible avec Business. » (`errorMessage`).
+4. **Onglets** (point 6) : `StockPlaceTabs` (`role="tablist"`, flèches, Début, Fin,
+   `aria-selected`, nom accessible avec le nombre d'articles et l'alerte), sous le titre,
+   collée en haut ; boutique en couleur principale (jetons `ventes-*`), dépôt en teinte
+   terre (jetons `stock-*`), toujours icône et mot ; le panneau contient l'en-tête du lieu,
+   les raccourcis, la recherche, les puces et la liste. Choix dans l'adresse (`place`) et
+   dans le navigateur (`coges:stock-place`). Sans dépôt actif : aucun onglet.
+
+Tests : `test_stock_locations_screens.py` (vue d'un lieu, résumé, sans dépôt), Vitest de
+l'écran Stock, du réglage et du vocabulaire, e2e `depot-reserve.spec.ts` (onglets à 360 px
+en clair et en sombre avec axe et captures `docs/design/captures/prompt-49/`, réception
+vue dans « Au dépôt », boutique Pro sans gêne, repassée sur Pro). Le nom des boutiques de
+parcours devient « Parcours dépôt » (`e2e.sh`).

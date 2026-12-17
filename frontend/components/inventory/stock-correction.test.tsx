@@ -130,7 +130,7 @@ describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () 
     renderWithClient(<StockCorrection />);
     await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
     const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
-    await userEvent.click(within(group).getByRole("button", { name: /Réserve/ }));
+    await userEvent.click(within(group).getByRole("button", { name: /Au dépôt/ }));
     expect(screen.getByRole("status")).toHaveTextContent("Après : 9 sacs");
 
     await userEvent.click(screen.getByRole("button", { name: "Valider la correction" }));

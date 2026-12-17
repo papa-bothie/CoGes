@@ -296,8 +296,8 @@ export function ProductDetailView({ productId }: { productId: string }) {
             tone="bg-stock-teinte"
             ink="text-foreground"
             label={labels.depot.sheet.title}
-            value={`${labels.depot.store} ${formatQty(placeQty(line, "store"))}`}
-            detail={`${labels.depot.reserve} ${formatQty(placeQty(line, "reserve"))} · ${
+            value={`${labels.depot.inStore} ${formatQty(placeQty(line, "store"))}`}
+            detail={`${labels.depot.inReserve} ${formatQty(placeQty(line, "reserve"))} · ${
               data.store_reorder_point
                 ? `${labels.depot.sheet.storePoint} ${qtyWithUnit(data.store_reorder_point, data.unit)}`
                 : labels.depot.sheet.storePointNone

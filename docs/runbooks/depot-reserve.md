@@ -1,16 +1,23 @@
-# Dépôt-réserve : activer la réserve, transférer, et ce que voit une boutique repassée sur Pro
+# Le dépôt : l'activer, transférer, et ce que voit une boutique Pro
 
 Pour l'équipe CoGes et le propriétaire. Référence : ADR 0148 (prompt 49, lot F).
 
-> Lot F1 (ce document dans sa première version) : le modèle et l'API seulement, **rien de
-> visible** dans l'application. Les écrans (F2) et les rapports par lieu (F3) compléteront
-> ce guide.
+> Lot F1 : le modèle et l'API. Lot F2 : les écrans, avec les mots et les onglets de
+> l'amendement du 17 décembre 2026. Les rapports et la saisie par lieu (F3) compléteront ce
+> guide.
+
+**Les mots affichés** : le lieu d'où l'on vend se dit **« En boutique »**, l'autre **« Au
+dépôt »** ; « Boutique » et « Dépôt » seuls seulement côte à côte (sens d'un transfert :
+« Dépôt → Boutique »). L'application ne dit plus « magasin » ni « réserve » (un test le
+vérifie, côté écran et côté serveur). En interne, rien ne change : les codes `store` et
+`reserve`, les tables, les routes (`/inventory/locations/reserve`) et les ADR gardent
+« Magasin » et « Réserve ».
 
 ## Ce que c'est
 
-Une boutique Business peut avoir deux lieux de stock : le **Magasin**, d'où l'on vend, et
-une **Réserve**. Le total d'un article (quantité, coût moyen, valeur) ne change pas : il est
-seulement réparti entre les deux lieux. Un seul coût moyen par article pour toute la
+Une boutique Business peut ranger son stock à deux endroits : **en boutique**, d'où l'on
+vend, et **au dépôt**. Le total d'un article (quantité, coût moyen, valeur) ne change pas :
+il est seulement réparti entre les deux. Un seul coût moyen par article pour toute la
 boutique : un transfert ne change ni le total, ni le coût moyen, ni la valeur.
 
 Ce n'est pas une seconde boutique : pas de caisse, de ventes ni de vendeurs propres.
@@ -33,56 +40,82 @@ SELECT s.product_id FROM product_stock s
 
 `make invariants SLUG=<slug>` (base locale) fait les mêmes contrôles, lieux compris.
 
-## Activer la réserve
+## Activer le dépôt
 
-Le gérant d'une boutique Business : **Réglages → Boutique → Réserve → « Activer la
-réserve »** (`POST /api/v1/inventory/locations/reserve`). Tant qu'elle ne l'est pas, une
-carte « Activer la réserve » sur l'écran Stock mène à ce réglage. Une seconde demande ne
-crée rien. Une boutique Pro voit « Disponible avec l'offre Business. » et un lien vers les
-offres.
+Le gérant d'une boutique Business : **Réglages → Boutique → Dépôt → « Activer le dépôt »**
+(`POST /api/v1/inventory/locations/reserve`). Tant qu'il ne l'est pas, une carte « Activer
+le dépôt » sur l'écran Stock mène à ce réglage. Une seconde demande ne crée rien.
 
-Une fois activée : chaque ligne du Stock dit « Magasin 8 · Réserve 30 · Total 38 », les
-filtres « Tous / Magasin / Réserve » montrent les articles présents dans le lieu, la
-livraison demande « Où rangez-vous cette livraison ? » (le dernier choix est proposé), la
-correction demande le lieu, et la fiche article montre les deux quantités et le « Seuil
-magasin » (facultatif, réglé dans « Modifier »).
+## L'écran Stock avec un dépôt
+
+En haut de l'écran, sous le titre, une barre d'onglets **Tout · En boutique · Au dépôt**,
+qui reste visible quand la liste défile. Chaque lieu a son icône (vitrine, carton), sa
+couleur (la couleur principale pour la boutique, la teinte terre du Stock pour le dépôt),
+son nombre d'articles, et une pastille : « Tout » compte les articles à commander, « En
+boutique » ceux à sortir du dépôt. Le choix est dans l'adresse (`/products?place=store` ou
+`reserve`) et retenu dans le navigateur ; à la première visite, « Tout ».
+
+- **Tout** : chaque ligne dit « En boutique 8 · Au dépôt 30 · Total 38 ».
+- **En boutique** : le chiffre principal est la quantité en boutique, le total en petit ;
+  l'état et la barre se lisent au seuil en boutique de l'article (sinon à son seuil
+  d'alerte). Les articles vides en boutique que le dépôt garde y sont aussi, avec « Sortir
+  du dépôt » (le transfert, l'article déjà sur la liste).
+- **Au dépôt** : la quantité au dépôt, sans seuil (pas de puces d'état), et « Transférer
+  vers la boutique » en évidence dans l'en-tête.
+- L'en-tête d'un lieu donne ses articles, sa quantité et, pour qui voit les coûts, sa
+  valeur (quantité du lieu × coût moyen).
+
+Ailleurs : la livraison demande « Où rangez-vous cette livraison ? En boutique / Au dépôt »
+(le dernier choix est proposé), la correction demande le lieu, et la fiche article montre
+les deux quantités et le « Seuil en boutique » (facultatif, réglé dans « Modifier »).
+
+## Ce que voit une boutique Pro
+
+Le dépôt est une possibilité, jamais une gêne :
+
+- **Réglages → Boutique** : le bloc « Dépôt » avec le badge « Business », « Rangez votre
+  stock en boutique et au dépôt, transférez en un geste » et « Passer à Business » (vers
+  « Mon abonnement »). Pas de bouton « Activer ».
+- **Stock** : une petite carte « Vous avez un dépôt ? » pour le gérant, masquable (elle ne
+  revient pas pendant 30 jours, dans ce navigateur). Ni onglets ni quantités par lieu.
+- Aucun autre écran ne change. Une route du dépôt appelée quand même répond 403
+  `plan_feature_required`, que l'écran dit « Disponible avec Business. ».
 
 ## Transférer
 
 `POST /api/v1/inventory/transfers` : de, vers, articles et quantités, note facultative. Le
-gérant d'office ; un autre rôle si le gérant coche « Transférer entre le magasin et la
-réserve » dans « Qui peut faire quoi ». Écran **Stock → « Transférer »**
-(`/inventory/transfer`) : Réserve → Magasin par défaut, « Inverser le sens » pour l'autre
+gérant d'office ; un autre rôle si le gérant coche « Transférer entre la boutique et le
+dépôt » dans « Qui peut faire quoi ». Écran **Stock → « Transférer »**
+(`/inventory/transfer`) : Dépôt → Boutique par défaut, « Inverser le sens » pour l'autre
 sens, plusieurs articles (recherche, scan, douchette), et pour chacun ce qui restera de
 chaque côté avant de valider. Les derniers transferts (qui, quand, quoi) sont en bas.
 Pas assez au départ : refus, rien n'est écrit. Un transfert ne s'annule pas : on fait le
 transfert inverse.
 
-## L'alerte « À sortir de la réserve »
+## L'alerte « À sortir du dépôt »
 
-Quand le Magasin tombe au seuil magasin de l'article (ou à 0 s'il n'en a pas) et que la
-Réserve en a encore, ceux qui peuvent transférer reçoivent « Riz : à sortir de la
-réserve » ; son bouton « Transférer » ouvre l'écran avec l'article déjà sur la liste.
-« À commander » (le seuil total) ne change pas, et un transfert ne déclenche jamais
-« À commander ».
+Quand la boutique tombe au seuil en boutique de l'article (ou à 0 s'il n'en a pas) et que
+le dépôt en a encore, ceux qui peuvent transférer reçoivent « Riz : à sortir du dépôt »
+(« En boutique 0 · Au dépôt 10 ») ; son bouton « Transférer » ouvre l'écran avec l'article
+déjà sur la liste. « À commander » (le seuil total) ne change pas, et un transfert ne
+déclenche jamais « À commander ».
 
-## Vendre quand le magasin est vide
+## Vendre quand la boutique est vide
 
-On vend toujours depuis le Magasin. S'il manque et que la Réserve en a, la vente est
-refusée avec ce que garde la Réserve (« Il n'en reste plus au magasin. 12 sacs dans la
-réserve. »). Qui peut transférer voit « Transférer 3 sacs et continuer » (exactement le
-manque, seulement si la Réserve le couvre tout) : le transfert se fait et l'ajout au panier
+On vend toujours depuis la boutique. S'il en manque et que le dépôt en a, la vente est
+refusée avec ce que garde le dépôt (« Il n'en reste plus en boutique. 12 sacs au
+dépôt. »). Qui peut transférer voit « Transférer 3 sacs et continuer » (exactement le
+manque, seulement si le dépôt le couvre tout) : le transfert se fait et l'ajout au panier
 reprend. Sans ce droit : « Prévenez le gérant ». Le panier n'est jamais perdu.
 
 ## Une boutique repassée sur Pro
 
-Elle garde sa Réserve et tout ce qu'elle contient : rien n'est perdu, rien n'est déplacé
-automatiquement. Elle peut seulement **vider la Réserve vers le Magasin** par un transfert.
-Recevoir une livraison en réserve, y corriger le stock ou y transférer depuis le Magasin
-est refusé (« disponible avec l'offre Business »). À l'écran : un bandeau sur le Stock
-(« Votre réserve contient encore N articles : transférez-les vers le magasin ») et un
-écran de transfert dans le seul sens Réserve → Magasin. Repassée sur Business, tout
-redevient permis.
+Elle garde son dépôt et tout ce qu'il contient : rien n'est perdu, rien n'est déplacé
+automatiquement. Elle peut seulement **vider le dépôt vers la boutique** par un transfert.
+Recevoir une livraison au dépôt, y corriger le stock ou y transférer depuis la boutique est
+refusé (« Disponible avec Business. »). À l'écran : un bandeau sur le Stock (« Votre dépôt
+contient encore N articles : transférez-les vers la boutique ») et un écran de transfert
+dans le seul sens Dépôt → Boutique. Repassée sur Business, tout redevient permis.
 
 ## Sur site
 

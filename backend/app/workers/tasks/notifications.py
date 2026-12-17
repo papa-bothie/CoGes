@@ -109,8 +109,8 @@ def on_stock_updated(self: Any, **message: Any) -> str:
             alerts.append(
                 (
                     NotificationType.STOCK_TO_MOVE,
-                    f"{label} : à sortir de la réserve",
-                    f"Magasin {qty(store_qty)} · Réserve {qty(reserve_qty)}",
+                    f"{label} : à sortir du dépôt",
+                    f"En boutique {qty(store_qty)} · Au dépôt {qty(reserve_qty)}",
                     texts.stock_to_move(label, product_id),
                 )
             )

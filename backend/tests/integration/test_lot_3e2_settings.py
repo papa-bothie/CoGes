@@ -78,7 +78,7 @@ def test_the_grid_lists_twenty_lines_and_three_system_roles(api_client: TestClie
         "Annuler une vente, rembourser un retour, abandonner une dette",
         "Gérer les articles et les prix (aussi par fichier)",
         "Corriger le stock et recevoir des livraisons",
-        "Transférer entre le magasin et la réserve",
+        "Transférer entre la boutique et le dépôt",
         "Gérer les clients et les fournisseurs",
         "Voir l’argent, les bénéfices et les conseils",
         "Encaisser une dette",

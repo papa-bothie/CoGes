@@ -62,8 +62,9 @@ def list_stock(
     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
-    `location` ne garde que les articles qui ont du stock au Magasin ou dans la Réserve
-    (ADR 0148).
+    `location` donne la vue d'un lieu (ADR 0148) : les articles qu'il contient (au
+    Magasin, aussi ceux à sortir de la Réserve), avec `place_qty`, `place_status` et
+    `place_level` ; `status` et le tri se lisent alors sur le lieu.
     """
     items, total = service.get_stock(
         tenant.session,
@@ -84,9 +85,16 @@ def list_stock(
 @router.get("/stock/summary", response_model=StockSummary)
 def stock_summary(
     tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    location: Annotated[LocationKind | None, Query()] = None,
 ) -> StockSummary:
-    """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés."""
-    return costs.mask(service.stock_summary(tenant.session, tenant.ctx), tenant.ctx)
+    """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.
+
+    `location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa
+    valeur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).
+    """
+    return costs.mask(
+        service.stock_summary(tenant.session, tenant.ctx, location=location), tenant.ctx
+    )
 
 
 @router.get("/movements", response_model=MovementPage)

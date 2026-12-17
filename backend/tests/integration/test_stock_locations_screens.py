@@ -1,7 +1,7 @@
 """Ce que les écrans du dépôt-réserve lisent (prompt 49, lot F2, ADR 0148).
 
 L'événement `stock.updated` porte le Magasin et la Réserve ; le vrai consommateur en tire
-l'alerte « À sortir de la réserve » (`stock_to_move`), distincte de « à commander » ; le
+l'alerte « À sortir du dépôt » (`stock_to_move`), distincte de « à commander » ; le
 Stock se filtre par lieu ; l'historique des transferts dit qui et quoi.
 """
 
@@ -146,8 +146,8 @@ def test_an_empty_store_with_reserve_alerts_once_without_a_threshold(
 
     feed = api_client.get("/api/v1/notifications?page_size=100", headers=auth_headers(token))
     alert = next(i for i in feed.json()["items"] if i["data"].get("entity_id") == product_id)
-    assert alert["title"].endswith(": à sortir de la réserve")
-    assert alert["body"] == "Magasin 0 · Réserve 10"
+    assert alert["title"].endswith(": à sortir du dépôt")
+    assert alert["body"] == "En boutique 0 · Au dépôt 10"
 
 
 def test_the_store_threshold_decides_and_a_full_store_says_nothing(
@@ -255,7 +255,9 @@ def test_the_stock_filters_by_place(
 
     ours = {in_store, in_reserve, both}
     assert listed(None) & ours == ours
-    assert listed("store") & ours == {in_store, both}
+    # En boutique : ce qu'elle contient, et l'article vide en boutique que le dépôt garde
+    # (« Sortir du dépôt », amendement du 17 décembre).
+    assert listed("store") & ours == {in_store, both, in_reserve}
     assert listed("reserve") & ours == {in_reserve, both}
     # Une boutique sans Réserve : le filtre « Réserve » est vide, jamais en erreur.
     assert listed("reserve", alpha_token) == set()
@@ -304,3 +306,99 @@ def test_the_seller_reads_places_without_seeing_costs(
         "reserve": "5.000",
     }
     assert line["avg_cost"] is None
+
+
+def test_the_view_of_a_place_reads_its_quantity_state_and_value(
+    api_client: TestClient,
+    business: tuple[DemoCompany, str],
+) -> None:
+    """Amendement du 17 décembre, point 4 : dans la vue d'un lieu, le chiffre principal est
+    la quantité du lieu ; l'état se lit au seuil boutique, sinon au seuil de l'article ; le
+    résumé donne les articles, la quantité et la valeur du lieu (quantité × coût moyen)."""
+    _, token = business
+    _activate(api_client, token)
+    places = _locations(api_client, token)
+    rice = _product(api_client, token, reorder_point="10", store_reorder_point="5")
+    oil = _product(api_client, token, reorder_point="4")
+    empty_in_store = _product(api_client, token)
+    _deliver(api_client, token, rice, "4", "500", places["store"])
+    _deliver(api_client, token, rice, "30", "500", places["reserve"])
+    _deliver(api_client, token, oil, "6", "1000", places["store"])
+    _deliver(api_client, token, empty_in_store, "12", "200", places["reserve"])
+
+    def lines(location: str | None) -> dict[str, dict[str, Any]]:
+        params: dict[str, Any] = {"page_size": 100}
+        if location:
+            params["location"] = location
+        response = api_client.get(
+            "/api/v1/inventory/stock", params=params, headers=auth_headers(token)
+        )
+        assert response.status_code == 200, response.text
+        return {item["product_id"]: item for item in response.json()["items"]}
+
+    everywhere = lines(None)
+    assert everywhere[rice]["place_qty"] is None
+    assert everywhere[rice]["to_move"] is True  # 4 en boutique, seuil boutique 5.
+    assert everywhere[oil]["to_move"] is False
+    assert everywhere[empty_in_store]["to_move"] is True  # Vide en boutique, 12 au dépôt.
+
+    store = lines("store")
+    assert Decimal(store[rice]["place_qty"]) == Decimal("4")
+    assert store[rice]["place_status"] == "low"  # Seuil boutique 5, pas le seuil 10.
+    assert Decimal(store[rice]["qty_on_hand"]) == Decimal("34")  # Le total, en petit.
+    assert store[rice]["status"] == "ok"  # L'état du total ne change pas.
+    assert Decimal(store[oil]["place_qty"]) == Decimal("6")
+    assert store[oil]["place_status"] == "ok"  # Seuil de l'article 4, sans seuil boutique.
+    assert store[empty_in_store]["place_status"] == "out"
+    # Épuisés et bas d'abord, dans la vue du lieu comme dans « Tout ».
+    order = [pid for pid in store if pid in {rice, oil, empty_in_store}]
+    assert order == [empty_in_store, rice, oil]
+    low_only = api_client.get(
+        "/api/v1/inventory/stock",
+        params={"location": "store", "status": "low", "page_size": 100},
+        headers=auth_headers(token),
+    ).json()["items"]
+    assert rice in {item["product_id"] for item in low_only}
+    assert oil not in {item["product_id"] for item in low_only}
+
+    reserve = lines("reserve")
+    assert set(reserve) >= {rice, empty_in_store}
+    assert oil not in reserve
+    assert Decimal(reserve[rice]["place_qty"]) == Decimal("30")
+    assert reserve[rice]["place_status"] == "ok"
+
+    def summary(location: str | None) -> dict[str, Any]:
+        params = {"location": location} if location else {}
+        response = api_client.get(
+            "/api/v1/inventory/stock/summary", params=params, headers=auth_headers(token)
+        )
+        assert response.status_code == 200, response.text
+        body: dict[str, Any] = response.json()
+        return body
+
+    at_reserve = summary("reserve")
+    assert at_reserve["product_count"] == 2
+    assert Decimal(at_reserve["place_qty"]) == Decimal("42")
+    # 30 × 500 + 12 × 200 : la quantité du dépôt au coût moyen de chaque article.
+    assert Decimal(at_reserve["stock_value"]) == Decimal("17400")
+    at_store = summary("store")
+    assert at_store["product_count"] == 2  # Riz et huile ; l'article vide n'y est pas compté.
+    assert Decimal(at_store["place_qty"]) == Decimal("10")
+    assert Decimal(at_store["stock_value"]) == Decimal("8000")
+    assert at_store["out_count"] == 1
+    assert at_store["low_count"] == 1
+    assert summary(None)["to_move_count"] == 2
+    assert summary(None)["place_qty"] is None
+
+
+def test_a_shop_without_reserve_reads_no_place_fields(
+    api_client: TestClient, alpha_token: str
+) -> None:
+    body = api_client.get(
+        "/api/v1/inventory/stock/summary", headers=auth_headers(alpha_token)
+    ).json()
+    assert body["to_move_count"] is None
+    items = api_client.get(
+        "/api/v1/inventory/stock", params={"page_size": 5}, headers=auth_headers(alpha_token)
+    ).json()["items"]
+    assert all(item["to_move"] is None and item["place_qty"] is None for item in items)

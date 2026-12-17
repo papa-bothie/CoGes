@@ -250,6 +250,15 @@ class StockLine(BaseModel):
     #: Quantité par lieu, Magasin d'abord (ADR 0148) ; la somme vaut `qty_on_hand`. Vide
     #: pour un article non suivi.
     locations: list[LocationQty] = Field(default_factory=list)
+    #: Réserve garnie et Magasin au seuil magasin (à 0 sans seuil) : « Sortir du dépôt »
+    #: (ADR 0148). `null` sans Réserve.
+    to_move: bool | None = None
+    #: La vue d'un lieu (`?location=`, amendement du 17 décembre) : sa quantité, son état
+    #: (au Magasin contre le seuil magasin, sinon celui de l'article ; dans la Réserve, vide
+    #: ou pas) et son niveau. `null` hors de cette vue.
+    place_qty: Quantity | None = None
+    place_status: StockStatus | None = None
+    place_level: Decimal | None = None
 
 
 class ScannedProduct(BaseModel):
@@ -343,6 +352,10 @@ class StockSummary(BaseModel):
     incomplete_count: int = 0
     low_count: int
     out_count: int
+    #: Articles « À sortir du dépôt » (ADR 0148) : `null` sans Réserve.
+    to_move_count: int | None = None
+    #: Quantité rangée dans le lieu demandé (`?location=`), toutes unités confondues.
+    place_qty: Quantity | None = None
 
 
 #: Moments de paiement d'une livraison (maquette v2, écran 11) : tout maintenant, une

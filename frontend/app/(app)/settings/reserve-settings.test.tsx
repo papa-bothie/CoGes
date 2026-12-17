@@ -52,21 +52,28 @@ beforeEach(() => {
   vi.mocked(api.POST).mockClear();
 });
 
-describe("Réglage « Réserve » (prompt 49, F2)", () => {
-  it("le gérant Business active la réserve", async () => {
+describe("Réglage « Dépôt » (prompt 49, F2)", () => {
+  it("le gérant Business active le dépôt", async () => {
     renderWithClient(<ReserveSettings />);
     expect(screen.getByText(t.text)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: t.activate }));
     expect(api.POST).toHaveBeenCalledWith("/api/v1/inventory/locations/reserve");
   });
 
-  it("sans l'offre Business, mène aux offres ; activée, le dit", () => {
+  it("sur Pro : le bloc reste visible, badge Business et « Passer à Business », jamais « Activer »", () => {
     places = { ...base, canUseReserve: false };
-    const first = renderWithClient(<ReserveSettings />);
-    expect(screen.getByText(t.business)).toBeInTheDocument();
+    renderWithClient(<ReserveSettings />);
+    const block = screen.getByRole("region", { name: /Dépôt/ });
+    expect(block).toHaveTextContent(labels.settingsScreens.locked.badge);
+    expect(screen.getByText(t.proText)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t.upgrade })).toHaveAttribute(
+      "href",
+      "/settings/subscription",
+    );
     expect(screen.queryByRole("button", { name: t.activate })).toBeNull();
-    first.unmount();
+  });
 
+  it("activée, le dit ; repassée sur Pro, dit ce qui reste permis", () => {
     places = { ...base, reserve: RESERVE, hasReserve: true };
     const second = renderWithClient(<ReserveSettings />);
     expect(screen.getByText(t.active)).toBeInTheDocument();

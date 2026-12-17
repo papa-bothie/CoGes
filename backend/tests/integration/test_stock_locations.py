@@ -692,7 +692,7 @@ def test_a_transfer_beyond_the_origin_writes_nothing(
     assert refused.status_code == 409, refused.text
     error = refused.json()["error"]
     assert error["code"] == "insufficient_stock_at_location"
-    assert error["message"] == "Il n'en reste que 2 sacs dans la réserve."
+    assert error["message"] == "Il n'en reste que 2 sacs au dépôt."
     assert error["details"]["product_id"] == second
     assert _by_kind(_line(api_client, token, first)) == {"store": 0, "reserve": 10}
     history = api_client.get("/api/v1/inventory/transfers", headers=auth_headers(token)).json()
@@ -739,7 +739,7 @@ def test_the_sale_is_refused_with_what_the_reserve_holds(
     refused = _add_line(api_client, token, sale_id, product_id, qty="1")
     assert refused.status_code == 409
     error = refused.json()["error"]
-    assert error["message"] == "Il n'en reste plus au magasin. 12 sacs dans la réserve."
+    assert error["message"] == "Il n'en reste plus en boutique. 12 sacs au dépôt."
     assert (error["details"]["available"], error["details"]["in_reserve"]) == ("0", "12.000")
 
     # Le transfert en un geste, puis la vente passe ; la confirmation relit le Magasin.
@@ -826,7 +826,7 @@ def test_transferring_needs_its_right(
     grid = api_client.get("/api/v1/roles/abilities", headers=auth_headers(token))
     assert grid.status_code == 200, grid.text
     labels = {row["key"]: row["label"] for row in grid.json()["abilities"]}
-    assert labels["transfer"] == "Transférer entre le magasin et la réserve"
+    assert labels["transfer"] == "Transférer entre la boutique et le dépôt"
     seller_row = next(row for row in grid.json()["roles"] if row["role_id"] == seller_role)
     assert "transfer" not in seller_row["abilities"], "pas au vendeur par défaut"
     granted = api_client.put(

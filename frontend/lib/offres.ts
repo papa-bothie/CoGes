@@ -70,9 +70,9 @@ export const FEATURE_LABELS: Record<FeatureCode, string> = {
   documents: "Tickets et factures",
   stock_alerts: "Alertes de stock",
   imports: "Ajouter vos articles depuis Excel",
-  physical_inventory: "Inventaire du magasin (bientôt)",
+  physical_inventory: "Inventaire du stock (bientôt)",
   invoice_branding: "Facture à vos couleurs (bientôt)",
-  stock_locations: "Dépôt et réserve (bientôt)",
+  stock_locations: "Stock en boutique et au dépôt",
   priority_support: "Support prioritaire",
   quotes: "Devis à envoyer et à transformer en vente",
 };

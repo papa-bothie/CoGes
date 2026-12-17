@@ -2706,7 +2706,7 @@
           "inventory"
         ],
         "summary": "List Stock",
-        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` ne garde que les articles qui ont du stock au Magasin ou dans la Réserve\n(ADR 0148).",
+        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` donne la vue d'un lieu (ADR 0148) : les articles qu'il contient (au\nMagasin, aussi ceux à sortir de la Réserve), avec `place_qty`, `place_status` et\n`place_level` ; `status` et le tri se lisent alors sur le lieu.",
         "operationId": "list_stock_api_v1_inventory_stock_get",
         "parameters": [
           {
@@ -2850,8 +2850,26 @@
           "inventory"
         ],
         "summary": "Stock Summary",
-        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.",
+        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.\n\n`location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa\nvaleur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).",
         "operationId": "stock_summary_api_v1_inventory_stock_summary_get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocationKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2859,6 +2877,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -27390,6 +27418,49 @@
             },
             "type": "array",
             "title": "Locations"
+          },
+          "to_move": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Move"
+          },
+          "place_qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Level"
           }
         },
         "additionalProperties": false,
@@ -27496,6 +27567,27 @@
           "out_count": {
             "type": "integer",
             "title": "Out Count"
+          },
+          "to_move_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Move Count"
+          },
+          "place_qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

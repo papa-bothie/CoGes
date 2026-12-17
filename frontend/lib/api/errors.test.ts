@@ -58,3 +58,12 @@ describe("erreur serveur et référence d'incident (ADR 0085)", () => {
     expect(isTransient(toApiError(409, null))).toBe(false);
   });
 });
+
+describe("fonction d'une autre offre (ADR 0132, amendement du 17 décembre)", () => {
+  it("dit « Disponible avec Business », jamais l'erreur brute", () => {
+    const error = toApiError(403, {
+      error: { code: "plan_feature_required", message: "Cette fonction…", details: {} },
+    });
+    expect(errorMessage(error)).toBe("Disponible avec Business.");
+  });
+});

@@ -162,13 +162,13 @@ SQL
     uv run --directory backend python -m app.cli create-company --name "Parcours relances" \
       --slug relance-e2e --manager-email gerant@relance-e2e.example.com \
       --manager-name "Gérante relancée" --manager-phone "77 000 00 43" --password demo-coges-2026
-    # Dépôt-réserve (ADR 0148) : deux boutiques Business à part, pour que la Réserve ne
+    # Dépôt (ADR 0148) : deux boutiques Business à part, pour que le dépôt ne
     # change aucun autre parcours ; la seconde repasse sur Pro pendant son parcours
     # (`e2e.sh system plan depot-pro-e2e starter`).
-    uv run --directory backend python -m app.cli create-company --name "Parcours réserve" \
+    uv run --directory backend python -m app.cli create-company --name "Parcours dépôt" \
       --slug depot-e2e --manager-email gerant@depot-e2e.example.com \
-      --manager-name "Gérant de la réserve" --password demo-coges-2026
-    uv run --directory backend python -m app.cli create-company --name "Parcours réserve Pro" \
+      --manager-name "Gérant du dépôt" --password demo-coges-2026
+    uv run --directory backend python -m app.cli create-company --name "Parcours dépôt Pro" \
       --slug depot-pro-e2e --manager-email gerant@depot-pro-e2e.example.com \
       --manager-name "Gérante repassée sur Pro" --password demo-coges-2026
     # L'épicerie de la maquette v2, à part : la démo et `e2e` ne changent pas (ADR 0065).

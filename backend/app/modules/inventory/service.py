@@ -132,12 +132,12 @@ def _not_enough(
         )
     else:
         message = (
-            "Il n'en reste plus au magasin."
+            "Il n'en reste plus en boutique."
             if available <= 0
-            else f"Il n'en reste que {qty_with_unit(available, unit)} au magasin."
+            else f"Il n'en reste que {qty_with_unit(available, unit)} en boutique."
         )
         if in_reserve > 0:
-            message += f" {qty_with_unit(in_reserve, unit)} dans la réserve."
+            message += f" {qty_with_unit(in_reserve, unit)} au dépôt."
     details = {
         "product_id": str(product_id),
         "requested": str(requested),
@@ -412,6 +412,67 @@ def _level(qty: Decimal, highest: Decimal | None) -> Decimal:
     return (qty / peak).quantize(Decimal("0.01"))
 
 
+class _PlaceView(NamedTuple):
+    """Ce qu'un article garde au Magasin et dans la Réserve, et ce qu'en dit l'écran."""
+
+    store_qty: Decimal
+    reserve_qty: Decimal
+    #: Réserve garnie et Magasin au seuil magasin (à 0 sans seuil) : la règle de l'alerte
+    #: `stock_to_move` (ADR 0148).
+    to_move: bool
+
+
+def _place_views(
+    session: Session, ctx: TenantContext, product_ids: Sequence[UUID]
+) -> tuple[dict[UUID, Decimal], dict[UUID, Decimal]] | None:
+    """Magasin et Réserve de chaque article, ou `None` sans Réserve (même fermée)."""
+    locations = StockLocationRepository(session, ctx)
+    reserve = locations.of_kind(RESERVE, active_only=False)
+    if reserve is None:
+        return None
+    store = store_location(session, ctx)
+    stored = LocationStockRepository(session, ctx).by_product(product_ids)
+    zero = Decimal("0")
+    return (
+        {pid: stored.get(pid, {}).get(store.id, zero) for pid in product_ids},
+        {pid: stored.get(pid, {}).get(reserve.id, zero) for pid in product_ids},
+    )
+
+
+def _place_view(
+    places: tuple[dict[UUID, Decimal], dict[UUID, Decimal]] | None,
+    product_id: UUID,
+    summary: ProductSummary,
+) -> _PlaceView | None:
+    if places is None or not summary.is_stock_tracked:
+        return None
+    store_qty = places[0].get(product_id, Decimal("0"))
+    reserve_qty = places[1].get(product_id, Decimal("0"))
+    point = summary.store_reorder_point
+    threshold = point if point is not None else Decimal("0")
+    return _PlaceView(store_qty, reserve_qty, reserve_qty > 0 and store_qty <= threshold)
+
+
+def _place_status(view: _PlaceView, location: str, summary: ProductSummary) -> str:
+    """État d'un article **dans un lieu** (ADR 0148, amendement du 17 décembre) : au
+    Magasin, contre le seuil magasin, sinon celui de l'article ; dans la Réserve, vide ou
+    pas, sans seuil."""
+    if location == STORE:
+        point = summary.store_reorder_point
+        return _status(view.store_qty, point if point is not None else summary.reorder_point)
+    return "out" if view.reserve_qty == 0 else "ok"
+
+
+def _in_place(view: _PlaceView | None, location: str) -> bool:
+    """La vue d'un lieu : ce qu'il contient ; au Magasin, aussi ce qu'il faut y sortir de la
+    Réserve (le Magasin vide d'un article que la Réserve garde)."""
+    if view is None:
+        return False
+    if location == STORE:
+        return view.store_qty > 0 or view.to_move
+    return view.reserve_qty > 0
+
+
 def get_stock(
     session: Session,
     ctx: TenantContext,
@@ -436,12 +497,9 @@ def get_stock(
     stock_repository = ProductStockRepository(session, ctx)
     rows, summaries = _stock_rows(session, ctx, product_ids)
     matching = None if not search else products_service.ids_matching(session, ctx, search)
-    # « Magasin » ou « Réserve » : les articles qui ont du stock dans ce lieu (ADR 0148).
-    placed: set[UUID] | None = None
-    if location is not None:
-        place = StockLocationRepository(session, ctx).of_kind(location, active_only=False)
-        stocks = LocationStockRepository(session, ctx)
-        placed = set() if place is None else stocks.product_ids_at(place.id)
+    # « Magasin » ou « Réserve » : la vue du lieu (ADR 0148, amendement du 17 décembre).
+    # État, tri et puces se lisent alors sur la quantité du lieu.
+    places = _place_views(session, ctx, [row.product_id for row in rows])
     selected: list[tuple[_StockRow, ProductSummary, str]] = []
     for row in rows:
         summary = summaries.get(row.product_id)
@@ -449,7 +507,13 @@ def get_stock(
             # Produit supprimé logiquement : sa projection survit (le journal aussi),
             # mais la fiche n'est plus lisible. On ne devine rien, on n'affiche rien.
             continue
-        state = _row_status(row, summary)
+        view = _place_view(places, row.product_id, summary)
+        if location is not None:
+            if view is None or not _in_place(view, location):
+                continue
+            state = _place_status(view, location, summary)
+        else:
+            state = _row_status(row, summary)
         if status == "watch":
             if state == "ok":
                 continue
@@ -458,8 +522,6 @@ def get_stock(
         if category_id is not None and summary.category_id != category_id:
             continue
         if matching is not None and row.product_id not in matching:
-            continue
-        if placed is not None and row.product_id not in placed:
             continue
         selected.append((row, summary, state))
     # Une recherche met d'abord le nom exact, puis ceux qui commencent par le terme
@@ -490,7 +552,7 @@ def get_stock(
     prices = products_service.current_unit_prices(session, ctx, shown_ids)
     since = clock.now() - timedelta(days=LEVEL_WINDOW_DAYS)
     highest = stock_repository.highest_on_hand_since(shown_ids, since)
-    places = _location_quantities(
+    quantities = _location_quantities(
         session, ctx, shown_ids, StockLocationRepository(session, ctx).all()
     )
 
@@ -511,18 +573,52 @@ def get_stock(
             stock_value=None if row.cost_pending else row.stock_value,
             cost_pending=row.cost_pending,
             reorder_point=summary.reorder_point,
-            status=state,
+            status=_row_status(row, summary),
             last_movement_at=row.last_movement_at,
             unit_price=prices.get(row.product_id),
             level=_level(row.qty_on_hand, highest.get(row.product_id)),
             is_stock_tracked=summary.is_stock_tracked,
             photo=summary.photo,
             store_reorder_point=summary.store_reorder_point,
-            locations=places.get(row.product_id, []) if summary.is_stock_tracked else [],
+            locations=quantities.get(row.product_id, []) if summary.is_stock_tracked else [],
+            **_place_fields(
+                _place_view(places, row.product_id, summary),
+                location,
+                state,
+                row,
+                highest.get(row.product_id),
+            ),
         )
         for row, summary, state in shown
     ]
     return lines, len(selected)
+
+
+def _place_fields(
+    view: _PlaceView | None,
+    location: str | None,
+    state: str,
+    row: _StockRow,
+    highest: Decimal | None,
+) -> dict[str, Any]:
+    """Les champs de la vue d'un lieu sur une ligne : rien sans Réserve."""
+    if view is None:
+        return {}
+    fields: dict[str, Any] = {"to_move": view.to_move}
+    if location is not None:
+        place_qty = view.store_qty if location == STORE else view.reserve_qty
+        # Le niveau du lieu, rapporté au même plus haut des 90 jours que le total.
+        peak = row.qty_on_hand if highest is None else max(highest, row.qty_on_hand)
+        fields |= {
+            "place_qty": place_qty,
+            "place_status": state,
+            "place_level": (
+                Decimal("0.00")
+                if peak <= 0
+                else min(Decimal("1"), place_qty / peak).quantize(Decimal("0.01"))
+            ),
+        }
+    return fields
 
 
 class InvalidBarcodeError(ValidationFailedError):
@@ -584,19 +680,59 @@ def find_by_code(session: Session, ctx: TenantContext, code: str) -> ScannedProd
     )
 
 
-def stock_summary(session: Session, ctx: TenantContext) -> StockSummary:
-    """En tête de l'écran Stock : articles, valeur au prix d'achat, alertes (ADR 0071)."""
+def stock_summary(
+    session: Session, ctx: TenantContext, *, location: str | None = None
+) -> StockSummary:
+    """En tête de l'écran Stock : articles, valeur au prix d'achat, alertes (ADR 0071).
+
+    Avec `location`, le résumé du lieu (ADR 0148, amendement du 17 décembre) : ses
+    articles, sa quantité, et sa valeur, quantité du lieu × coût moyen de l'article (un
+    seul coût moyen par article).
+    """
     rows, summaries = _stock_rows(session, ctx, None)
     live = [(row, summaries[row.product_id]) for row in rows if row.product_id in summaries]
-    states = [_row_status(row, summary) for row, summary in live]
+    places = _place_views(session, ctx, [row.product_id for row, _ in live])
+    views = {row.product_id: _place_view(places, row.product_id, summary) for row, summary in live}
+    to_move_count = (
+        None
+        if places is None
+        else sum(1 for view in views.values() if view is not None and view.to_move)
+    )
+    if location is None:
+        states = [_row_status(row, summary) for row, summary in live]
+        return StockSummary(
+            product_count=len(live),
+            stock_value=money.amount(
+                sum((row.stock_value for row, _ in live if not row.cost_pending), Decimal("0"))
+            ),
+            incomplete_count=sum(1 for row, _ in live if row.cost_pending),
+            low_count=states.count("low"),
+            out_count=states.count("out"),
+            to_move_count=to_move_count,
+        )
+    shown: list[tuple[_StockRow, ProductSummary, _PlaceView]] = []
+    for row, summary in live:
+        view = views[row.product_id]
+        if view is not None and _in_place(view, location):
+            shown.append((row, summary, view))
+    place_states = [_place_status(view, location, summary) for _, summary, view in shown]
+
+    def qty_at(view: _PlaceView) -> Decimal:
+        return view.store_qty if location == STORE else view.reserve_qty
+
     return StockSummary(
-        product_count=len(live),
+        product_count=sum(1 for _, _, view in shown if qty_at(view) > 0),
         stock_value=money.amount(
-            sum((row.stock_value for row, _ in live if not row.cost_pending), Decimal("0"))
+            sum(
+                (qty_at(view) * row.avg_cost for row, _, view in shown if not row.cost_pending),
+                Decimal("0"),
+            )
         ),
-        incomplete_count=sum(1 for row, _ in live if row.cost_pending),
-        low_count=states.count("low"),
-        out_count=states.count("out"),
+        incomplete_count=sum(1 for row, _, view in shown if row.cost_pending and qty_at(view) > 0),
+        low_count=place_states.count("low"),
+        out_count=place_states.count("out"),
+        to_move_count=to_move_count,
+        place_qty=sum((qty_at(view) for _, _, view in shown), Decimal("0")),
     )
 
 
@@ -610,7 +746,7 @@ def store_location(session: Session, ctx: TenantContext) -> StockLocation:
     """Le Magasin de l'entreprise : il naît avec elle (`companies_create_store`)."""
     store = StockLocationRepository(session, ctx).of_kind(STORE)
     if store is None:  # pragma: no cover - la base le crée avec l'entreprise
-        raise LocationUnavailableError("Cette boutique n'a pas de magasin.")
+        raise LocationUnavailableError("Le stock en boutique est introuvable.")
     return store
 
 
@@ -663,7 +799,7 @@ def _assert_usable(session: Session, location: StockLocation, *, entering: bool)
 
 
 def _place(location: StockLocation) -> str:
-    return "au magasin" if location.kind == STORE else "dans la réserve"
+    return "en boutique" if location.kind == STORE else "au dépôt"
 
 
 def _location_quantities(

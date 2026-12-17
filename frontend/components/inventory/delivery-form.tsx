@@ -48,7 +48,7 @@ import {
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatAmount } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { lastDeliveryPlace, rememberDeliveryPlace, type Place } from "@/lib/locations";
+import { lastDeliveryPlace, placeIn, rememberDeliveryPlace, type Place } from "@/lib/locations";
 import { typedAmount, wholeUnits } from "@/lib/payment-amount";
 import { addDays, todayIn } from "@/lib/period";
 import { productHints } from "@/lib/product-hint";
@@ -530,7 +530,7 @@ export function DeliveryForm({
           <p className="text-[17px] text-muted-foreground">{t.doneStock}</p>
           {storedPlace && (
             <p className="text-[17px] font-bold">
-              {labels.depot.receive.recap(labels.depot[storedPlace])}
+              {labels.depot.receive.recap(placeIn(storedPlace))}
             </p>
           )}
           <Link
@@ -602,7 +602,7 @@ export function DeliveryForm({
                       selected={storeIn === value}
                       onClick={() => setPlaceChoice(value)}
                     >
-                      {labels.depot[value]}
+                      {placeIn(value)}
                     </Chip>
                   ))}
                 </div>

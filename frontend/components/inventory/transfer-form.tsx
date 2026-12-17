@@ -29,7 +29,7 @@ import { cleanScannedCode } from "@/lib/delivery-scan";
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatDateTime, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { placeQty, transferPreview, type Place } from "@/lib/locations";
+import { placeQty, transferPreview, type Place, placeIn } from "@/lib/locations";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -190,7 +190,7 @@ export function TransferForm({ productId }: { productId?: string }) {
       );
       const [line] = await stockLines([scanned.product_id]);
       if (!line) {
-        setNotice(t.short(d[from], "0"));
+        setNotice(t.short(placeIn(from), "0"));
         return;
       }
       const existing = lines.find((item) => item.product.product_id === line.product_id);
@@ -365,9 +365,7 @@ export function TransferForm({ productId }: { productId?: string }) {
                       {preview?.short && (
                         <FieldError
                           message={t.short(
-                            d[from].toLocaleLowerCase("fr-FR") === "réserve"
-                              ? "la réserve"
-                              : "le magasin",
+                            placeIn(from),
                             qtyWithUnit(fromBefore, line.product.unit),
                           )}
                         />
