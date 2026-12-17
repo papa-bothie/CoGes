@@ -1,5 +1,5 @@
 import { Package, Store } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Chip } from "@/components/kit/chip";
 
@@ -31,11 +31,13 @@ export const PLACE_TONE = {
   },
 } as const satisfies Record<Place, unknown>;
 
-/** L'étiquette « Boutique » à côté du titre du Stock. */
-export function StoreTag() {
-  const tone = PLACE_TONE.store;
+/** L'étiquette d'un lieu : son icône, sa couleur et son nom. */
+export function PlaceTag({ place, children }: { place: Place; children: ReactNode }) {
+  const tone = PLACE_TONE[place];
+  const Icon = tone.icon;
   return (
     <span
+      data-place={place}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-petit font-bold",
         tone.tint,
@@ -43,10 +45,15 @@ export function StoreTag() {
         tone.ring,
       )}
     >
-      <Store className="size-4" aria-hidden />
-      {labels.depot.storeTag}
+      <Icon className="size-4" aria-hidden />
+      {children}
     </span>
   );
+}
+
+/** L'étiquette « Boutique » à côté du titre du Stock. */
+export function StoreTag() {
+  return <PlaceTag place="store">{labels.depot.storeTag}</PlaceTag>;
 }
 
 /**

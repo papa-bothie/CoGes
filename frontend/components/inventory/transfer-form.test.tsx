@@ -102,6 +102,12 @@ describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
     renderWithClient(<TransferForm productId="riz" />);
     const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
     expect(screen.getByText("Dépôt → Boutique")).toBeInTheDocument();
+    const [fromTag, toTag] = document.querySelectorAll("[data-place]");
+    expect(fromTag).toHaveAttribute("data-place", "reserve");
+    expect(fromTag!.className).toContain("bg-depot-teinte");
+    expect(fromTag!.querySelector("svg")).not.toBeNull();
+    expect(toTag).toHaveAttribute("data-place", "store");
+    expect(toTag!.className).toContain("bg-ventes-teinte");
     await userEvent.type(field, "5");
     expect(screen.getByText("Dépôt 30 → 25, Boutique 8 → 13")).toBeInTheDocument();
 
@@ -135,6 +141,9 @@ describe("Transférer (prompt 49, F2)", { timeout: 15_000 }, () => {
     const field = await screen.findByLabelText(t.qtyLabel("Riz brisé 25 kg"));
     await userEvent.click(screen.getByRole("button", { name: t.swap }));
     expect(screen.getByText("Boutique → Dépôt")).toBeInTheDocument();
+    // Le sens se voit aussi aux couleurs des lieux : vert la boutique, ambre le dépôt.
+    const tags = document.querySelectorAll("[data-place]");
+    expect([...tags].map((tag) => tag.getAttribute("data-place"))).toEqual(["store", "reserve"]);
     await userEvent.type(field, "9");
     expect(screen.getByText(/Il n'en reste que 8 sacs en boutique/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.submit })).toBeDisabled();

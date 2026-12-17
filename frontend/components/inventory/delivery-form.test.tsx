@@ -239,4 +239,21 @@ describe("Recevoir une livraison : où la ranger (prompt 49, F2)", { timeout: 20
       vi.mocked(api.GET).mockImplementation(original);
     }
   });
+
+  it("les deux lieux ont leur icône et leur couleur (vert, ambre), pas l'orange du Stock", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "reserve");
+    renderWithClient(<DeliveryForm />);
+    const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
+    const shop = within(group).getByRole("button", { name: "En boutique" });
+    const depotChip = within(group).getByRole("button", { name: "Au dépôt" });
+    expect(depotChip).toHaveAttribute("data-place", "reserve");
+    expect(depotChip.className).toContain("bg-depot-teinte");
+    expect(depotChip.querySelector("svg")).not.toBeNull();
+    await userEvent.click(shop);
+    expect(shop).toHaveAttribute("data-place", "store");
+    expect(shop.className).toContain("bg-ventes-teinte");
+    expect(shop.className).not.toMatch(/bg-stock/);
+    expect(shop.querySelector("svg")).not.toBeNull();
+  });
 });

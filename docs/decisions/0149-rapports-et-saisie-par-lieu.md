@@ -62,7 +62,11 @@ proche », l'endroit des exports de transferts et leurs droits.
   « Où ranger ce stock ? En boutique / Au dépôt » et envoie `location_id`. Le serveur
   l'acceptait depuis F1. Les deux puces prennent l'icône et la couleur de leur lieu
   (`PlaceChip` : vert de la boutique, ambre `depot-*` du dépôt), jamais l'orange des
-  boutons du Stock.
+  boutons du Stock. Le même composant sert partout où l'on choisit un lieu : la livraison
+  (« Où rangez-vous cette livraison ? ») et « Corriger le stock ». « Transférer » n'a pas de
+  choix de lieu mais un sens qui s'inverse : le départ et l'arrivée y sont montrés par
+  `PlaceTag` (icône et couleur du lieu), la phrase « Dépôt → Boutique » restant lue par les
+  lecteurs d'écran.
 - Créé depuis le scan d'une livraison, l'article naît à zéro et la livraison le range
   (ADR 0106) : la question de la livraison suffit.
 

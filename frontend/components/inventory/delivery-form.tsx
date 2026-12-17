@@ -10,6 +10,7 @@ import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { BackLink } from "@/components/back-link";
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
+import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
@@ -603,15 +604,15 @@ export function DeliveryForm({
                 </p>
                 <div role="group" aria-labelledby="delivery-place" className="flex flex-wrap gap-2">
                   {PLACES.map((value) => (
-                    <Chip
+                    <PlaceChip
                       key={value}
-                      rubrique="stock"
+                      place={value}
                       className="min-h-[52px] flex-[1_1_140px]"
                       selected={storeIn === value}
                       onClick={() => setPlaceChoice(value)}
                     >
                       {placeIn(value)}
-                    </Chip>
+                    </PlaceChip>
                   ))}
                 </div>
               </>
