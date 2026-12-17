@@ -45,6 +45,7 @@ from app.core.errors import (
 )
 from app.core.events.outbox import emit
 from app.core.events.types import EventType
+from app.core.repository import MAX_PAGE_SIZE
 from app.core.tenancy import TenantContext
 from app.modules.categories import service as categories_service
 from app.modules.finance import service as finance_service
@@ -82,6 +83,8 @@ from app.modules.inventory.schemas import (
     LocationPage,
     LocationQty,
     LocationRead,
+    LookalikeList,
+    LookalikeProduct,
     MovementCreate,
     MovementRead,
     NewProductCreate,
@@ -2012,12 +2015,10 @@ def transfer_stock(
     )
 
 
-def list_transfers(
-    session: Session, ctx: TenantContext, *, page: int, page_size: int
-) -> TransferPage:
-    """Historique des transferts, du plus récent au plus ancien (qui, quand, quoi)."""
-    repository = StockTransferRepository(session, ctx)
-    transfers = repository.page(page=page, page_size=page_size)
+def _transfer_reads(
+    session: Session, ctx: TenantContext, transfers: Sequence[StockTransfer]
+) -> list[TransferRead]:
+    """Les transferts avec leurs lignes, le nom des articles et de qui a transféré."""
     lines = StockTransferLineRepository(session, ctx).for_transfers([t.id for t in transfers])
     product_ids = list({line.product_id for group in lines.values() for line in group})
     products = products_service.get_summaries(session, ctx, product_ids, include_deleted=True)
@@ -2034,26 +2035,105 @@ def list_transfers(
             unit=None if product is None else product.unit,
         )
 
+    return [
+        TransferRead(
+            id=transfer.id,
+            from_location_id=transfer.from_location_id,
+            to_location_id=transfer.to_location_id,
+            note=transfer.note,
+            created_by=transfer.created_by,
+            created_by_name=(
+                None if transfer.created_by is None else people.get(transfer.created_by)
+            ),
+            created_at=transfer.created_at,
+            lines=[
+                line_read(line)
+                for line in sorted(lines.get(transfer.id, []), key=lambda item: str(item.id))
+            ],
+        )
+        for transfer in transfers
+    ]
+
+
+def list_transfers(
+    session: Session, ctx: TenantContext, *, page: int, page_size: int
+) -> TransferPage:
+    """Historique des transferts, du plus récent au plus ancien (qui, quand, quoi)."""
+    repository = StockTransferRepository(session, ctx)
+    transfers = repository.page(page=page, page_size=page_size)
     return TransferPage(
-        items=[
-            TransferRead(
-                id=transfer.id,
-                from_location_id=transfer.from_location_id,
-                to_location_id=transfer.to_location_id,
-                note=transfer.note,
-                created_by=transfer.created_by,
-                created_by_name=(
-                    None if transfer.created_by is None else people.get(transfer.created_by)
-                ),
-                created_at=transfer.created_at,
-                lines=[
-                    line_read(line)
-                    for line in sorted(lines.get(transfer.id, []), key=lambda item: str(item.id))
-                ],
-            )
-            for transfer in transfers
-        ],
+        items=_transfer_reads(session, ctx, transfers),
         page=page,
         page_size=page_size,
         total=repository.count(),
     )
+
+
+#: Au-delà, l'historique exporté demande une période plus courte (ADR 0149).
+MAX_EXPORTED_TRANSFERS = 5000
+
+
+class TooManyTransfersError(BusinessRuleError):
+    code = "too_many_transfers"
+    default_message = "Trop de transferts sur cette période : choisissez une période plus courte."
+
+
+def transfers_between(
+    session: Session, ctx: TenantContext, *, since: datetime, until: datetime
+) -> list[TransferRead]:
+    """Transferts faits de `since` à `until` inclus, du plus ancien au plus récent (exports)."""
+    repository = StockTransferRepository(session, ctx)
+    count = repository.count_between(since, until)
+    if count > MAX_EXPORTED_TRANSFERS:
+        raise TooManyTransfersError(details={"rows": count, "limit": MAX_EXPORTED_TRANSFERS})
+    return _transfer_reads(
+        session, ctx, repository.between(since, until, limit=MAX_EXPORTED_TRANSFERS)
+    )
+
+
+def locations_by_id(session: Session, ctx: TenantContext) -> dict[UUID, StockLocation]:
+    """Les lieux de la boutique, ouverts ou fermés, par identifiant."""
+    return {location.id: location for location in StockLocationRepository(session, ctx).all()}
+
+
+def place_label(location: StockLocation) -> str:
+    """Le lieu en mots affichés : « En boutique » ou « Au dépôt » (amendement 1)."""
+    return "En boutique" if location.kind == STORE else "Au dépôt"
+
+
+def usable_reserve(session: Session, ctx: TenantContext) -> StockLocation | None:
+    """La Réserve, si l'on peut y faire entrer du stock : ouverte, et l'offre Business."""
+    reserve = reserve_location(session, ctx)
+    if reserve is None or not reserve.is_active or not _has_locations_feature(session):
+        return None
+    return reserve
+
+
+def lookalikes(
+    session: Session, ctx: TenantContext, *, name: str | None, barcode: str | None
+) -> LookalikeList:
+    """Articles qui ressemblent à celui qu'on va créer, avec leur stock par lieu (ADR 0149)."""
+    found = products_service.lookalikes(session, ctx, name=name, barcode=barcode)
+    if not found:
+        return LookalikeList(items=[])
+    lines, _ = get_stock(
+        session, ctx, page=1, page_size=MAX_PAGE_SIZE, product_ids=[p.id for p in found]
+    )
+    stock = {line.product_id: line for line in lines}
+    code = (barcode or "").strip()
+    items = []
+    for product in found:
+        line = stock.get(product.id)
+        items.append(
+            LookalikeProduct(
+                product_id=product.id,
+                name=product.name,
+                description=product.description,
+                unit=product.unit,
+                is_stock_tracked=product.is_stock_tracked,
+                same_barcode=bool(code) and product.barcode == code,
+                qty_on_hand=line.qty_on_hand if line is not None else Decimal("0"),
+                locations=line.locations if line is not None else [],
+            )
+        )
+    return LookalikeList(items=items)

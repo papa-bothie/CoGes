@@ -264,6 +264,30 @@ class StockLine(BaseModel):
     place_level: Decimal | None = None
 
 
+class LookalikeProduct(BaseModel):
+    """Un article qui ressemble à celui qu'on va créer (prompt 49 F3, ADR 0149) : même
+    code-barres, ou même nom sans majuscules, accents, espaces ni ponctuation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    name: str
+    description: str | None
+    unit: ProductUnit
+    is_stock_tracked: bool
+    #: Le code-barres saisi est déjà le sien : la création sera refusée.
+    same_barcode: bool
+    qty_on_hand: Quantity
+    #: « En boutique 8 · Au dépôt 30 » ; vide sans dépôt ou pour un article non suivi.
+    locations: list[LocationQty] = Field(default_factory=list)
+
+
+class LookalikeList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[LookalikeProduct]
+
+
 class ScannedProduct(BaseModel):
     """L'article retrouvé par son code, tel que l'écran de livraison le montre (ADR 0106).
 

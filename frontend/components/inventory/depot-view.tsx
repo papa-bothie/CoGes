@@ -7,10 +7,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { PLACE_TONE } from "@/components/inventory/place-tone";
+import { TransfersExport } from "@/components/inventory/transfers-export";
 import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
+import { StockExports } from "@/components/pdf-export";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
@@ -18,6 +20,7 @@ import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
+import { TRANSFER_EXPORTS } from "@/lib/access";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { formatAmount, formatQty } from "@/lib/format";
@@ -196,7 +199,6 @@ export function DepotView() {
                   </Can>
                 </div>
               )}
-              {/* F3 : « Exporter en PDF » pour le dépôt seul viendra ici. */}
             </div>
           )}
 
@@ -280,9 +282,30 @@ export function DepotView() {
               {labels.table.loading}
             </p>
           )}
+          <DepotExports />
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * « Pour votre comptable » de la page Dépôt (prompt 49 F3, ADR 0149) : le dépôt seul à ce
+ * jour, en PDF ou en Excel, et l'historique des transferts sur une période. Rien sans les
+ * droits (lire le stock et exporter).
+ */
+function DepotExports() {
+  const allowed = usePermission(TRANSFER_EXPORTS);
+  if (!allowed) return null;
+  return (
+    <section
+      aria-label={labels.pdfExport.section}
+      className="flex flex-col gap-5 border-t border-filet pt-4"
+    >
+      <h2 className="text-titre-carte">{labels.pdfExport.section}</h2>
+      <StockExports place="reserve" title={labels.pdfExport.depotStock} />
+      <TransfersExport />
+    </section>
   );
 }
 

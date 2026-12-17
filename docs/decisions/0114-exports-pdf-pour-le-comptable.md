@@ -146,3 +146,11 @@ corrigé.
   en page de 10 000 ventes prenait 50,7 s (un seul tableau de paragraphes) ; découpée, 37 s ;
   avec les cellules en texte brut, environ 12 s. Budget du test : 120 s. Semer l'année
   prend environ 21 minutes.
+
+## Amendement du 2026-12-17 (ADR 0149)
+L'état du stock prend un lieu (`location` = `store`, `reserve`, `all`) sur la route
+immédiate et dans `POST /exports/pdf` (gardé dans `params`) ; il existe aussi en Excel,
+téléchargé tout de suite (`GET /analytics/stock/xlsx`, mêmes droits, 10 000 lignes). Une
+boutique sans dépôt garde le document d'avant ; `reserve` et `all` y répondent 409
+`depot_not_active`. L'historique des transferts s'exporte en PDF et en Excel
+(`/analytics/transfers/{pdf,xlsx}`, droits de l'état du stock, quantités seulement).

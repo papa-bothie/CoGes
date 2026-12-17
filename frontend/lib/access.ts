@@ -99,6 +99,9 @@ export const PDF_EXPORTS = {
   debts: { allOf: ["debts:read", "analytics:export"] },
 } as const satisfies Record<string, PermissionRule>;
 
+/** L'historique des transferts exporté (ADR 0149) : les droits de l'état du stock. */
+export const TRANSFER_EXPORTS = PDF_EXPORTS.stock;
+
 const PATTERNS = Object.keys(ROUTE_ACCESS).map((pattern) => ({
   pattern,
   segments: pattern.split("/").filter(Boolean),

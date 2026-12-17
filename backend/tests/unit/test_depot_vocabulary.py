@@ -22,6 +22,10 @@ EXCEPTIONS = {
     # Le nom rangé en base à l'activation : jamais affiché, l'écran dit le lieu par son
     # code (`kind`). Les tables ne changent pas (amendement du 17 décembre).
     ("modules/inventory/service.py", "Réserve"),
+    # Les écritures que l'import accepte dans la colonne « Lieu » (ADR 0149) : lues dans le
+    # fichier du commerçant, jamais affichées.
+    ("modules/importexport/importers.py", "magasin"),
+    ("modules/importexport/importers.py", "au magasin"),
 }
 
 

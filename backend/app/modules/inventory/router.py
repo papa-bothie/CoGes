@@ -24,6 +24,7 @@ from app.modules.inventory.schemas import (
     LocationKind,
     LocationPage,
     LocationRead,
+    LookalikeList,
     MovementCreate,
     MovementPage,
     MovementRead,
@@ -153,6 +154,21 @@ def record_movement(
         ip_address=client_ip(request),
     )
     return costs.mask(MovementRead.model_validate(movement), tenant.ctx)
+
+
+@router.get("/products/lookalikes", response_model=LookalikeList)
+def find_lookalikes(
+    tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    name: Annotated[str | None, Query(max_length=200)] = None,
+    barcode: Annotated[str | None, Query(max_length=200)] = None,
+) -> LookalikeList:
+    """Articles qui ressemblent à celui qu'on va créer (prompt 49 F3, ADR 0149).
+
+    Même code-barres, ou même nom sans tenir compte des majuscules, des accents, des
+    espaces ni de la ponctuation ; cinq au plus, avec leur stock par lieu. Toutes les
+    offres. Rien ne change : « Nouvel article » prévient avant d'enregistrer.
+    """
+    return service.lookalikes(tenant.session, tenant.ctx, name=name, barcode=barcode)
 
 
 @router.get("/products/by-barcode/{code}", response_model=ScannedProduct)

@@ -766,6 +766,11 @@ export const labels = {
       expenses: "Dépenses par type",
       debts: "Dettes clients et fournisseurs",
     },
+    /** État du stock par lieu et en Excel (prompt 49 F3, ADR 0149). */
+    excel: "Exporter en Excel",
+    places: { all: "Tout", store: "En boutique", reserve: "Au dépôt" },
+    depotStock: "Le dépôt à ce jour",
+    transfers: "Historique des transferts",
   },
   /** Devis (prompt 45, bloc D, ADR 0136) : offre Business et Premium. */
   quotes: {
@@ -1654,6 +1659,22 @@ export const labels = {
     },
     /** Nouvel article (lot 1, maquette 09) : mot pour mot. */
     newForm: {
+      /** Où ranger le stock de départ, avec un dépôt (prompt 49 F3, ADR 0149). */
+      wherePlace: "Où ranger ce stock ?",
+      places: { store: "En boutique", reserve: "Au dépôt" },
+      /** « Cet article existe déjà » avant d'enregistrer (ADR 0149). */
+      lookalike: {
+        title: "Cet article existe déjà",
+        titleMany: "Ces articles existent déjà",
+        sameCode: "Même code-barres",
+        figures: (store: string, depot: string) => `En boutique ${store} · Au dépôt ${depot}`,
+        stock: (qty: string) => `En stock : ${qty}`,
+        untracked: "Stock non suivi",
+        addStock: "Ajouter du stock à cet article",
+        createAnyway: "Créer quand même",
+        codeTaken:
+          "Ce code-barres est déjà celui de cet article : ajoutez-lui du stock, ou retirez le code pour créer un autre article.",
+      },
       title: "Nouvel article",
       back: "Retour au stock",
       scan: "Scanner le code-barres",
@@ -2342,6 +2363,9 @@ export const labels = {
       prepared: "Fichier demandé : il sera prêt dans un instant.",
       bulk: "Ajouter beaucoup d'articles d'un coup",
       bulkHint: "Remplissez notre modèle Excel, puis envoyez-le.",
+      /** Avec un dépôt (prompt 49 F3, ADR 0149) : la colonne du modèle qui range le stock. */
+      bulkPlaceHint:
+        "La colonne « Lieu » range le stock initial : « Boutique » ou « Dépôt » (vide : en boutique).",
       template: "Télécharger le modèle",
       send: "Envoyer mon fichier",
       checking: "Vérification du fichier…",

@@ -48,6 +48,7 @@ from app.modules.importexport.importers import (
     IMPORTERS,
     WRITE_ERROR_COLUMNS,
     RowRejectedError,
+    headers_for,
     initial_state,
 )
 from app.modules.importexport.models import ExportFile
@@ -60,6 +61,7 @@ from app.modules.importexport.schemas import (
     PdfExportCreate,
     ReferentialKind,
     SalesExportCreate,
+    StockPlace,
 )
 from app.modules.importexport.tabular import (
     UnreadableFileError,
@@ -67,6 +69,7 @@ from app.modules.importexport.tabular import (
     write_csv,
     write_xlsx,
 )
+from app.modules.inventory import service as inventory_service
 from app.modules.products import service as products_service
 from app.modules.sales import service as sales_service
 from app.modules.suppliers import service as suppliers_service
@@ -197,9 +200,9 @@ def import_file(
     return report
 
 
-def import_template(kind: ImportKind) -> bytes:
-    """En-têtes attendus pour un type d'import, en CSV vide."""
-    return write_csv(IMPORTERS[kind].headers, [])
+def import_template(session: Session, ctx: TenantContext, kind: ImportKind) -> bytes:
+    """En-têtes attendus pour un type d'import, en CSV vide (« Lieu » avec un dépôt)."""
+    return write_csv(headers_for(session, ctx, IMPORTERS[kind]), [])
 
 
 # ------------------------------------------------------ export des référentiels
@@ -261,6 +264,7 @@ def _product_rows(session: Session, ctx: TenantContext) -> list[list[Any]]:
     )
     category_names = categories_service.paths_by_id(session, ctx)
     sees_costs = costs.can_see_costs(ctx)
+    with_place = inventory_service.usable_reserve(session, ctx) is not None
     return [
         [
             product.sku,
@@ -277,6 +281,9 @@ def _product_rows(session: Session, ctx: TenantContext) -> list[list[Any]]:
             product.is_stock_tracked,
             None,
             None,
+            # « Lieu » : vide (le stock initial ne se réimporte pas), seulement avec un
+            # dépôt qui sert (ADR 0149).
+            *([None] if with_place else []),
         ]
         for product, price in pairs
     ]
@@ -380,7 +387,7 @@ def export_referential(
     return ExportedFile(
         filename=f"{kind}-{stamp}.{fmt}",
         media_type=MEDIA_TYPES[fmt],
-        content=_render(IMPORTERS[kind].headers, rows, fmt, kind),
+        content=_render(headers_for(session, ctx, IMPORTERS[kind]), rows, fmt, kind),
         row_count=len(rows),
     )
 
@@ -429,6 +436,7 @@ def request_pdf_export(
             "Vous n'avez pas la permission d'effectuer cette action.",
             details={"kind": payload.kind},
         )
+    place = analytics_service.check_stock_place(session, ctx, payload.location)
     repository = ExportFileRepository(session, ctx)
     if repository.pending_count(kind=payload.kind) >= MAX_PENDING_EXPORTS:
         raise TooManyPendingExportsError(details={"max_pending": MAX_PENDING_EXPORTS})
@@ -445,6 +453,8 @@ def request_pdf_export(
                 },
                 # Ce que le demandeur voit des coûts, figé pour le worker (ADR 0137).
                 **({"costs": costs.view(ctx)} if payload.kind == "stock" else {}),
+                # Le lieu choisi, absent sans dépôt : le document d'avant (ADR 0149).
+                **({"location": place} if place is not None else {}),
             },
             requested_by=ctx.user_id,
         )
@@ -603,6 +613,10 @@ def _day(value: Any) -> date | None:
     return date.fromisoformat(value) if isinstance(value, str) else None
 
 
+def _place(value: Any) -> StockPlace | None:
+    return value if value in ("store", "reserve", "all") else None
+
+
 def _render_pdf(session: Session, ctx: TenantContext, export: ExportFile) -> BuiltExport:
     """Un document PDF, depuis les lectures de l'écran (façade Analytics)."""
     try:
@@ -614,8 +628,10 @@ def _render_pdf(session: Session, ctx: TenantContext, export: ExportFile) -> Bui
             period_to=_day(export.params.get("date_to")),
             # Sans vue gardée (demande d'avant l'ADR 0137) : aucun coût.
             cost_view=str(export.params.get("costs", costs.NONE)),
+            place=_place(export.params.get("location")),
         )
-    except analytics_service.DocumentTooLongError as refused:
+    except (analytics_service.DocumentTooLongError, BusinessRuleError) as refused:
+        # Un dépôt fermé depuis la demande : refus en clair, comme un document trop long.
         return BuiltExport(None, None, 0, refused.message)
     if len(content) > MAX_EXPORT_BYTES:
         return BuiltExport(None, None, 0, "Document trop volumineux : réduisez la période.")

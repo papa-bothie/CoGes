@@ -8,29 +8,48 @@ import { renderWithClient } from "@/test/render";
 import { marginLine, NewProductForm } from "./new-product-form";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const me = vi.hoisted(() => ({ features: [] as string[] }));
 vi.mock("@/hooks/use-me", () => ({
-  useMe: () => ({ data: undefined }),
+  useMe: () => ({ data: { plan: { features: me.features } } }),
   useCompanyLocale: () => ({ currency: "XOF", timeZone: "Africa/Dakar" }),
 }));
 vi.mock("@/hooks/use-permission", () => ({ usePermission: () => true }));
+const CATEGORIES = {
+  items: [
+    { id: "cereales", name: "Céréales", parent_id: null },
+    { id: "huiles", name: "Huiles", parent_id: null },
+  ],
+  page: 1,
+  page_size: 100,
+  total: 2,
+};
+const STORE = { id: "boutique", kind: "store", name: "Magasin", is_active: true, product_count: 3 };
+const DEPOT = { id: "depot", kind: "reserve", name: "Réserve", is_active: true, product_count: 2 };
+const world = vi.hoisted(() => ({
+  locations: [] as unknown[],
+  lookalikes: [] as unknown[],
+}));
 vi.mock("@/lib/api/client", () => ({
   api: {
-    GET: vi.fn(async () => ({
-      items: [
-        { id: "cereales", name: "Céréales", parent_id: null },
-        { id: "huiles", name: "Huiles", parent_id: null },
-      ],
-      page: 1,
-      page_size: 100,
-      total: 2,
-    })),
+    GET: vi.fn(async (path: string) => {
+      if (path === "/api/v1/inventory/locations") {
+        return { items: world.locations, page: 1, page_size: 100, total: world.locations.length };
+      }
+      if (path === "/api/v1/inventory/products/lookalikes") return { items: world.lookalikes };
+      return CATEGORIES;
+    }),
     POST: vi.fn(async () => ({ product: { id: "riz" }, opening_movement: null })),
     PATCH: vi.fn(),
   },
   unwrap: async <T,>(promise: Promise<T>) => promise,
 }));
 
-beforeEach(() => vi.mocked(api.POST).mockClear());
+beforeEach(() => {
+  vi.mocked(api.POST).mockClear();
+  world.locations = [];
+  world.lookalikes = [];
+  me.features = [];
+});
 
 describe("marge en direct", () => {
   it("dit ce qu'on gagne, ou ce qu'on perd", () => {
@@ -84,6 +103,7 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
         default_tax_rate: null,
         opening_qty: "12",
         reorder_point: "3",
+        location_id: null,
         tax_exempt: false,
       },
     });
@@ -143,5 +163,104 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
         body: expect.objectContaining({ description: "Bouteille\nconsignée" }),
       }),
     );
+  });
+
+  it("avec un dépôt qui reçoit, demande où ranger le stock de départ", async () => {
+    world.locations = [STORE, DEPOT];
+    me.features = ["stock_locations"];
+    renderWithClient(<NewProductForm />);
+    await userEvent.type(screen.getByLabelText("Nom de l'article"), "Sucre 1 kg");
+    await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "800");
+    expect(screen.queryByText("Où ranger ce stock ?")).not.toBeInTheDocument();
+    const stock = screen.getByLabelText("Quantité en stock");
+    await userEvent.clear(stock);
+    await userEvent.type(stock, "20");
+    const depot = await screen.findByRole("button", { name: "Au dépôt" });
+    expect(screen.getByRole("button", { name: "En boutique" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(depot);
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'article" }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/products",
+      expect.objectContaining({ body: expect.objectContaining({ location_id: "depot" }) }),
+    );
+  });
+
+  it("sans dépôt, ou repassée sur Pro, ne pose pas la question", async () => {
+    world.locations = [STORE, DEPOT];
+    me.features = [];
+    renderWithClient(<NewProductForm />);
+    const stock = screen.getByLabelText("Quantité en stock");
+    await userEvent.clear(stock);
+    await userEvent.type(stock, "20");
+    await screen.findByRole("button", { name: "Céréales" });
+    expect(screen.queryByText("Où ranger ce stock ?")).not.toBeInTheDocument();
+  });
+
+  it("un article pareil existe : prévient avant d'enregistrer, puis « Créer quand même »", async () => {
+    world.locations = [STORE, DEPOT];
+    me.features = ["stock_locations"];
+    world.lookalikes = [
+      {
+        product_id: "riz-existant",
+        name: "Riz brisé 25 kg",
+        description: null,
+        unit: "sac",
+        is_stock_tracked: true,
+        same_barcode: false,
+        qty_on_hand: "38.000",
+        locations: [
+          { location_id: "boutique", kind: "store", name: "Magasin", qty_on_hand: "8.000" },
+          { location_id: "depot", kind: "reserve", name: "Réserve", qty_on_hand: "30.000" },
+        ],
+      },
+    ];
+    renderWithClient(<NewProductForm />);
+    await userEvent.type(screen.getByLabelText("Nom de l'article"), "riz brise 25kg");
+    await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "15500");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'article" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Cet article existe déjà");
+    expect(alert).toHaveTextContent("Riz brisé 25 kg");
+    expect(alert).toHaveTextContent("En boutique 8 sacs · Au dépôt 30 sacs");
+    expect(api.GET).toHaveBeenCalledWith("/api/v1/inventory/products/lookalikes", {
+      params: { query: { name: "riz brise 25kg", barcode: undefined } },
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Ajouter du stock à cet article" })).toHaveAttribute(
+      "href",
+      "/inventory/receive?product=riz-existant",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Créer quand même" }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/products",
+      expect.objectContaining({ body: expect.objectContaining({ name: "riz brise 25kg" }) }),
+    );
+  });
+
+  it("même code-barres : pas de « Créer quand même », le serveur le refuserait", async () => {
+    world.lookalikes = [
+      {
+        product_id: "huile",
+        name: "Huile 1 L",
+        description: "Bouteille",
+        unit: "bouteille",
+        is_stock_tracked: true,
+        same_barcode: true,
+        qty_on_hand: "5.000",
+        locations: [],
+      },
+    ];
+    renderWithClient(<NewProductForm />);
+    await userEvent.type(screen.getByLabelText("Nom de l'article"), "Huile");
+    await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "1200");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer l'article" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Même code-barres");
+    expect(alert).toHaveTextContent("En stock : 5 bouteilles");
+    expect(screen.queryByRole("button", { name: "Créer quand même" })).not.toBeInTheDocument();
   });
 });

@@ -148,6 +148,9 @@ class ImportState:
     category_paths: dict[str, UUID] = field(default_factory=dict)
     path_of: dict[UUID, str] = field(default_factory=dict)
     seen: dict[str, int] = field(default_factory=dict)
+    #: Le dépôt, si l'on peut y ranger du stock (Business, dépôt activé) : colonne
+    #: « Lieu » des articles (ADR 0149).
+    reserve_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,6 +364,11 @@ _CATEGORY = Column("Catégorie", None)
 _BARCODE = Column("Code-barres", "barcode")
 _INITIAL_QTY = Column("Stock initial", "qty_delta")
 _INITIAL_COST = Column("Coût unitaire", "unit_cost")
+#: Où ranger le stock initial (ADR 0149) : « Boutique » ou « Dépôt », vide = en boutique.
+#: Écrite au modèle et à l'export pour une boutique dont le dépôt sert seulement.
+PLACE = Column("Lieu", None, aliases=("emplacement",))
+_STORE_WORDS = frozenset({"boutique", "en boutique", "magasin", "au magasin"})
+_DEPOT_WORDS = frozenset({"depot", "au depot", "reserve", "en reserve", "a la reserve"})
 _PRODUCT_COLUMNS = (
     _SKU,
     _NAME,
@@ -376,7 +384,40 @@ _PRODUCT_COLUMNS = (
     Column("Suivi du stock", "is_stock_tracked", convert=_bool),
     Column(_INITIAL_QTY.header, None),
     Column(_INITIAL_COST.header, None),
+    PLACE,
 )
+
+
+def _place_cell(row: Row, state: ImportState) -> UUID | None:
+    """Le lieu du stock initial : `None` en boutique, le dépôt sinon (refus en clair)."""
+    raw = row.cells.get(PLACE.key, "").strip()
+    word = plain(raw)
+    if not word or word in _STORE_WORDS:
+        return None
+    if word not in _DEPOT_WORDS:
+        raise RowRejectedError(
+            [
+                _error(
+                    row,
+                    PLACE.header,
+                    "invalid_place",
+                    f"Lieu « {raw} » inconnu : écrivez « Boutique » ou « Dépôt ».",
+                )
+            ]
+        )
+    if state.reserve_id is None:
+        raise RowRejectedError(
+            [
+                _error(
+                    row,
+                    PLACE.header,
+                    "depot_unavailable",
+                    "« Dépôt » demande l'offre Business et un dépôt activé "
+                    "(Réglages → Boutique). Laissez vide pour ranger en boutique.",
+                )
+            ]
+        )
+    return state.reserve_id
 
 
 def _prepare_product(row: Row, state: ImportState) -> PreparedProduct:
@@ -390,6 +431,7 @@ def _prepare_product(row: Row, state: ImportState) -> PreparedProduct:
         data["category_id"] = _category_id(state, row, _CATEGORY.header, category)
     product = _validate(ProductCreate, data, row, _PRODUCT_COLUMNS)
 
+    location_id = _place_cell(row, state)
     quantity = _number_cell(row, _INITIAL_QTY)
     if not quantity or quantity in {"0", "0.0", "0.000"}:
         return PreparedProduct(product=product, initial=None)
@@ -423,7 +465,13 @@ def _prepare_product(row: Row, state: ImportState) -> PreparedProduct:
     # l'écriture ; seule la cohérence quantité / coût est vérifiée ici.
     initial = _validate(
         MovementCreate,
-        {"product_id": uuid4(), "type": "initial", "qty_delta": quantity, "unit_cost": cost},
+        {
+            "product_id": uuid4(),
+            "type": "initial",
+            "qty_delta": quantity,
+            "unit_cost": cost,
+            "location_id": location_id,
+        },
         row,
         movement_columns,
     )
@@ -530,4 +578,17 @@ def initial_state(session: Session, ctx: TenantContext) -> ImportState:
         categories=categories_service.ids_by_name(session, ctx),
         category_paths={path.casefold(): category_id for category_id, path in paths.items()},
         path_of=dict(paths),
+        reserve_id=_usable_reserve_id(session, ctx),
     )
+
+
+def _usable_reserve_id(session: Session, ctx: TenantContext) -> UUID | None:
+    reserve = inventory_service.usable_reserve(session, ctx)
+    return None if reserve is None else reserve.id
+
+
+def headers_for(session: Session, ctx: TenantContext, importer: Importer) -> list[str]:
+    """Les colonnes du modèle et de l'export : « Lieu » seulement avec un dépôt qui sert."""
+    if importer.kind == "products" and _usable_reserve_id(session, ctx) is None:
+        return [header for header in importer.headers if header != PLACE.header]
+    return importer.headers

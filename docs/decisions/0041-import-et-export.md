@@ -65,3 +65,7 @@ le worker n'appelle jamais l'API (`B⇸A`) : où déposer un export produit par 
   et `/exports/{export_id}` entre dans le test générique de fuite.
 - **Aucune formule dans un export** : neutralisation dans l'écrivain commun, ajoutée par
   l'ADR 0045.
+- **Amendement du 2026-12-17 (ADR 0149)** : l'import des articles lit une colonne
+  facultative « Lieu » (boutique ou dépôt, vide = en boutique) ; « Dépôt » est refusé à la
+  ligne sans offre Business ou sans dépôt actif. La colonne ne paraît au modèle et à
+  l'export des articles que pour une boutique dont le dépôt reçoit (`importers.headers_for`).

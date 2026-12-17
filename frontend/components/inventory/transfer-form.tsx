@@ -19,6 +19,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
+import { TransfersExport } from "@/components/inventory/transfers-export";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
@@ -542,6 +543,10 @@ export function TransferForm({
               ))}
             </ul>
           )}
+          {/* Exporter l'historique sur une période (prompt 49 F3, ADR 0149). */}
+          <div className="mt-5 border-t border-filet pt-4">
+            <TransfersExport />
+          </div>
         </section>
       )}
     </div>
