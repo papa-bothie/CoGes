@@ -202,6 +202,11 @@ describe("Stock : les onglets du lieu (point 6)", () => {
     expect(replace).toHaveBeenCalledWith("/products?place=reserve", { scroll: false });
   });
 
+  it("la ligne sous le titre dit que c'est le total des deux lieux", async () => {
+    renderWithClient(<ProductsListView />);
+    expect(await screen.findByText(d.totalLine(2))).toBeInTheDocument();
+  });
+
   it("« Tout » montre chaque lieu en pastille et le total", async () => {
     renderWithClient(<ProductsListView />);
     const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
@@ -223,7 +228,7 @@ describe("Stock : la vue d'un lieu (point 4)", () => {
     // L'en-tête du lieu : nom, articles, quantité, valeur, et le transfert en évidence.
     const band = screen.getByRole("region", { name: d.inReserve });
     expect(band).toHaveTextContent("1 article · 30 unités");
-    expect(band).toHaveTextContent(/Valeur au dépôt : 420\s000/);
+    expect(band).toHaveTextContent(/Valeur 420\s000/);
     expect(within(band).getByRole("link", { name: d.band.toStore })).toHaveAttribute(
       "href",
       "/inventory/transfer",
@@ -249,6 +254,42 @@ describe("Stock : la vue d'un lieu (point 4)", () => {
   });
 });
 
+describe("Stock : en boutique, « À sortir du dépôt » en tête ; raccourcis sous la liste", () => {
+  it("le groupe a son titre et son nombre, avant les autres articles", async () => {
+    search = "place=store";
+    renderWithClient(<ProductsListView />);
+    const heading = await screen.findByRole("heading", { name: d.toMoveGroup(1) });
+    const group = screen.getByRole("list", { name: d.toMoveGroup(1) });
+    expect(within(group).getByText("Riz brisé 25 kg")).toBeInTheDocument();
+    expect(within(group).queryByText("Huile 5 L")).toBeNull();
+    const oil = screen.getByText("Huile 5 L");
+    expect(heading.compareDocumentPosition(oil) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("dans la vue d'un lieu, la liste vient sous le bandeau et les raccourcis après elle", async () => {
+    search = "place=reserve";
+    renderWithClient(<ProductsListView />);
+    const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
+    const shortcuts = screen.getByRole("navigation", { name: d.shortcuts });
+    expect(row.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(within(shortcuts).getByRole("link", { name: /Recevoir une livraison/ })).toBeVisible();
+  });
+
+  it("« Tout » garde les grands raccourcis au-dessus de la liste", async () => {
+    renderWithClient(<ProductsListView />);
+    const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
+    const receive = screen.getByRole("link", { name: /Recevoir une livraison/ });
+    expect(receive.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.queryByRole("navigation", { name: d.shortcuts })).toBeNull();
+  });
+});
+
 describe("Stock d'une boutique Pro (point 5)", () => {
   beforeEach(() => {
     places = { ...base, reserve: null, hasReserve: false, canUseReserve: false };
@@ -266,6 +307,8 @@ describe("Stock d'une boutique Pro (point 5)", () => {
       );
       const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
       expect(row).not.toHaveTextContent("En boutique");
+      // Sans dépôt, la ligne sous le titre reste comme avant.
+      expect(screen.queryByText(/Au total \(boutique/)).toBeNull();
       await userEvent.click(within(card).getByRole("button", { name: d.proCard.dismiss }));
       expect(screen.queryByRole("region", { name: d.proCard.title })).toBeNull();
       first.unmount();

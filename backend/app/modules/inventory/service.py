@@ -534,9 +534,20 @@ def get_stock(
         folded = name.casefold()
         return 0 if folded == wanted else 1 if folded.startswith(wanted) else 2
 
+    # En boutique, « À sortir du dépôt » d'abord : l'écran les groupe sous ce titre.
+    moving = (
+        set()
+        if location != STORE or places is None
+        else {
+            row.product_id
+            for row, summary, _ in selected
+            if (view := _place_view(places, row.product_id, summary)) is not None and view.to_move
+        }
+    )
     selected.sort(
         key=lambda item: (
             closeness(item[1].name),
+            item[0].product_id not in moving,
             _STATUS_ORDER[item[2]],
             item[1].name.casefold(),
         )

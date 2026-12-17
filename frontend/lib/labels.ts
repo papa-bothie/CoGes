@@ -2881,11 +2881,16 @@ export const labels = {
     band: {
       summary: (count: number, qty: string) =>
         `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
-      value: (place: string, amount: string) => `Valeur ${place.toLowerCase()} : ${amount}`,
+      // Dans l'en-tête du lieu : « Au dépôt … · Valeur 13 200 F » se lit comme sa valeur.
+      value: (amount: string) => `Valeur ${amount}`,
       toStore: "Transférer vers la boutique",
       empty: (place: string) => `Rien ${place.toLowerCase()} pour l'instant.`,
     },
     moveOut: "Sortir du dépôt",
+    toMoveGroup: (count: number) => `À sortir du dépôt (${count})`,
+    shortcuts: "Raccourcis du stock",
+    totalLine: (count: number) =>
+      `Au total (boutique + dépôt) : ${count} ${count > 1 ? "articles" : "article"}`,
     moveOutLabel: (name: string) => `Sortir ${name} du dépôt`,
     activateCard: {
       title: "Activer le dépôt",

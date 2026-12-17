@@ -203,6 +203,16 @@ Ajout seulement ; les décisions ci-dessus restent vraies sous leurs anciens nom
    les raccourcis, la recherche, les puces et la liste. Choix dans l'adresse (`place`) et
    dans le navigateur (`coges:stock-place`). Sans dépôt actif : aucun onglet.
 
+5. **Retouches après les captures** (propriétaire, 2026-12-17) : dans « En boutique », les
+   articles `to_move` viennent en tête (le serveur les trie d'abord) sous le titre « À
+   sortir du dépôt (N) » ; N est le nombre de la pastille tant que ni recherche ni puce ne
+   restreint la liste. Dans la vue d'un lieu, la liste suit le bandeau : les grands
+   raccourcis de « Tout » deviennent une rangée compacte sous la liste, le bandeau tient le
+   résumé sur une ligne (« … · Valeur 21 600 F »), la recherche et les écarts se
+   resserrent, les puces tiennent sur une rangée qui défile ; à 360 px, le nom du premier
+   article se voit sans défiler (e2e). Avec un dépôt actif, la ligne sous le titre dit « Au
+   total (boutique + dépôt) : 7 articles · 31 200 F » ; sans dépôt, rien ne change.
+
 Tests : `test_stock_locations_screens.py` (vue d'un lieu, résumé, sans dépôt), Vitest de
 l'écran Stock, du réglage et du vocabulaire, e2e `depot-reserve.spec.ts` (onglets à 360 px
 en clair et en sombre avec axe et captures `docs/design/captures/prompt-49/`, réception

@@ -350,9 +350,11 @@ def test_the_view_of_a_place_reads_its_quantity_state_and_value(
     assert Decimal(store[oil]["place_qty"]) == Decimal("6")
     assert store[oil]["place_status"] == "ok"  # Seuil de l'article 4, sans seuil boutique.
     assert store[empty_in_store]["place_status"] == "out"
-    # Épuisés et bas d'abord, dans la vue du lieu comme dans « Tout ».
+    # « À sortir du dépôt » d'abord (l'article vide en boutique, puis le riz sous son seuil
+    # boutique), puis le reste.
     order = [pid for pid in store if pid in {rice, oil, empty_in_store}]
     assert order == [empty_in_store, rice, oil]
+    assert [store[pid]["to_move"] for pid in order] == [True, True, False]
     low_only = api_client.get(
         "/api/v1/inventory/stock",
         params={"location": "store", "status": "low", "page_size": 100},

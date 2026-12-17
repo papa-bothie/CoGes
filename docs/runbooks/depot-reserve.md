@@ -55,15 +55,21 @@ son nombre d'articles, et une pastille : « Tout » compte les articles à comma
 boutique » ceux à sortir du dépôt. Le choix est dans l'adresse (`/products?place=store` ou
 `reserve`) et retenu dans le navigateur ; à la première visite, « Tout ».
 
+Sous le titre, la ligne dit le total des deux lieux : « Au total (boutique + dépôt) :
+7 articles · 31 200 F ».
+
 - **Tout** : chaque ligne dit « En boutique 8 · Au dépôt 30 · Total 38 ».
 - **En boutique** : le chiffre principal est la quantité en boutique, le total en petit ;
   l'état et la barre se lisent au seuil en boutique de l'article (sinon à son seuil
   d'alerte). Les articles vides en boutique que le dépôt garde y sont aussi, avec « Sortir
-  du dépôt » (le transfert, l'article déjà sur la liste).
+  du dépôt » (le transfert, l'article déjà sur la liste) : ils sont groupés en tête sous
+  « À sortir du dépôt (N) ».
 - **Au dépôt** : la quantité au dépôt, sans seuil (pas de puces d'état), et « Transférer
   vers la boutique » en évidence dans l'en-tête.
 - L'en-tête d'un lieu donne ses articles, sa quantité et, pour qui voit les coûts, sa
   valeur (quantité du lieu × coût moyen).
+- Dans « En boutique » et « Au dépôt », la liste suit l'en-tête du lieu ; les raccourcis
+  (Recevoir, Corriger, Rayons, Transférer) sont en rangée compacte sous la liste.
 
 Ailleurs : la livraison demande « Où rangez-vous cette livraison ? En boutique / Au dépôt »
 (le dernier choix est proposé), la correction demande le lieu, et la fiche article montre

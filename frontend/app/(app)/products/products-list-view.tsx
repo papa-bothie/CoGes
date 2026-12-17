@@ -224,13 +224,128 @@ export function ProductsListView() {
       : [t.count(counts.product_count)]
     : [];
 
+  // En boutique, « À sortir du dépôt » en tête, sous son titre (le serveur les met d'abord).
+  const grouped = place === "store" && lines.some((line) => line.to_move);
+  const moving = grouped ? lines.filter((line) => line.to_move) : [];
+  const resting = grouped ? lines.filter((line) => !line.to_move) : lines;
+  // Le nombre de l'onglet tant que rien ne restreint la liste ; sinon ce qui est listé.
+  const toMoveTotal =
+    !table.search && filter === "all" ? (counts?.to_move_count ?? moving.length) : moving.length;
+
+  const renderRow = (line: StockLine) => (
+    <div className="flex flex-col">
+      <Link
+        href={`/products/${line.product_id}`}
+        className={cn(
+          "flex min-h-24 flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] px-3.5 py-3 text-foreground",
+          "outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+        )}
+      >
+        <ProductSquare name={line.name} size="moyen" photo={line.photo} />
+        <span className={cn("min-w-0", place ? "flex-[1_1_160px]" : "flex-[1_1_220px]")}>
+          <span className="block text-libelle">{line.name}</span>
+          <ProductHint text={hints.get(line.product_id)} name={line.name} />
+          <span className="block text-muted-foreground">
+            {t.sold(line.category_name, formatAmount(line.unit_price, currency))}
+          </span>
+        </span>
+        {place && line.is_stock_tracked ? (
+          <span className="flex min-w-[150px] flex-col items-end gap-1.5">
+            <span
+              className={cn(
+                "text-[17px] font-extrabold",
+                place === "store" && line.place_status
+                  ? STATUS_INK[line.place_status]
+                  : "text-foreground",
+              )}
+            >
+              {placeText(line, place)}
+            </span>
+            <span className="text-petit numeric text-muted-foreground">
+              {d.total(qtyWithUnit(line.qty_on_hand, line.unit))}
+            </span>
+            {place === "store" && line.place_status && (
+              <span
+                role="img"
+                aria-label={t.level(line.name, placeBar(line))}
+                className="h-2.5 w-[140px] overflow-hidden rounded-full bg-filet"
+              >
+                <span
+                  className={cn("block h-full rounded-full", STATUS_BAR[line.place_status])}
+                  style={{ width: `${placeBar(line)}%` }}
+                />
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="flex min-w-[150px] flex-col items-end gap-1.5">
+            <span className={cn("text-[17px] font-extrabold", STATUS_INK[line.status])}>
+              {stockText(line)}
+            </span>
+            {places.hasReserve && line.is_stock_tracked && <PlacePills line={line} />}
+            {line.is_stock_tracked && (
+              <span
+                role="img"
+                aria-label={t.level(line.name, barPercent(line))}
+                className="h-2.5 w-[140px] overflow-hidden rounded-full bg-filet"
+              >
+                <span
+                  className={cn("block h-full rounded-full", STATUS_BAR[line.status])}
+                  style={{ width: `${barPercent(line)}%` }}
+                />
+              </span>
+            )}
+          </span>
+        )}
+      </Link>
+      {/* « Sortir du dépôt » : hors du lien de la ligne (jamais un lien dans un lien). */}
+      {place === "store" && line.to_move && canTransfer && (
+        <Link
+          href={`/inventory/transfer?product=${line.product_id}`}
+          aria-label={d.moveOutLabel(line.name)}
+          className={cn(
+            "mr-3.5 mb-2 inline-flex min-h-11 items-center gap-2 self-end rounded-full border-2 px-4 font-bold",
+            PLACE_TONE.reserve.ring,
+            PLACE_TONE.reserve.ink,
+            "outline-none hover:bg-stock-teinte focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
+        >
+          <ArrowLeftRight className="size-4" aria-hidden />
+          {d.moveOut}
+        </Link>
+      )}
+    </div>
+  );
+
+  const shortcuts = [
+    { href: "/inventory/receive", icon: Truck, label: t.receive },
+    { href: "/inventory/adjust", icon: SlidersVertical, label: t.adjust },
+    { href: "/products/categories", icon: Menu, label: t.shelves },
+    ...(places.hasReserve && canTransfer
+      ? [{ href: "/inventory/transfer", icon: ArrowLeftRight, label: d.transferShortcut }]
+      : []),
+  ];
+
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
           <p className="text-lg text-muted-foreground">
-            {counts ? (
+            {counts && places.hasReserve ? (
+              // Avec un dépôt, la ligne dit que c'est le total des deux lieux.
+              <>
+                {d.totalLine(counts.product_count)}
+                {counts.stock_value && (
+                  <>
+                    {" · "}
+                    <span className="font-extrabold numeric text-stock-encre">
+                      {formatAmount(counts.stock_value, currency)}
+                    </span>
+                  </>
+                )}
+              </>
+            ) : counts ? (
               <>
                 {countText}
                 {value && (
@@ -344,7 +459,8 @@ export function ProductsListView() {
               "aria-labelledby": placeTabId(tab),
             }
           : {})}
-        className="flex flex-col gap-5"
+        // La vue d'un lieu se resserre : à 360 px, le premier article se voit sans défiler.
+        className={cn("flex flex-col", place ? "-mt-3 gap-3" : "gap-5")}
       >
         {place && (
           <PlaceBand
@@ -355,28 +471,18 @@ export function ProductsListView() {
           />
         )}
 
-        <Can permission="inventory:create">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-            <Link href="/inventory/receive" className={SHORTCUT}>
-              <Truck className="size-[30px] text-stock" aria-hidden />
-              {t.receive}
-            </Link>
-            <Link href="/inventory/adjust" className={SHORTCUT}>
-              <SlidersVertical className="size-[30px] text-stock" aria-hidden />
-              {t.adjust}
-            </Link>
-            <Link href="/products/categories" className={SHORTCUT}>
-              <Menu className="size-[30px] text-stock" aria-hidden />
-              {t.shelves}
-            </Link>
-            {places.hasReserve && canTransfer && (
-              <Link href="/inventory/transfer" className={SHORTCUT}>
-                <ArrowLeftRight className="size-[30px] text-stock" aria-hidden />
-                {d.transferShortcut}
-              </Link>
-            )}
-          </div>
-        </Can>
+        {!place && (
+          <Can permission="inventory:create">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+              {shortcuts.map(({ href, icon: Icon, label }) => (
+                <Link key={href} href={href} className={SHORTCUT}>
+                  <Icon className="size-[30px] text-stock" aria-hidden />
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </Can>
+        )}
 
         <div className="relative">
           <Search
@@ -393,11 +499,23 @@ export function ProductsListView() {
             placeholder={t.search}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className={cn(fieldClasses("stock"), "min-h-14 pr-4 pl-12 text-libelle font-normal")}
+            className={cn(
+              fieldClasses("stock"),
+              place ? "min-h-12" : "min-h-14",
+              "pr-4 pl-12 text-libelle font-normal",
+            )}
           />
         </div>
 
-        <div role="group" aria-label={t.filters} className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-label={t.filters}
+          className={cn(
+            "flex gap-2",
+            // Une seule rangée qui défile dans la vue d'un lieu (jamais la page).
+            place ? "-mx-1 flex-nowrap overflow-x-auto px-1 pb-1 [&>*]:shrink-0" : "flex-wrap",
+          )}
+        >
           {[
             { value: "all", label: t.all },
             // La carte « À surveiller » de l'accueil ouvre ce filtre (ADR 0110).
@@ -441,97 +559,48 @@ export function ProductsListView() {
           </section>
         ) : (
           <section className="rounded-carte border border-border bg-card p-2.5">
-            {lines.map((line) => (
-              <div key={line.product_id} className="flex flex-col">
-                <Link
-                  href={`/products/${line.product_id}`}
-                  className={cn(
-                    "flex min-h-24 flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] px-3.5 py-3 text-foreground",
-                    "outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                  )}
+            {grouped ? (
+              <>
+                <h2
+                  id="to-move-title"
+                  className={cn("px-3.5 pt-1 font-extrabold", PLACE_TONE.reserve.ink)}
                 >
-                  <ProductSquare name={line.name} size="moyen" photo={line.photo} />
-                  <span className="min-w-0 flex-[1_1_220px]">
-                    <span className="block text-libelle">{line.name}</span>
-                    <ProductHint text={hints.get(line.product_id)} name={line.name} />
-                    <span className="block text-muted-foreground">
-                      {t.sold(line.category_name, formatAmount(line.unit_price, currency))}
-                    </span>
-                  </span>
-                  {place && line.is_stock_tracked ? (
-                    <span className="flex min-w-[150px] flex-col items-end gap-1.5">
-                      <span
-                        className={cn(
-                          "text-[17px] font-extrabold",
-                          place === "store" && line.place_status
-                            ? STATUS_INK[line.place_status]
-                            : "text-foreground",
-                        )}
-                      >
-                        {placeText(line, place)}
-                      </span>
-                      <span className="text-petit numeric text-muted-foreground">
-                        {d.total(qtyWithUnit(line.qty_on_hand, line.unit))}
-                      </span>
-                      {place === "store" && line.place_status && (
-                        <span
-                          role="img"
-                          aria-label={t.level(line.name, placeBar(line))}
-                          className="h-2.5 w-[140px] overflow-hidden rounded-full bg-filet"
-                        >
-                          <span
-                            className={cn(
-                              "block h-full rounded-full",
-                              STATUS_BAR[line.place_status],
-                            )}
-                            style={{ width: `${placeBar(line)}%` }}
-                          />
-                        </span>
-                      )}
-                    </span>
-                  ) : (
-                    <span className="flex min-w-[150px] flex-col items-end gap-1.5">
-                      <span className={cn("text-[17px] font-extrabold", STATUS_INK[line.status])}>
-                        {stockText(line)}
-                      </span>
-                      {places.hasReserve && line.is_stock_tracked && <PlacePills line={line} />}
-                      {line.is_stock_tracked && (
-                        <span
-                          role="img"
-                          aria-label={t.level(line.name, barPercent(line))}
-                          className="h-2.5 w-[140px] overflow-hidden rounded-full bg-filet"
-                        >
-                          <span
-                            className={cn("block h-full rounded-full", STATUS_BAR[line.status])}
-                            style={{ width: `${barPercent(line)}%` }}
-                          />
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </Link>
-                {/* « Sortir du dépôt » : hors du lien de la ligne (jamais un lien dans un lien). */}
-                {place === "store" && line.to_move && canTransfer && (
-                  <Link
-                    href={`/inventory/transfer?product=${line.product_id}`}
-                    aria-label={d.moveOutLabel(line.name)}
-                    className={cn(
-                      "mr-3.5 mb-2 inline-flex min-h-11 items-center gap-2 self-end rounded-full border-2 px-4 font-bold",
-                      PLACE_TONE.reserve.ring,
-                      PLACE_TONE.reserve.ink,
-                      "outline-none hover:bg-stock-teinte focus-visible:ring-3 focus-visible:ring-ring/50",
-                    )}
-                  >
-                    <ArrowLeftRight className="size-4" aria-hidden />
-                    {d.moveOut}
-                  </Link>
-                )}
-              </div>
-            ))}
+                  {d.toMoveGroup(toMoveTotal)}
+                </h2>
+                <ul aria-labelledby="to-move-title" className="flex flex-col">
+                  {moving.map((line) => (
+                    <li key={line.product_id}>{renderRow(line)}</li>
+                  ))}
+                </ul>
+                {resting.length > 0 && <hr className="mx-3.5 my-2 border-filet" />}
+                {resting.map((line) => (
+                  <div key={line.product_id}>{renderRow(line)}</div>
+                ))}
+              </>
+            ) : (
+              lines.map((line) => <div key={line.product_id}>{renderRow(line)}</div>)
+            )}
           </section>
         )}
       </div>
       <div ref={sentinel} aria-hidden className="h-px" />
+      {/* Dans la vue d'un lieu, les raccourcis passent sous la liste, en rangée compacte. */}
+      {place && (
+        <Can permission="inventory:create">
+          <nav aria-label={d.shortcuts} className="flex flex-wrap gap-2">
+            {shortcuts.map(({ href, icon: Icon, label }) => (
+              <Link
+                key={href}
+                href={href}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 font-semibold text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <Icon className="size-5 text-stock" aria-hidden />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </Can>
+      )}
       {isFetchingNextPage && (
         <p className="flex items-center justify-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -603,31 +672,36 @@ function PlaceBand({
     <section
       aria-labelledby="place-band-title"
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-carte border-2 px-5 py-4",
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-carte border-2 px-4 py-3",
         tone.tint,
         tone.ring,
       )}
     >
-      <Icon className={cn("size-9 shrink-0", tone.ink)} aria-hidden />
+      <Icon className={cn("size-7 shrink-0", tone.ink)} aria-hidden />
       <div className="min-w-0 flex-[1_1_200px]">
-        <h2 id="place-band-title" className={cn("text-titre-carte", tone.ink)}>
+        <h2 id="place-band-title" className={cn("text-libelle font-extrabold", tone.ink)}>
           {name}
         </h2>
-        <p className="numeric text-foreground">
-          {summary
-            ? d.band.summary(summary.product_count, formatQty(summary.place_qty ?? "0"))
-            : " "}
+        <p className="text-petit text-foreground">
+          <span className="numeric">
+            {summary
+              ? d.band.summary(summary.product_count, formatQty(summary.place_qty ?? "0"))
+              : " "}
+          </span>
+          {summary?.stock_value && (
+            <>
+              {" · "}
+              <span className="font-bold numeric">
+                {d.band.value(formatAmount(summary.stock_value, currency))}
+              </span>
+            </>
+          )}
         </p>
-        {summary?.stock_value && (
-          <p className="font-bold numeric text-foreground">
-            {d.band.value(name, formatAmount(summary.stock_value, currency))}
-          </p>
-        )}
       </div>
       {place === "reserve" && canTransfer && (
         <Link
           href="/inventory/transfer"
-          className="inline-flex min-h-[54px] items-center gap-2 rounded-champ bg-stock px-5 font-bold text-primary-foreground outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="inline-flex min-h-11 items-center gap-2 rounded-champ bg-stock px-4 font-bold text-primary-foreground outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <ArrowLeftRight className="size-5" aria-hidden />
           {d.band.toStore}

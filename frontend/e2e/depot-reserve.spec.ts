@@ -52,6 +52,15 @@ async function noAxeViolation(page: Page) {
   expect(results.violations.map((violation) => violation.id)).toEqual([]);
 }
 
+/** À 360 px, le nom du premier article se voit sans défiler, au-dessus de la barre basse. */
+async function firstRowVisible(page: Page) {
+  const row = page.getByRole("tabpanel").locator('section a[href^="/products/"]').first();
+  await expect(row).toBeVisible();
+  const name = (await row.locator(".text-libelle").first().boundingBox())!;
+  const bar = (await page.getByRole("navigation").last().boundingBox())!;
+  expect(name.y + name.height).toBeLessThanOrEqual(bar.y);
+}
+
 async function noHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -205,6 +214,9 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   await page.goto("/products");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
+  // Sans dépôt, la ligne sous le titre reste comme avant.
+  await expect(page.getByText(/votre stock vaut/)).toBeVisible();
+  await expect(page.getByText(/Au total \(boutique/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Transférer" })).toHaveCount(0);
   const card = page.getByRole("region", { name: "Vous avez un dépôt ?" });
@@ -281,6 +293,7 @@ for (const scheme of ["light", "dark"] as const) {
       name: /^En boutique, \d+ articles?, \d+ à sortir du dépôt/,
     });
     await expect(store).toBeVisible();
+    await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
     const box = await store.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(56);
     await noAxeViolation(page);
@@ -294,7 +307,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(store).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(/place=store/);
     await expect(page.getByRole("region", { name: "En boutique" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Sortir .* du dépôt$/ }).first()).toBeVisible();
+    await firstRowVisible(page);
     await noAxeViolation(page);
     await noHorizontalScroll(page);
     await page.screenshot({ path: `${dir}/stock-en-boutique.png` });
@@ -302,6 +317,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByRole("tab", { name: /^Au dépôt/ }).click();
     const band = page.getByRole("region", { name: "Au dépôt" });
     await expect(band.getByRole("link", { name: "Transférer vers la boutique" })).toBeVisible();
+    await firstRowVisible(page);
     await noAxeViolation(page);
     await noHorizontalScroll(page);
     await page.screenshot({ path: `${dir}/stock-au-depot.png` });
