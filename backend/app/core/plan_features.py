@@ -47,7 +47,7 @@ COMMON_FEATURES: Final[tuple[FeatureCode, ...]] = (
     "stock_alerts",
 )
 #: Business seulement (et Premium). `physical_inventory`, `invoice_branding` (lot E) et
-#: `stock_locations` (lot F) existent dès maintenant mais ne protègent encore rien ;
+#: `stock_locations` protège la Réserve (lot F, ADR 0148) ;
 #: `quotes` protège les devis (prompt 45, ADR 0136).
 BUSINESS_FEATURES: Final[tuple[FeatureCode, ...]] = (
     "imports",

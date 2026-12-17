@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,35 @@ import { renderWithClient } from "@/test/render";
 import { DeliveryForm } from "./delivery-form";
 
 const permissions = vi.hoisted(() => ({ create: true }));
+const depot = vi.hoisted(() => ({ reserve: false }));
+
+vi.mock("@/hooks/use-stock-places", () => ({
+  useStockPlaces: () => ({
+    store: {
+      id: "loc-s",
+      name: "Magasin",
+      kind: "store",
+      is_active: true,
+      created_at: "",
+      product_count: 0,
+    },
+    reserve: depot.reserve
+      ? {
+          id: "loc-r",
+          name: "Réserve",
+          kind: "reserve",
+          is_active: true,
+          created_at: "",
+          product_count: 0,
+        }
+      : null,
+    hasReserve: depot.reserve,
+    canUseReserve: true,
+    emptyOnly: false,
+    leftInReserve: 0,
+    loading: false,
+  }),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -64,6 +93,7 @@ async function scanWithGun(code: string) {
 
 beforeEach(() => {
   permissions.create = true;
+  depot.reserve = false;
   window.localStorage.clear();
   vi.mocked(api.GET).mockClear();
 });
@@ -132,5 +162,38 @@ describe("Recevoir une livraison : scan", { timeout: 20_000 }, () => {
     await scanWithGun("5901234123457");
     expect(await screen.findByText(/était celui d'un article supprimé/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Créer l'article" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Recevoir une livraison : où la ranger (prompt 49, F2)", { timeout: 20_000 }, () => {
+  it("sans réserve, la question ne paraît pas", async () => {
+    renderWithClient(<DeliveryForm />);
+    await screen.findByText("Qui livre ?");
+    expect(screen.queryByText("Où rangez-vous cette livraison ?")).toBeNull();
+  });
+
+  it("« Recevoir au dépôt » depuis la page Dépôt : « Au dépôt » déjà choisi (point 7.3)", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "store");
+    renderWithClient(<DeliveryForm place="reserve" />);
+    const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
+    expect(within(group).getByRole("button", { name: "Au dépôt" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("avec une réserve, propose le dernier lieu choisi, et se change", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "reserve");
+    renderWithClient(<DeliveryForm />);
+    const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
+    const reserve = within(group).getByRole("button", { name: "Au dépôt" });
+    expect(reserve).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(group).getByRole("button", { name: "En boutique" }));
+    expect(within(group).getByRole("button", { name: "En boutique" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });

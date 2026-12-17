@@ -31,6 +31,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
@@ -47,6 +48,7 @@ import {
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatAmount } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { lastDeliveryPlace, placeIn, rememberDeliveryPlace, type Place } from "@/lib/locations";
 import { typedAmount, wholeUnits } from "@/lib/payment-amount";
 import { addDays, todayIn } from "@/lib/period";
 import { productHints } from "@/lib/product-hint";
@@ -62,6 +64,7 @@ const t = labels.stockScreens.delivery;
 const MODES: readonly Mode[] = ["now", "part", "later"];
 const METHODS: readonly Method[] = ["cash", "wave", "orange_money"];
 const DUE_DAYS = [7, 15, 30] as const;
+const PLACES: readonly Place[] = ["store", "reserve"];
 
 /**
  * Brouillon d'une livraison (ADR 0101) : des lignes réduites à l'article, la quantité et le
@@ -70,7 +73,7 @@ const DUE_DAYS = [7, 15, 30] as const;
 const DRAFT = {
   formId: "delivery",
   version: 1,
-  fields: ["supplierId", "lines", "mode", "paid", "method", "dueDays", "idem"],
+  fields: ["supplierId", "lines", "mode", "paid", "method", "dueDays", "place", "idem"],
   meaningful: ["lines", "paid"],
   keys: ["idem"],
 } as const;
@@ -134,10 +137,13 @@ function lineTotal(line: Line): bigint {
 export function DeliveryForm({
   productId,
   supplierId: askedSupplierId,
+  place: askedPlace,
 }: {
   productId?: string;
   /** « Recevoir une livraison » depuis une fiche fournisseur (écran 16) : déjà choisi. */
   supplierId?: string;
+  /** « Recevoir au dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
+  place?: Place;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -149,12 +155,18 @@ export function DeliveryForm({
   const [paid, setPaid] = useState("");
   const [method, setMethod] = useState<Method>("cash");
   const [dueDays, setDueDays] = useState<(typeof DUE_DAYS)[number]>(15);
+  // Où ranger la livraison (ADR 0148) : le dernier choix est proposé.
+  const places = useStockPlaces();
+  const [placeChoice, setPlaceChoice] = useState<Place | null>(askedPlace ?? null);
+  const choosable = places.hasReserve && places.canUseReserve;
+  const storeIn: Place = choosable ? (placeChoice ?? lastDeliveryPlace() ?? "store") : "store";
   const [creating, setCreating] = useState(false);
   // Le fournisseur créé ici reste choisi même s'il n'est pas parmi les 100 premiers.
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [storedPlace, setStoredPlace] = useState<Place | null>(null);
   const term = useDebouncedValue(search.trim());
   const [pendingLines, setPendingLines] = useState<DraftLine[] | null>(null);
   const saving = useIsMutating({ mutationKey: SAVE_KEY }) > 0;
@@ -174,6 +186,7 @@ export function DeliveryForm({
       paid,
       method,
       dueDays: String(dueDays),
+      place: placeChoice ?? "",
       idem: idempotency.key,
     },
     (fields) => {
@@ -184,6 +197,7 @@ export function DeliveryForm({
       setMethod(draftOneOf(fields.method, METHODS) ?? "cash");
       const days = Number(draftString(fields.dueDays));
       setDueDays(DUE_DAYS.find((value) => value === days) ?? 15);
+      setPlaceChoice(draftOneOf(fields.place, PLACES) ?? null);
       idempotency.restore(fields.idem);
       if (Array.isArray(fields.lines)) {
         setSeeded(true);
@@ -452,11 +466,19 @@ export function DeliveryForm({
             paid_amount: mode === "part" ? paid : null,
             method,
             due_date: mode === "now" ? null : addDays(todayIn(timeZone), dueDays),
+            ...(choosable
+              ? {
+                  location_id:
+                    (storeIn === "reserve" ? places.reserve?.id : places.store?.id) ?? null,
+                }
+              : {}),
           },
           headers: idempotency.headers,
         }),
       ),
     onSuccess: (delivery) => {
+      if (choosable) rememberDeliveryPlace(storeIn);
+      setStoredPlace(choosable ? storeIn : null);
       draft.clear();
       idempotency.renew();
       for (const key of [
@@ -509,6 +531,11 @@ export function DeliveryForm({
           <h2 className="text-[26px] leading-tight font-extrabold">{t.done}</h2>
           <p className="text-lg font-semibold">{done}</p>
           <p className="text-[17px] text-muted-foreground">{t.doneStock}</p>
+          {storedPlace && (
+            <p className="text-[17px] font-bold">
+              {labels.depot.receive.recap(placeIn(storedPlace))}
+            </p>
+          )}
           <Link
             href="/products"
             className="mt-2 inline-flex min-h-bouton items-center rounded-bouton bg-stock px-5 text-[17px] font-bold text-primary-foreground outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -529,6 +556,7 @@ export function DeliveryForm({
                     setPaid("");
                     setMethod("cash");
                     setDueDays(15);
+                    setPlaceChoice(null);
                     setSupplierId(askedSupplierId ?? null);
                     draft.clear();
                   }}
@@ -563,6 +591,26 @@ export function DeliveryForm({
               </div>
             )}
 
+            {choosable && (
+              <>
+                <p id="delivery-place" className="mt-[22px] mb-2.5 text-libelle">
+                  {labels.depot.receive.question}
+                </p>
+                <div role="group" aria-labelledby="delivery-place" className="flex flex-wrap gap-2">
+                  {PLACES.map((value) => (
+                    <Chip
+                      key={value}
+                      rubrique="stock"
+                      className="min-h-[52px] flex-[1_1_140px]"
+                      selected={storeIn === value}
+                      onClick={() => setPlaceChoice(value)}
+                    >
+                      {placeIn(value)}
+                    </Chip>
+                  ))}
+                </div>
+              </>
+            )}
             <p className="mt-[22px] mb-2.5 text-libelle">{t.what}</p>
             {lines.length === 0 && (
               <p className="border-t border-filet py-3.5 text-muted-foreground">{t.noLine}</p>

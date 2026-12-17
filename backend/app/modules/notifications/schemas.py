@@ -32,6 +32,8 @@ class NotificationType(StrEnum):
     SUPPORT_ACCESS = "support_access"
     #: Devis envoyé qui expire dans 3 jours, une fois par devis (ADR 0136, révision 0046).
     QUOTE_EXPIRING = "quote_expiring"
+    #: Le Magasin au seuil magasin (à 0 sans seuil), la Réserve en a (ADR 0148, 0059).
+    STOCK_TO_MOVE = "stock_to_move"
 
 
 class NotificationSeverity(StrEnum):

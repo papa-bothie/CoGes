@@ -28,11 +28,14 @@ def stock_updated_payload(
     movement_id: UUID,
     below_reorder_point: bool,
     transfer: bool = False,
+    places: tuple[Decimal, Decimal, bool] | None = None,
 ) -> dict[str, str | bool]:
     """Corps de `stock.updated`, tel que les abonnés de la phase 08 le liront.
 
     `transfer` n'apparaît que pour un transfert entre lieux (ADR 0148) : le total n'a pas
-    bougé, l'abonné des alertes l'ignore.
+    bougé, l'abonné des alertes « à commander » l'ignore. `places` (Magasin, Réserve,
+    Magasin au seuil magasin), seulement pour une boutique qui a une Réserve : l'alerte
+    « À sortir de la réserve » se décide sur ces trois valeurs.
     """
     payload: dict[str, str | bool] = {
         "product_id": str(product_id),
@@ -43,6 +46,11 @@ def stock_updated_payload(
     }
     if transfer:
         payload["transfer"] = True
+    if places is not None:
+        store_qty, reserve_qty, below_store_point = places
+        payload["store_qty"] = serialize(store_qty)
+        payload["reserve_qty"] = serialize(reserve_qty)
+        payload["below_store_point"] = below_store_point
     return payload
 
 

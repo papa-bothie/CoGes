@@ -6,6 +6,8 @@
     deploy/scripts/e2e.sh system legal-stale <e-mail>   # acceptation d'une ancienne version
     deploy/scripts/e2e.sh system signup-link <e-mail>   # le lien qu'aurait envoyé le worker
     deploy/scripts/e2e.sh system renewal <code> <jour>  # fin d'essai à J-<jour>, puis la nuit
+    deploy/scripts/e2e.sh system plan <code> <offre>    # change l'offre (dépôt-réserve, ADR 0148)
+    deploy/scripts/e2e.sh system reserve-off <code>     # réserve vidée au magasin puis fermée
 
 L'API des parcours tourne sans worker, sans beat ni relais : laissée telle quelle, elle
 est toujours en panne. `healthy` écrit ce que ces processus écriraient (battements, tic
@@ -192,6 +194,112 @@ def renewal(slug: str, day: int) -> None:
         print(f"{notice.company_name} : {notice.stage}")
 
 
+def plan(slug: str, code: str) -> None:
+    """Dépôt-réserve (ADR 0148) : la boutique `slug` passe à l'offre `code` (`starter` =
+    Pro, `business`), comme l'équipe le ferait ; une boutique repassée sur Pro garde sa
+    Réserve et ne peut plus que la vider."""
+    engine = create_engine(_engine_url())
+    try:
+        with engine.begin() as connection:
+            for table in ("subscriptions", "companies"):
+                connection.execute(text(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY"))
+            updated = connection.execute(
+                text(
+                    """
+                    UPDATE subscriptions s
+                       SET plan_id = (SELECT id FROM plans WHERE code = :code)
+                      FROM companies c
+                     WHERE c.id = s.company_id AND c.slug = :slug AND c.deleted_at IS NULL
+                    """
+                ),
+                {"slug": slug, "code": code},
+            ).rowcount
+            for table in ("subscriptions", "companies"):
+                connection.execute(text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
+    finally:
+        engine.dispose()
+    if updated != 1:
+        sys.exit(f"system_state : aucune boutique {slug}")
+
+
+def reserve_off(slug: str) -> None:
+    """Dépôt-réserve (ADR 0148) : remet la boutique `slug` « sans réserve », pour que le
+    parcours d'activation se rejoue sur une base déjà servie. Ce qui reste en Réserve
+    revient au Magasin par un vrai transfert (le service, ses triggers, son audit), puis
+    la Réserve vide est fermée : le trigger refuse toujours une Réserve garnie (`CG071`).
+    Aucune ligne du journal n'est effacée. Sans Réserve active : rien à faire."""
+    from uuid import UUID
+
+    from app.core.tenancy import TenantContext, tenant_transaction
+    from app.modules.inventory import service as inventory_service
+    from app.modules.inventory.schemas import TransferCreate, TransferLineCreate
+
+    engine = create_engine(_engine_url())
+    tables = ("companies", "users", "user_roles", "roles")
+    try:
+        with engine.begin() as connection:
+            for table in tables:
+                connection.execute(text(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY"))
+            row = connection.execute(
+                text(
+                    """
+                    SELECT c.id AS company_id, u.id AS user_id
+                      FROM companies c
+                      JOIN users u ON u.company_id = c.id AND u.deleted_at IS NULL
+                      JOIN user_roles ur ON ur.user_id = u.id
+                      JOIN roles r ON r.id = ur.role_id AND r.is_system AND r.name = 'gerant'
+                     WHERE c.slug = :slug AND c.deleted_at IS NULL
+                     ORDER BY u.created_at
+                     LIMIT 1
+                    """
+                ),
+                {"slug": slug},
+            ).one_or_none()
+            for table in tables:
+                connection.execute(text(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY"))
+    finally:
+        engine.dispose()
+    if row is None:
+        sys.exit(f"system_state : aucune boutique {slug}")
+    ctx = TenantContext(user_id=UUID(str(row.user_id)), company_id=UUID(str(row.company_id)))
+    with tenant_transaction(ctx) as session:
+        places = {
+            kind: place_id
+            for kind, place_id in session.execute(
+                text("SELECT kind, id FROM stock_locations WHERE is_active")
+            ).all()
+        }
+        reserve = places.get("reserve")
+        if reserve is None:
+            return
+        left = session.execute(
+            text(
+                "SELECT product_id, qty_on_hand FROM product_location_stock "
+                "WHERE location_id = :reserve AND qty_on_hand > 0 ORDER BY product_id"
+            ),
+            {"reserve": reserve},
+        ).all()
+        if left:
+            inventory_service.transfer_stock(
+                session,
+                ctx,
+                TransferCreate(
+                    from_location_id=reserve,
+                    to_location_id=places["store"],
+                    lines=[
+                        TransferLineCreate(product_id=product_id, qty=qty)
+                        for product_id, qty in left
+                    ],
+                    note="Parcours e2e : réserve remise à zéro",
+                ),
+            )
+    with tenant_transaction(ctx) as session:
+        session.execute(
+            text("UPDATE stock_locations SET is_active = false WHERE id = :reserve"),
+            {"reserve": reserve},
+        )
+
+
 if __name__ == "__main__":
     actions = {
         "healthy": healthy,
@@ -206,6 +314,12 @@ if __name__ == "__main__":
         sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] == "renewal":
         renewal(sys.argv[2], int(sys.argv[3]))
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == "reserve-off":
+        reserve_off(sys.argv[2])
+        sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == "plan":
+        plan(sys.argv[2], sys.argv[3])
         sys.exit(0)
     if len(sys.argv) != 2 or sys.argv[1] not in actions:
         sys.exit(f"usage : system_state {'|'.join(actions)}|legal-stale <e-mail>")

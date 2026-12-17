@@ -942,6 +942,10 @@ export interface paths {
      *     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
      *     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
      *     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
+     *     `location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran
+     *     Stock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;
+     *     avec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur
+     *     le lieu. `sort=qty` classe par quantité, la plus grande d'abord.
      */
     get: operations["list_stock_api_v1_inventory_stock_get"];
     put?: never;
@@ -962,6 +966,9 @@ export interface paths {
     /**
      * Stock Summary
      * @description Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.
+     *
+     *     `location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa
+     *     valeur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).
      */
     get: operations["stock_summary_api_v1_inventory_stock_summary_get"];
     put?: never;
@@ -6897,7 +6904,8 @@ export interface components {
       | "login_failures"
       | "trial_ending"
       | "support_access"
-      | "quote_expiring";
+      | "quote_expiring"
+      | "stock_to_move";
     /**
      * NotificationUpdate
      * @description Marquer comme lue, ou revenir en non lu.
@@ -9709,6 +9717,12 @@ export interface components {
       store_reorder_point?: components["schemas"]["Quantity-Output"] | null;
       /** Locations */
       locations?: components["schemas"]["LocationQty"][];
+      /** To Move */
+      to_move?: boolean | null;
+      place_qty?: components["schemas"]["Quantity-Output"] | null;
+      place_status?: components["schemas"]["StockStatus"] | null;
+      /** Place Level */
+      place_level?: string | null;
     };
     /** StockPage */
     StockPage: {
@@ -9731,6 +9745,8 @@ export interface components {
       | "found"
       | "supplier_gift";
     /** @enum {string} */
+    StockSort: "status" | "qty";
+    /** @enum {string} */
     StockStatus: "ok" | "low" | "out";
     /**
      * StockSummary
@@ -9749,6 +9765,9 @@ export interface components {
       low_count: number;
       /** Out Count */
       out_count: number;
+      /** To Move Count */
+      to_move_count?: number | null;
+      place_qty?: components["schemas"]["Quantity-Output"] | null;
     };
     /** @enum {string} */
     StoredExportFormat: "csv" | "xlsx" | "pdf";
@@ -10436,6 +10455,10 @@ export interface components {
        */
       product_id: string;
       qty: components["schemas"]["Quantity-Output"];
+      /** Product Name */
+      product_name?: string | null;
+      /** Unit */
+      unit?: string | null;
       from_qty_after?: components["schemas"]["Quantity-Output"] | null;
       to_qty_after?: components["schemas"]["Quantity-Output"] | null;
     };
@@ -10471,6 +10494,8 @@ export interface components {
       note: string | null;
       /** Created By */
       created_by: string | null;
+      /** Created By Name */
+      created_by_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -12672,6 +12697,8 @@ export interface operations {
         status?: components["schemas"]["StockFilter"] | null;
         category_id?: string | null;
         search?: string | null;
+        location?: components["schemas"]["LocationKind"] | null;
+        sort?: components["schemas"]["StockSort"];
       };
       header?: never;
       path?: never;
@@ -12701,7 +12728,9 @@ export interface operations {
   };
   stock_summary_api_v1_inventory_stock_summary_get: {
     parameters: {
-      query?: never;
+      query?: {
+        location?: components["schemas"]["LocationKind"] | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -12715,6 +12744,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["StockSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

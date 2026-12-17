@@ -2851,4 +2851,140 @@ export const labels = {
       subtitle: "Vitrine de développement : chaque composant et ses états.",
     },
   },
+  /**
+   * Le dépôt-réserve (prompt 49, F2, ADR 0148) : la boutique, d'où l'on vend, et le dépôt.
+   * Mots du propriétaire (amendement du 17 décembre) : « En boutique » / « Au dépôt » pour
+   * les lieux, jamais « magasin » ni « réserve » ; « Boutique » seul seulement à côté de
+   * « Dépôt » (pastilles, sens d'un transfert), là où il ne peut pas désigner l'entreprise.
+   */
+  depot: {
+    store: "Boutique",
+    reserve: "Dépôt",
+    inStore: "En boutique",
+    inReserve: "Au dépôt",
+    places: (store: string, reserve: string, total: string) =>
+      `En boutique ${store} · Au dépôt ${reserve} · Total ${total}`,
+    pill: (place: string, qty: string) => `${place} ${qty}`,
+    total: (qty: string) => `Total ${qty}`,
+    placeQty: (place: string, qty: string) => `${place} : ${qty}`,
+    empty: "Vide",
+    transferShortcut: "Transférer",
+    // L'écran Stock est la boutique (point 7 de l'amendement du 17 décembre).
+    storeTag: "Boutique",
+    plusReserve: (qty: string) => `+ ${qty} au dépôt`,
+    moveOut: "Sortir du dépôt",
+    toMoveGroup: (count: number) => `À sortir du dépôt (${count})`,
+    totalLine: (count: number) =>
+      `Au total (boutique + dépôt) : ${count} ${count > 1 ? "articles" : "article"}`,
+    summary: (count: number, qty: string) =>
+      `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
+    value: (amount: string) => `Valeur ${amount}`,
+    card: {
+      title: "Dépôt",
+      short: (count: number) => `${count} art.`,
+      toMove: (count: number) => `${count} ${count > 1 ? "articles" : "article"} à sortir`,
+      name: (count: number, toMove: number) =>
+        `Dépôt : ${count} ${count > 1 ? "articles" : "article"}${
+          toMove > 0 ? `, ${toMove} à sortir` : ""
+        }, ouvrir`,
+    },
+    page: {
+      title: "Dépôt",
+      toStore: "Transférer vers la boutique",
+      receive: "Recevoir au dépôt",
+      adjust: "Corriger le dépôt",
+      empty: "Le dépôt est vide",
+      emptyHint: "Recevez une livraison au dépôt pour commencer.",
+      noMatch: "Aucun article du dépôt ne correspond.",
+      search: "Chercher au dépôt",
+      searchLabel: "Chercher un article au dépôt",
+      sort: "Trier",
+      sortName: "Par nom",
+      sortQty: "Par quantité",
+      done: "Transfert enregistré : le dépôt est à jour.",
+      noReserve: "Le dépôt n'est pas activé.",
+      list: "Articles au dépôt",
+    },
+    moveOutLabel: (name: string) => `Sortir ${name} du dépôt`,
+    activateCard: {
+      title: "Activer le dépôt",
+      text: "Rangez une partie de la marchandise au dépôt, et vendez depuis la boutique.",
+      link: "Voir le réglage",
+    },
+    proCard: {
+      title: "Vous avez un dépôt ?",
+      text: "Suivez ce qui est en boutique et au dépôt avec Business.",
+      link: "Voir l'offre Business",
+      dismiss: "Masquer ce conseil",
+    },
+    downgraded: (count: number) =>
+      `Votre dépôt contient encore ${count} ${count > 1 ? "articles" : "article"} : transférez-les vers la boutique.`,
+    downgradedAction: "Transférer vers la boutique",
+    settings: {
+      title: "Dépôt",
+      text: "Avec un dépôt, CoGes compte votre stock à deux endroits : en boutique, d'où l'on vend, et au dépôt. Chaque livraison va où vous voulez, et vous sortez la marchandise du dépôt quand il le faut. Le total, le prix d'achat moyen et la valeur ne changent pas.",
+      proText: "Rangez votre stock en boutique et au dépôt, transférez en un geste.",
+      upgrade: "Passer à Business",
+      activate: "Activer le dépôt",
+      activating: "Activation…",
+      active: "Le dépôt est activé.",
+      emptyOnly:
+        "Votre offre ne permet plus de ranger au dépôt : vous pouvez seulement le vider vers la boutique.",
+    },
+    transfer: {
+      title: "Transférer",
+      subtitle: "Déplacer de la marchandise entre le dépôt et la boutique.",
+      back: "Stock",
+      from: "De",
+      to: "Vers",
+      swap: "Inverser le sens",
+      direction: (from: string, to: string) => `${from} → ${to}`,
+      addLabel: "Ajouter un article",
+      empty: "Ajoutez les articles à déplacer : recherche, scan ou douchette.",
+      qtyLabel: (name: string) => `Quantité de ${name} à transférer`,
+      remove: (name: string) => `Retirer ${name}`,
+      preview: (
+        from: string,
+        fromBefore: string,
+        fromAfter: string,
+        to: string,
+        toBefore: string,
+        toAfter: string,
+      ) => `${from} ${fromBefore} → ${fromAfter}, ${to} ${toBefore} → ${toAfter}`,
+      short: (place: string, qty: string) => `Il n'en reste que ${qty} ${place.toLowerCase()}.`,
+      note: "Note (facultatif)",
+      submit: "Transférer",
+      submitting: "Transfert…",
+      done: "Transfert enregistré.",
+      emptyOnly: "Votre offre permet seulement de vider le dépôt vers la boutique.",
+      noReserve: "Activez d'abord le dépôt dans les réglages de la boutique.",
+      history: "Derniers transferts",
+      historyEmpty: "Aucun transfert pour l'instant.",
+      historyLine: (who: string | null, when: string) => (who ? `${who} · ${when}` : when),
+      unknownProduct: "Article",
+    },
+    sale: {
+      move: (qty: string) => `Transférer ${qty} et continuer`,
+      moving: "Transfert…",
+      askManager: "Prévenez le gérant pour sortir la marchandise du dépôt.",
+    },
+    receive: {
+      question: "Où rangez-vous cette livraison ?",
+      recap: (place: string) => `Rangée : ${place.toLowerCase()}`,
+    },
+    adjust: {
+      question: "Où se trouve la marchandise ?",
+    },
+    sheet: {
+      title: "Où est le stock",
+      storePoint: "Seuil en boutique",
+      storePointHelp:
+        "Facultatif. Sous ce nombre en boutique, CoGes vous dit de sortir la marchandise du dépôt.",
+      storePointNone: "Pas de seuil en boutique",
+    },
+    alert: {
+      action: "Transférer",
+    },
+    planLocked: "Disponible avec Business.",
+  },
 } as const;

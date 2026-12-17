@@ -22,12 +22,14 @@ import { DraftBanner } from "@/components/draft-banner";
 import { BackLink } from "@/components/back-link";
 import { FieldError } from "@/components/field-error";
 import { ChoiceTiles } from "@/components/kit/choice-tile";
+import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/hooks/use-draft";
 import { Can } from "@/hooks/use-permission";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
@@ -35,7 +37,9 @@ import { draftOneOf, draftString } from "@/lib/drafts";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, parseDecimalInput, subtractDecimal } from "@/lib/decimal";
+import { formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { placeIn, placeQty, type Place } from "@/lib/locations";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +55,7 @@ type Direction = "more" | "less";
 const DRAFT = {
   formId: "stock-correction",
   version: 1,
-  fields: ["pickedId", "direction", "qty", "reason", "idem"],
+  fields: ["pickedId", "direction", "qty", "reason", "place", "idem"],
   meaningful: ["direction", "qty", "reason"],
   keys: ["idem"],
 } as const;
@@ -101,13 +105,25 @@ function stockText(line: StockLine): string {
  * le premier article, « Moins », 1 et « Abîmé ou cassé » sont choisis d'office. Le type du
  * mouvement se déduit de la raison, le coût est le CMP (ADR 0067).
  */
-export function StockCorrection({ productId }: { productId?: string }) {
+export function StockCorrection({
+  productId,
+  place: askedPlace,
+}: {
+  productId?: string;
+  /** « Corriger le dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
+  place?: Place;
+}) {
   const queryClient = useQueryClient();
   const idempotency = useIdempotencyKey();
   const [pickedId, setPickedId] = useState<string | undefined>(productId);
   const [direction, setDirection] = useState<Direction>("less");
   const [qty, setQty] = useState("1");
   const [reason, setReason] = useState<Reason>("damaged");
+  // Où se trouve la marchandise (ADR 0148) : seulement avec une Réserve, en Business.
+  const places = useStockPlaces();
+  const choosable = places.hasReserve && places.canUseReserve;
+  const [placeChoice, setPlaceChoice] = useState<Place>(askedPlace ?? "store");
+  const place: Place = choosable ? placeChoice : "store";
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const saving = useIsMutating({ mutationKey: SAVE_KEY }) > 0;
@@ -118,6 +134,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
       direction: direction === "less" ? "" : direction,
       qty: qty === "1" ? "" : qty,
       reason: reason === "damaged" ? "" : reason,
+      place: placeChoice === "store" ? "" : placeChoice,
       idem: idempotency.key,
     },
     (fields) => {
@@ -126,6 +143,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
       setDirection(draftOneOf(fields.direction, ["more", "less"] as const) ?? "less");
       setQty(draftString(fields.qty) || "1");
       setReason(draftOneOf(fields.reason, ALL_REASONS) ?? "damaged");
+      setPlaceChoice(draftOneOf(fields.place, ["store", "reserve"] as const) ?? "store");
       idempotency.restore(fields.idem);
     },
   );
@@ -161,9 +179,11 @@ export function StockCorrection({ productId }: { productId?: string }) {
 
   const parsed = parseDecimalInput(qty);
   const positive = parsed !== null && compareDecimal(parsed, "0") === 1;
+  // Avec une Réserve, on corrige un lieu : le reste se compte dans ce lieu.
+  const counted = line ? (choosable ? placeQty(line, place) : line.qty_on_hand) : "0";
   const after =
     line && parsed !== null
-      ? subtractDecimal(line.qty_on_hand, direction === "less" ? parsed : `-${parsed}`)
+      ? subtractDecimal(counted, direction === "less" ? parsed : `-${parsed}`)
       : null;
   const tooMany = after !== null && compareDecimal(after, "0") === -1;
   const ready = Boolean(line) && positive && !tooMany;
@@ -214,6 +234,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
             setDirection("less");
             setQty("1");
             setReason("damaged");
+            setPlaceChoice("store");
             draft.clear();
           }}
         />
@@ -317,6 +338,35 @@ export function StockCorrection({ productId }: { productId?: string }) {
                 </div>
               </div>
 
+              {choosable && (
+                <div>
+                  <p id="correction-place" className="mb-2.5 text-libelle">
+                    {labels.depot.adjust.question}
+                  </p>
+                  <div
+                    role="group"
+                    aria-labelledby="correction-place"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {(["store", "reserve"] as const).map((value) => (
+                      <Chip
+                        key={value}
+                        rubrique="stock"
+                        className="min-h-[52px] flex-[1_1_140px]"
+                        selected={place === value}
+                        onClick={() => {
+                          setPlaceChoice(value);
+                          setDone(null);
+                        }}
+                      >
+                        {placeIn(value)}{" "}
+                        <span className="numeric">{formatQty(placeQty(line, value))}</span>
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <p id="in-shop" className="mb-2.5 text-libelle">
                   {t.inShop}
@@ -404,9 +454,7 @@ export function StockCorrection({ productId }: { productId?: string }) {
                     </p>
                   )}
                 </div>
-                {tooMany && (
-                  <FieldError message={t.tooMany(qtyWithUnit(line.qty_on_hand, line.unit))} />
-                )}
+                {tooMany && <FieldError message={t.tooMany(qtyWithUnit(counted, line.unit))} />}
               </div>
 
               <div>
@@ -439,6 +487,13 @@ export function StockCorrection({ productId }: { productId?: string }) {
                     product_id: line.product_id,
                     reason_code: reason,
                     qty_delta: direction === "less" ? `-${parsed}` : parsed,
+                    // Sans Réserve, le serveur range au Magasin : rien à envoyer.
+                    ...(choosable
+                      ? {
+                          location_id:
+                            (place === "reserve" ? places.reserve?.id : places.store?.id) ?? null,
+                        }
+                      : {}),
                   });
                 }}
                 className={cn(

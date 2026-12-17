@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { labels } from "@/lib/labels";
 
+import { ReserveSettings } from "./reserve-settings";
 import { ShopView } from "./shop-view";
 
 export const metadata: Metadata = { title: labels.settingsScreens.title };
@@ -26,6 +27,7 @@ export default async function SettingsPage({
   return (
     <Suspense>
       <ShopView />
+      <ReserveSettings />
     </Suspense>
   );
 }

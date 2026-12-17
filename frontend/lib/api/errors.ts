@@ -88,6 +88,9 @@ export function networkError(): ApiError {
 
 /** Message à montrer à l'utilisateur pour n'importe quelle erreur. */
 export function errorMessage(error: unknown): string {
+  // Une fonction réservée à une autre offre (ADR 0132) : jamais l'erreur brute, toujours
+  // « Disponible avec Business » (amendement du 17 décembre, point 5).
+  if (isApiError(error) && error.code === "plan_feature_required") return labels.depot.planLocked;
   if (isApiError(error)) return error.message;
   return labels.errors.generic;
 }

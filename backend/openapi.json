@@ -2706,7 +2706,7 @@
           "inventory"
         ],
         "summary": "List Stock",
-        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.",
+        "description": "Stock valorisé, article par article, ruptures en tête.\n\nC'est la vue « produits + stock » de l'ADR 0012 : elle appartient à Inventory,\nparce que Products n'a pas le droit de lire le stock. `product_id` se répète\n(au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun\nmouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de\nl'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.\n`location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran\nStock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;\navec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur\nle lieu. `sort=qty` classe par quantité, la plus grande d'abord.",
         "operationId": "list_stock_api_v1_inventory_stock_get",
         "parameters": [
           {
@@ -2802,6 +2802,31 @@
               ],
               "title": "Search"
             }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocationKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StockSort",
+              "default": "status"
+            }
           }
         ],
         "responses": {
@@ -2834,8 +2859,26 @@
           "inventory"
         ],
         "summary": "Stock Summary",
-        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.",
+        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.\n\n`location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa\nvaleur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).",
         "operationId": "stock_summary_api_v1_inventory_stock_summary_get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LocationKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2843,6 +2886,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -19506,7 +19559,8 @@
           "login_failures",
           "trial_ending",
           "support_access",
-          "quote_expiring"
+          "quote_expiring",
+          "stock_to_move"
         ],
         "title": "NotificationType",
         "description": "Liste **fermée**, identique au `CHECK` de `notifications.type` (§ 8.8).\n\nLes deux dernières valeurs appartiennent à CoGes Intelligence (phase 09) ; elles\nfigurent ici parce que le `CHECK` les porte déjà, et qu'une énumération qui\ndiverge de la base est un 500 qui attend son heure."
@@ -27373,6 +27427,49 @@
             },
             "type": "array",
             "title": "Locations"
+          },
+          "to_move": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Move"
+          },
+          "place_qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "place_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Level"
           }
         },
         "additionalProperties": false,
@@ -27442,6 +27539,13 @@
           "supplier_gift"
         ]
       },
+      "StockSort": {
+        "type": "string",
+        "enum": [
+          "status",
+          "qty"
+        ]
+      },
       "StockStatus": {
         "type": "string",
         "enum": [
@@ -27479,6 +27583,27 @@
           "out_count": {
             "type": "integer",
             "title": "Out Count"
+          },
+          "to_move_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Move Count"
+          },
+          "place_qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -29227,6 +29352,28 @@
           "qty": {
             "$ref": "#/components/schemas/Quantity-Output"
           },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
           "from_qty_after": {
             "anyOf": [
               {
@@ -29327,6 +29474,17 @@
               }
             ],
             "title": "Created By"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
           },
           "created_at": {
             "type": "string",
