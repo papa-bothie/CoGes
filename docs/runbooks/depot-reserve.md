@@ -83,6 +83,24 @@ Ailleurs : la livraison demande « Où rangez-vous cette livraison ? En boutique
 les deux quantités (« En boutique 8 · Au dépôt 30 · Total 38 », chaque lieu avec son icône et
 sa couleur) et le « Seuil en boutique » (facultatif, réglé dans « Modifier »).
 
+## Rapports, import et nouvel article (F3, ADR 0149)
+
+- **Stock → Pour votre comptable** : avec un dépôt, choisir « Tout », « En boutique » ou
+  « Au dépôt », puis « Exporter en PDF » ou « Exporter en Excel ». Le titre et le nom du
+  fichier disent le lieu (`Stock-boutique-…`, `Stock-depot-…`, `Stock-boutique-et-depot-…`).
+  Les totaux sont ceux de l'écran ; le comptable ne voit ni coût moyen ni valeur par article.
+- **Page Dépôt → Pour votre comptable** : le dépôt seul, et l'« Historique des transferts »
+  sur une période (aussi sous « Derniers transferts » de l'écran Transférer). Droits :
+  lire le stock et exporter.
+- **Nouvel article** : avec un dépôt et un stock de départ, « Où ranger ce stock ? ».
+  Avant d'enregistrer, CoGes cherche un article au même code-barres ou au même nom (sans
+  majuscules, accents, espaces ni ponctuation) : « Cet article existe déjà », puis « Ajouter
+  du stock à cet article » (la livraison s'ouvre avec la quantité et le lieu déjà saisis) ou
+  « Créer quand même ». Toutes les offres.
+- **Import des articles** : colonne « Lieu » (« Boutique » ou « Dépôt », vide = en
+  boutique), présente au modèle seulement quand le dépôt reçoit. « Dépôt » sans dépôt ou
+  sur Pro : la vérification refuse la ligne, rien n'est importé.
+
 ## Ce que voit une boutique Pro
 
 Le dépôt est une possibilité, jamais une gêne :

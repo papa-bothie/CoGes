@@ -10,6 +10,7 @@ import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { BackLink } from "@/components/back-link";
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
+import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
@@ -138,12 +139,15 @@ export function DeliveryForm({
   productId,
   supplierId: askedSupplierId,
   place: askedPlace,
+  qty: askedQty,
 }: {
   productId?: string;
   /** « Recevoir une livraison » depuis une fiche fournisseur (écran 16) : déjà choisi. */
   supplierId?: string;
   /** « Recevoir au dépôt » depuis la page Dépôt : le lieu déjà choisi (point 7.3). */
   place?: Place;
+  /** « Ajouter du stock » depuis « Nouvel article » : la quantité déjà saisie (ADR 0149). */
+  qty?: string;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -311,7 +315,9 @@ export function DeliveryForm({
   const first = prefill.data?.items[0];
   if (!seeded && first) {
     setSeeded(true);
-    setLines([{ product: lineProduct(first), qty: "", cost: suggestedCost(first) }]);
+    const asked = parseDecimalInput(askedQty ?? "");
+    const qty = asked !== null && compareDecimal(asked, "0") === 1 ? asked : "";
+    setLines([{ product: lineProduct(first), qty, cost: suggestedCost(first) }]);
   }
 
   const add = (product: StockLine) => {
@@ -598,15 +604,15 @@ export function DeliveryForm({
                 </p>
                 <div role="group" aria-labelledby="delivery-place" className="flex flex-wrap gap-2">
                   {PLACES.map((value) => (
-                    <Chip
+                    <PlaceChip
                       key={value}
-                      rubrique="stock"
+                      place={value}
                       className="min-h-[52px] flex-[1_1_140px]"
                       selected={storeIn === value}
                       onClick={() => setPlaceChoice(value)}
                     >
                       {placeIn(value)}
-                    </Chip>
+                    </PlaceChip>
                   ))}
                 </div>
               </>

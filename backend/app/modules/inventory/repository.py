@@ -592,6 +592,28 @@ class StockTransferRepository(TenantRepository[StockTransfer]):
         )
         return self.session.execute(stmt).scalars().all()
 
+    def between(self, since: datetime, until: datetime, *, limit: int) -> Sequence[StockTransfer]:
+        """Transferts faits de `since` à `until` inclus, du plus ancien au plus récent."""
+        stmt = (
+            self._select()
+            .where(StockTransfer.created_at >= since, StockTransfer.created_at <= until)
+            .order_by(StockTransfer.created_at, StockTransfer.id)
+            .limit(limit)
+        )
+        return self.session.execute(stmt).scalars().all()
+
+    def count_between(self, since: datetime, until: datetime) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(StockTransfer)
+            .where(
+                StockTransfer.company_id == self.ctx.company_id,
+                StockTransfer.created_at >= since,
+                StockTransfer.created_at <= until,
+            )
+        )
+        return int(self.session.execute(stmt).scalar_one())
+
 
 class StockTransferLineRepository(TenantRepository[StockTransferLine]):
     model = StockTransferLine

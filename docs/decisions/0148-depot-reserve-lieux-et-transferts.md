@@ -271,3 +271,9 @@ au dépôt), de la livraison et de la correction préréglées ; e2e `depot-rese
 360 px en clair et en sombre avec axe : Stock → carte Dépôt → page Dépôt → Transférer vers
 la boutique → retour, chiffres à jour ; captures `stock-boutique`, `stock-boutique-liste`, `page-depot`,
 `page-depot-vide`, `fiche-article-lieux`, `stock-pro`.
+
+## Complément F3 (2026-12-17)
+Les rapports et la saisie par lieu sont décidés par l'ADR 0149 : états du stock par lieu
+(PDF et Excel), historique des transferts exporté, « Où ranger ce stock ? » dans « Nouvel
+article », colonne « Lieu » de l'import, doublons signalés avant d'enregistrer (toutes les
+offres). Le bloc « Pour votre comptable » de la page Dépôt occupe la place réservée.

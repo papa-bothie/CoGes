@@ -175,6 +175,11 @@ class ProductRepository(TenantRepository[Product]):
             if category_id is not None
         }
 
+    def live_names(self) -> list[tuple[UUID, str]]:
+        """Identifiant et nom de chaque produit vivant (doublons, prompt 49 F3)."""
+        stmt = self._live().with_only_columns(Product.id, Product.name)
+        return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
+
     def ids_matching(self, search: str) -> list[UUID]:
         """Produits vivants dont le nom, la référence ou le code-barres répond."""
         stmt = self._live().where(*self._filters(search=search, category_id=None, is_active=None))

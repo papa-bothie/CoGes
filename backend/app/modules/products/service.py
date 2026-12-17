@@ -15,6 +15,7 @@ la façade `categories.service`.
 from __future__ import annotations
 
 import secrets
+import unicodedata
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -218,6 +219,47 @@ def get_summaries(
         else repository.live_by_ids(product_ids)
     )
     return {product_id: _summary(product) for product_id, product in products.items()}
+
+
+def normalized_name(name: str) -> str:
+    """Le nom ramené à ses lettres et chiffres, sans accent ni majuscule (ADR 0149).
+
+    « Riz brisé 25 kg », « riz brise 25kg » et « RIZ-BRISÉ 25 KG » donnent tous
+    « rizbrise25kg » ; « Riz brisé 5 kg » reste un autre article.
+    """
+    decomposed = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(
+        char for char in decomposed if char.isalnum() and not unicodedata.combining(char)
+    )
+
+
+#: Au plus ce nombre d'articles proposés : l'écran en montre un ou deux.
+LOOKALIKE_LIMIT = 5
+
+
+def lookalikes(
+    session: Session, ctx: TenantContext, *, name: str | None, barcode: str | None
+) -> list[ProductSummary]:
+    """Articles vivants qui ont déjà ce code-barres, ou ce nom une fois normalisé.
+
+    Le code-barres d'abord : c'est le même article à coup sûr. Le nom est comparé en
+    Python (pas d'extension `unaccent` en base) sur les noms seuls de la boutique.
+    """
+    repository = ProductRepository(session, ctx)
+    found: list[Product] = []
+    if barcode and barcode.strip():
+        same = repository.get_by_barcode(barcode.strip())
+        if same is not None and same.deleted_at is None:
+            found.append(same)
+    key = normalized_name(name or "")
+    if key:
+        ids = [pid for pid, other in repository.live_names() if normalized_name(other) == key]
+        products = repository.live_by_ids(ids)
+        found += sorted(
+            (p for p in products.values() if all(p.id != f.id for f in found)),
+            key=lambda product: product.name.casefold(),
+        )
+    return [_summary(product) for product in found[:LOOKALIKE_LIMIT]]
 
 
 def _summary(product: Product) -> ProductSummary:

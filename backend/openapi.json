@@ -3086,6 +3086,74 @@
         }
       }
     },
+    "/api/v1/inventory/products/lookalikes": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Find Lookalikes",
+        "description": "Articles qui ressemblent à celui qu'on va créer (prompt 49 F3, ADR 0149).\n\nMême code-barres, ou même nom sans tenir compte des majuscules, des accents, des\nespaces ni de la ponctuation ; cinq au plus, avec leur stock par lieu. Toutes les\noffres. Rien ne change : « Nouvel article » prévient avant d'enregistrer.",
+        "operationId": "find_lookalikes_api_v1_inventory_products_lookalikes_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "name": "barcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookalikeList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventory/products/by-barcode/{code}": {
       "get": {
         "tags": [
@@ -8200,13 +8268,187 @@
           "analytics"
         ],
         "summary": "Stock Pdf",
-        "description": "État du stock à l'instant, en PDF (ADR 0114).",
+        "description": "État du stock à l'instant, en PDF (ADR 0114).\n\n`location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes\nEn boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux\nautres 409 `depot_not_active`.",
         "operationId": "stock_pdf_api_v1_analytics_stock_pdf_get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StockPlace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Le document, en PDF",
             "content": {
               "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/stock/xlsx": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Stock Xlsx",
+        "description": "État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits.",
+        "operationId": "stock_xlsx_api_v1_analytics_stock_xlsx_get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StockPlace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le classeur Excel",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/transfers/pdf": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Transfers Pdf",
+        "description": "Transferts entre la boutique et le dépôt sur une période, en PDF (ADR 0149).\n\nQuantités seulement, aucun coût ; 366 jours au plus.",
+        "operationId": "transfers_pdf_api_v1_analytics_transfers_pdf_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le document, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/transfers/xlsx": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Transfers Xlsx",
+        "description": "Transferts sur une période, en Excel (ADR 0149) : une ligne par article transféré.",
+        "operationId": "transfers_xlsx_api_v1_analytics_transfers_xlsx_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le classeur Excel",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
             }
           }
         }
@@ -18166,6 +18408,81 @@
         "title": "LoginRequest",
         "description": "L'identifiant de connexion est le **couple** (slug d'entreprise, e-mail ou\ntéléphone) (ADR 0074).\n\nUn e-mail ou un numéro seul serait ambigu : il est unique par entreprise, pas\nglobalement (§ 2.2). C'est ce couple qui rend le `company_id` du jeton\ndéterministe. `email` reste accepté pour les clients d'avant le lot 3e."
       },
+      "LookalikeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LookalikeProduct"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "LookalikeList"
+      },
+      "LookalikeProduct": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "is_stock_tracked": {
+            "type": "boolean",
+            "title": "Is Stock Tracked"
+          },
+          "same_barcode": {
+            "type": "boolean",
+            "title": "Same Barcode"
+          },
+          "qty_on_hand": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/LocationQty"
+            },
+            "type": "array",
+            "title": "Locations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "description",
+          "unit",
+          "is_stock_tracked",
+          "same_barcode",
+          "qty_on_hand"
+        ],
+        "title": "LookalikeProduct",
+        "description": "Un article qui ressemble à celui qu'on va créer (prompt 49 F3, ADR 0149) : même\ncode-barres, ou même nom sans majuscules, accents, espaces ni ponctuation."
+      },
       "ManualMovementType": {
         "type": "string",
         "enum": [
@@ -20481,6 +20798,16 @@
               }
             ],
             "title": "Date To"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StockPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -27526,6 +27853,14 @@
           "total"
         ],
         "title": "StockPage"
+      },
+      "StockPlace": {
+        "type": "string",
+        "enum": [
+          "store",
+          "reserve",
+          "all"
+        ]
       },
       "StockReason": {
         "type": "string",

@@ -21,8 +21,8 @@ import { useState } from "react";
 import { DraftBanner } from "@/components/draft-banner";
 import { BackLink } from "@/components/back-link";
 import { FieldError } from "@/components/field-error";
+import { PlaceChip } from "@/components/inventory/place-tone";
 import { ChoiceTiles } from "@/components/kit/choice-tile";
-import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
@@ -349,9 +349,9 @@ export function StockCorrection({
                     className="flex flex-wrap gap-2"
                   >
                     {(["store", "reserve"] as const).map((value) => (
-                      <Chip
+                      <PlaceChip
                         key={value}
-                        rubrique="stock"
+                        place={value}
                         className="min-h-[52px] flex-[1_1_140px]"
                         selected={place === value}
                         onClick={() => {
@@ -361,7 +361,7 @@ export function StockCorrection({
                       >
                         {placeIn(value)}{" "}
                         <span className="numeric">{formatQty(placeQty(line, value))}</span>
-                      </Chip>
+                      </PlaceChip>
                     ))}
                   </div>
                 </div>

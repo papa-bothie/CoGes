@@ -157,4 +157,23 @@ describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () 
       }),
     );
   });
+
+  it("les deux lieux ont leur icône et leur couleur (vert, ambre), pas l'orange du Stock", async () => {
+    depot.reserve = true;
+    renderWithClient(<StockCorrection />);
+    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
+    const shop = within(group).getByRole("button", { name: /En boutique/ });
+    const depotChip = within(group).getByRole("button", { name: /Au dépôt/ });
+    expect(shop).toHaveAttribute("data-place", "store");
+    expect(depotChip).toHaveAttribute("data-place", "reserve");
+    for (const chip of [shop, depotChip]) {
+      expect(chip.querySelector("svg")).not.toBeNull();
+      expect(chip.className).not.toMatch(/bg-stock/);
+    }
+    expect(shop.className).toContain("bg-ventes-teinte");
+    await userEvent.click(depotChip);
+    expect(depotChip.className).toContain("bg-depot-teinte");
+    expect(depotChip.className).toContain("border-depot");
+  });
 });

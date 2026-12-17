@@ -1659,6 +1659,7 @@ def pdf_report(
     period_from: date | None = None,
     period_to: date | None = None,
     cost_view: str | None = None,
+    place: str | None = None,
 ) -> tuple[str, bytes]:
     """Façade des exports PDF pour Import/Export (file d'exports) : (nom, octets).
 
@@ -1672,8 +1673,16 @@ def pdf_report(
         period_from=period_from,
         period_to=period_to,
         cost_view=cost_view,
+        place=reports.stock_place(place),
     )
     return report.filename, report.content
+
+
+def check_stock_place(session: Session, ctx: TenantContext, place: str | None) -> str | None:
+    """Le lieu d'un état du stock, vérifié (ADR 0149) : sans dépôt, l'état d'avant."""
+    from app.modules.analytics import reports
+
+    return reports.check_stock_place(session, ctx, reports.stock_place(place))
 
 
 def can_export_pdf(ctx: TenantContext, kind: str) -> bool:

@@ -153,7 +153,7 @@ def import_template(
 ) -> Response:
     """Fichier CSV vide aux colonnes attendues pour ce type d'import."""
     return Response(
-        content=service.import_template(kind),
+        content=service.import_template(tenant.session, tenant.ctx, kind),
         media_type=service.MEDIA_TYPES["csv"],
         headers={"Content-Disposition": f'attachment; filename="modele-{kind}.csv"'},
     )

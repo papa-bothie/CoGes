@@ -1,7 +1,7 @@
 "use client";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Check, Search, X } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +9,8 @@ import { useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
+import { PlaceTag } from "@/components/inventory/place-tone";
+import { TransfersExport } from "@/components/inventory/transfers-export";
 import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
@@ -316,8 +318,13 @@ export function TransferForm({
               </p>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-libelle" aria-live="polite">
-                {t.direction(d[from], d[to])}
+              <p className="flex flex-wrap items-center gap-2 text-libelle" aria-live="polite">
+                <span className="sr-only">{t.direction(d[from], d[to])}</span>
+                <span aria-hidden className="contents">
+                  <PlaceTag place={from}>{d[from]}</PlaceTag>
+                  <ArrowRight className="size-5 shrink-0" />
+                  <PlaceTag place={to}>{d[to]}</PlaceTag>
+                </span>
               </p>
               {!places.emptyOnly && (
                 <button
@@ -542,6 +549,10 @@ export function TransferForm({
               ))}
             </ul>
           )}
+          {/* Exporter l'historique sur une période (prompt 49 F3, ADR 0149). */}
+          <div className="mt-5 border-t border-filet pt-4">
+            <TransfersExport />
+          </div>
         </section>
       )}
     </div>

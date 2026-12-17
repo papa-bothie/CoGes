@@ -67,6 +67,9 @@ IMAGE = "image"
 #: PDF du comptable (ADR 0114) : un document, pas du JSON ; les textes de A et de B sont
 #: comparés par `test_a_pdf_holds_nothing_of_the_other_company`.
 PDF = "pdf"
+#: Classeur Excel immédiat (ADR 0149) : les cellules de A et de B sont comparées par
+#: `test_a_spreadsheet_holds_nothing_of_the_other_company`.
+XLSX = "xlsx"
 #: Lecture qui exige l'identifiant d'une ressource en paramètre de requête (le reste à
 #: livrer d'une vente, ADR 0139) : l'identifiant de B donne 404 (`HOSTILE_FILTERS`), celui
 #: de A ne montre rien de B (`test_a_read_by_id_of_a_shows_nothing_of_b`).
@@ -116,6 +119,10 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/analytics/debts/pdf": (PDF, {}),
     "/api/v1/analytics/expenses/pdf": (PDF, PERIOD),
     "/api/v1/analytics/stock/pdf": (PDF, {}),
+    "/api/v1/analytics/stock/xlsx": (XLSX, {}),
+    # Historique des transferts (ADR 0149) : quantités, qui, quand, de sa seule boutique.
+    "/api/v1/analytics/transfers/pdf": (PDF, PERIOD),
+    "/api/v1/analytics/transfers/xlsx": (XLSX, PERIOD),
     "/api/v1/analytics/money": (TENANT, {"period": "month"}),
     "/api/v1/analytics/next-week": (TENANT, {}),
     "/api/v1/analytics/overview": (TENANT, PERIOD),
@@ -147,6 +154,8 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/inventory/cost-pending": (TENANT, {}),
     "/api/v1/inventory/locations": (TENANT, {}),
     "/api/v1/inventory/transfers": (TENANT, {}),
+    # « Cet article existe déjà » (ADR 0149) : des articles de sa seule boutique.
+    "/api/v1/inventory/products/lookalikes": (TENANT, {}),
     "/api/v1/notifications": (TENANT, {}),
     "/api/v1/notifications/unread-count": (TENANT, {}),
     # Web Push (ADR 0120) : la clé publique (identique partout) et ses propres appareils.
@@ -446,6 +455,30 @@ def test_a_pdf_holds_nothing_of_the_other_company(
     assert response.status_code == 200, f"{path} : {response.status_code} {response.text}"
     reader = PdfReader(io.BytesIO(response.content))
     text = "\n".join(page.extract_text() for page in reader.pages)
+    assert _leaks(text, _b_markers(b)) == []
+
+
+XLSX_READS = sorted(path for path, (kind, _) in READ_ROUTES.items() if kind == XLSX)
+
+
+@pytest.mark.parametrize("path", XLSX_READS)
+def test_a_spreadsheet_holds_nothing_of_the_other_company(
+    path: str, client: TestClient, shops: tuple[Shop, Shop]
+) -> None:
+    """Les cellules du classeur de A, relues par openpyxl, ne portent rien de B."""
+    import io
+
+    from openpyxl import load_workbook
+
+    a, b = shops
+    response = client.get(path, headers=auth_headers(a.token), params=READ_ROUTES[path][1])
+    assert response.status_code == 200, f"{path} : {response.status_code} {response.text}"
+    sheet = load_workbook(io.BytesIO(response.content), read_only=True).active
+    assert sheet is not None
+    text = "\n".join(
+        " ".join("" if cell is None else str(cell) for cell in row)
+        for row in sheet.iter_rows(values_only=True)
+    )
     assert _leaks(text, _b_markers(b)) == []
 
 

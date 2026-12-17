@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LockedFeatureCard } from "@/components/locked-feature";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { api, unwrap } from "@/lib/api/client";
@@ -135,6 +136,7 @@ function SalesCard() {
 /** Le modèle, puis le fichier rempli : vérifié d'abord (`dry_run`), ajouté ensuite. */
 function ImportCard() {
   const queryClient = useQueryClient();
+  const places = useStockPlaces();
   const input = useRef<HTMLInputElement>(null);
   const idempotency = useIdempotencyKey();
   const [file, setFile] = useState<File | null>(null);
@@ -189,6 +191,7 @@ function ImportCard() {
     <div className="flex flex-col gap-2.5 rounded-tuile bg-depenses-teinte p-[18px]">
       <h3 className="text-lg font-extrabold">{t.bulk}</h3>
       <p className="text-encre-2">{t.bulkHint}</p>
+      {places.canUseReserve && places.reserve && <p className="text-encre-2">{t.bulkPlaceHint}</p>}
       <button
         type="button"
         disabled={template.isPending}

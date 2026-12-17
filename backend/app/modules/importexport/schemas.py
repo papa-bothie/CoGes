@@ -15,6 +15,8 @@ type ExportFormat = Literal["csv", "xlsx"]
 type StoredExportFormat = Literal["csv", "xlsx", "pdf"]
 #: Documents PDF assez longs pour passer par le worker (ADR 0114).
 type PdfExportKind = Literal["sales", "cash", "stock", "expenses", "debts"]
+#: Le lieu d'un état du stock (ADR 0149), comme `GET /analytics/stock/pdf?location=`.
+type StockPlace = Literal["store", "reserve", "all"]
 #: Documents qui portent sur une période ; le stock et les dettes sont « à ce jour ».
 DATED_PDF_KINDS = ("sales", "cash", "expenses")
 type ExportStatus = Literal["pending", "ready", "failed", "expired"]
@@ -97,9 +99,13 @@ class PdfExportCreate(BaseModel):
     kind: PdfExportKind
     date_from: date | None = None
     date_to: date | None = None
+    #: L'état du stock d'un lieu, ou des deux en colonnes (ADR 0149) ; stock seulement.
+    location: StockPlace | None = None
 
     @model_validator(mode="after")
     def _check_period(self) -> PdfExportCreate:
+        if self.location is not None and self.kind != "stock":
+            raise ValueError("location : seul l'état du stock se fait par lieu.")
         if self.kind not in DATED_PDF_KINDS:
             if self.date_from is not None or self.date_to is not None:
                 raise ValueError("date_from : ce document n'a pas de période, il est à ce jour.")

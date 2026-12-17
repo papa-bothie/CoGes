@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.core import clock, costs
+from app.core import clock, costs, money
 from app.core.display import PAYMENT_METHODS
 from app.core.errors import BusinessRuleError, ValidationFailedError
 from app.core.tenancy import NIL_USER_ID, TenantContext
@@ -34,6 +34,7 @@ from app.modules.customers import service as customers_service
 from app.modules.expenses import service as expenses_service
 from app.modules.finance import service as finance_service
 from app.modules.inventory import service as inventory_service
+from app.modules.inventory.schemas import StockLine
 from app.modules.sales import service as sales_service
 from app.modules.suppliers import service as suppliers_service
 from app.modules.users import service as users_service
@@ -322,6 +323,18 @@ def cash_line_label(line: CashJournalLine) -> str:
 # ---------------------------------------------------------------------------- stock
 
 
+#: Le lieu d'un état du stock (prompt 49 F3, ADR 0149) : la boutique, le dépôt, ou les
+#: deux en colonnes. `None` : l'état d'avant le dépôt, identique à l'octet près.
+type StockPlace = Literal["store", "reserve", "all"]
+
+#: Le lieu en mots, dans le titre du document (amendement 1 : « boutique », « dépôt »).
+STOCK_PLACE_TITLES: dict[str, str] = {
+    "store": "État du stock en boutique",
+    "reserve": "État du stock au dépôt",
+    "all": "État du stock, boutique et dépôt",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class StockReportLine:
     name: str
@@ -332,6 +345,9 @@ class StockReportLine:
     avg_cost: Decimal | None
     value: Decimal | None
     tracked: bool
+    #: Colonnes « En boutique » et « Au dépôt » de l'état « Tout » (ADR 0149).
+    store_qty: Decimal | None = None
+    reserve_qty: Decimal | None = None
 
 
 @dataclass
@@ -342,44 +358,182 @@ class StockReport:
     total_value: Decimal | None
     #: Coût moyen et valeur par ligne : au gérant seul (ADR 0137).
     detailed: bool = True
+    #: Le lieu choisi, écrit dans l'en-tête ; `None` sans dépôt (ADR 0149).
+    place: StockPlace | None = None
+
+
+class DepotNotActiveError(BusinessRuleError):
+    """Un état « au dépôt » ou « Tout » demandé par une boutique sans dépôt."""
+
+    code = "depot_not_active"
+    default_message = "Le dépôt n'est pas activé : l'état du stock est celui de la boutique."
+
+
+def stock_place(value: str | None) -> StockPlace | None:
+    """Un lieu venu d'ailleurs (file d'exports), vérifié."""
+    if value is None:
+        return None
+    if value not in STOCK_PLACE_TITLES:
+        raise ValueError(f"lieu inconnu : {value}")
+    return value  # type: ignore[return-value]
+
+
+def check_stock_place(
+    session: Session, ctx: TenantContext, place: StockPlace | None
+) -> StockPlace | None:
+    """Le lieu retenu : sans dépôt, l'état d'avant (« store » compris), sinon 409."""
+    if place is None or inventory_service.has_reserve(session, ctx):
+        return place
+    if place == "store":
+        return None
+    raise DepotNotActiveError(details={"location": place})
+
+
+def _place_value(qty: Decimal, line: StockLine) -> Decimal | None:
+    """Valeur d'un lieu = sa quantité × le coût moyen de l'article (un seul CMP)."""
+    if line.avg_cost is None or line.stock_value is None:
+        return None
+    return money.amount(qty * line.avg_cost)
+
+
+def _kind_qty(line: StockLine, kind: str) -> Decimal:
+    return sum((place.qty_on_hand for place in line.locations if place.kind == kind), Decimal("0"))
+
+
+def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> StockReportLine:
+    name, category = line.name, line.category_name or "Sans rayon"
+    if place in ("store", "reserve"):
+        qty = line.place_qty if line.place_qty is not None else Decimal("0")
+        return StockReportLine(
+            name=name,
+            category=category,
+            qty=qty,
+            unit=line.unit,
+            avg_cost=line.avg_cost if detailed else None,
+            value=_place_value(qty, line) if detailed else None,
+            tracked=line.is_stock_tracked,
+        )
+    return StockReportLine(
+        name=name,
+        category=category,
+        qty=line.qty_on_hand,
+        unit=line.unit,
+        avg_cost=line.avg_cost if detailed else None,
+        value=line.stock_value if detailed else None,
+        tracked=line.is_stock_tracked,
+        store_qty=_kind_qty(line, "store") if place == "all" else None,
+        reserve_qty=_kind_qty(line, "reserve") if place == "all" else None,
+    )
 
 
 def stock_report(
-    session: Session, ctx: TenantContext, *, cost_view: str | None = None
+    session: Session,
+    ctx: TenantContext,
+    *,
+    cost_view: str | None = None,
+    place: StockPlace | None = None,
 ) -> StockReport:
     """État du stock **à l'instant** : l'historique ne garde pas le CMP après chaque
-    mouvement, une date passée demanderait de rejouer tout le journal (ADR 0114)."""
+    mouvement, une date passée demanderait de rejouer tout le journal (ADR 0114).
+
+    `place` (ADR 0149) : la boutique ou le dépôt seuls (quantité du lieu, valeur du lieu
+    au coût moyen de l'article), ou « all » (colonnes En boutique, Au dépôt, Total).
+    """
+    place = check_stock_place(session, ctx, place)
     head = masthead(session, ctx)
     # Le worker passe la vue décidée à la demande : il ne consulte aucun droit (ADR 0114).
     shown = cost_view if cost_view is not None else costs.view(ctx)
     detailed = shown == costs.ARTICLE
+    location = place if place in ("store", "reserve") else None
     lines: list[StockReportLine] = []
     page = 1
     while True:
-        items, total = inventory_service.get_stock(session, ctx, page=page, page_size=_PAGE)
-        lines += [
-            StockReportLine(
-                name=item.name,
-                category=item.category_name or "Sans rayon",
-                qty=item.qty_on_hand,
-                unit=item.unit,
-                avg_cost=item.avg_cost if detailed else None,
-                value=item.stock_value if detailed else None,
-                tracked=item.is_stock_tracked,
-            )
-            for item in items
-        ]
+        items, total = inventory_service.get_stock(
+            session, ctx, page=page, page_size=_PAGE, location=location
+        )
+        lines += [_report_line(item, place, detailed) for item in items]
         if page * _PAGE >= total:
             break
         page += 1
     lines.sort(key=lambda line: (line.category.casefold(), line.name.casefold()))
-    summary = inventory_service.stock_summary(session, ctx)
+    summary = inventory_service.stock_summary(session, ctx, location=location)
     return StockReport(
         masthead=head,
         lines=lines,
         total_value=summary.stock_value if shown != costs.NONE else None,
         detailed=detailed,
+        place=place,
     )
+
+
+# --------------------------------------------------------------- transferts (ADR 0149)
+
+
+@dataclass(frozen=True, slots=True)
+class TransferReportLine:
+    #: À l'heure de la boutique.
+    done_at: datetime
+    #: « Du dépôt vers la boutique » ou l'inverse, en mots affichés (amendement 1).
+    direction: str
+    product: str
+    qty: Decimal
+    unit: str
+    by: str
+    note: str
+
+
+@dataclass
+class TransfersReport:
+    masthead: Masthead
+    lines: list[TransferReportLine]
+    #: Nombre de transferts (une ligne par article transféré).
+    transfer_count: int
+
+
+#: Lire l'historique des transferts, puis exporter (comme l'état du stock, ADR 0114).
+TRANSFERS_RIGHTS: tuple[str, str] = ("inventory:read", "analytics:export")
+
+
+def _direction(source: str, target: str) -> str:
+    if source == "reserve" and target == "store":
+        return "Du dépôt vers la boutique"
+    if source == "store" and target == "reserve":
+        return "De la boutique vers le dépôt"
+    return "Entre deux lieux"
+
+
+def transfers_report(
+    session: Session, ctx: TenantContext, *, period_from: date, period_to: date
+) -> TransfersReport:
+    """Les transferts de la période, une ligne par article : quand, sens, quoi, qui.
+
+    Des quantités seulement, aucun coût (un transfert ne change ni le coût moyen ni la
+    valeur, ADR 0148). Jours dans le fuseau de la boutique ; 366 jours au plus.
+    """
+    head = masthead(session, ctx, period_from=period_from, period_to=period_to)
+    since, until = _bounds(period_from, period_to, head.timezone)
+    transfers = inventory_service.transfers_between(session, ctx, since=since, until=until)
+    places = {
+        location_id: location.kind
+        for location_id, location in inventory_service.locations_by_id(session, ctx).items()
+    }
+    zone = ZoneInfo(head.timezone)
+    lines = [
+        TransferReportLine(
+            done_at=transfer.created_at.astimezone(zone),
+            direction=_direction(
+                places.get(transfer.from_location_id, ""), places.get(transfer.to_location_id, "")
+            ),
+            product=line.product_name or "Article supprimé",
+            qty=line.qty,
+            unit=line.unit or "",
+            by=transfer.created_by_name or "",
+            note=transfer.note or "",
+        )
+        for transfer in transfers
+        for line in transfer.lines
+    ]
+    return TransfersReport(masthead=head, lines=lines, transfer_count=len(transfers))
 
 
 # ------------------------------------------------------------------------- dépenses
@@ -581,10 +735,12 @@ def immediate_rows(
     *,
     period_from: date | None = None,
     period_to: date | None = None,
+    place: StockPlace | None = None,
 ) -> int:
     """Lignes que mettrait en page un document immédiat, comptées sans tout lire."""
     if kind == "stock":
-        return inventory_service.get_stock(session, ctx, page=1, page_size=1)[1]
+        location = place if place in ("store", "reserve") else None
+        return inventory_service.get_stock(session, ctx, page=1, page_size=1, location=location)[1]
     if kind == "expenses" and period_from is not None and period_to is not None:
         return expenses_service.list_expenses(
             session, ctx, page=1, page_size=1, period_from=period_from, period_to=period_to
@@ -611,6 +767,7 @@ def pdf_report(
     period_to: date | None = None,
     immediate: bool = False,
     cost_view: str | None = None,
+    place: StockPlace | None = None,
 ) -> PdfReport:
     """Le PDF d'un rapport : les chiffres de l'écran, mis en page (`documents.py`).
 
@@ -619,18 +776,25 @@ def pdf_report(
     """
     from app.modules.analytics import documents
 
+    if kind == "stock":
+        place = check_stock_place(session, ctx, place)
     if immediate:
         if kind == "expenses":
             period_from, period_to = _period_of(period_from, period_to)
-        rows = immediate_rows(session, ctx, kind, period_from=period_from, period_to=period_to)
+        rows = immediate_rows(
+            session, ctx, kind, period_from=period_from, period_to=period_to, place=place
+        )
         if rows > MAX_IMMEDIATE_LINES:
             raise ReportTooLargeError(
                 details={"kind": kind, "rows": rows, "limit": MAX_IMMEDIATE_LINES}
             )
 
     if kind == "stock":
-        stock = stock_report(session, ctx, cost_view=cost_view)
-        return PdfReport(documents.filename(kind, stock.masthead), documents.render_stock(stock))
+        stock = stock_report(session, ctx, cost_view=cost_view, place=place)
+        return PdfReport(
+            documents.filename(kind, stock.masthead, place=stock.place),
+            documents.render_stock(stock),
+        )
     if kind == "debts":
         debts = debts_report(session, ctx)
         return PdfReport(documents.filename(kind, debts.masthead), documents.render_debts(debts))

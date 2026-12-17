@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
+import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
 import { QuantityStepper } from "@/components/kit/quantity-stepper";
@@ -20,7 +21,9 @@ import {
   usePhotosEnabled,
 } from "@/components/products/photo-field";
 import { Button } from "@/components/ui/button";
+import { LookalikeWarning } from "@/components/products/lookalike-warning";
 import { useDraft } from "@/hooks/use-draft";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { COSTS_READ } from "@/lib/costs";
@@ -57,9 +60,14 @@ const DRAFT = {
     "qty",
     "warnAt",
     "barcode",
+    "place",
   ],
   meaningful: ["name", "description", "price", "cost", "qty", "warnAt", "barcode"],
 } as const;
+
+const PLACES = ["store", "reserve"] as const;
+type Place = (typeof PLACES)[number];
+type Lookalike = Schemas["LookalikeProduct"];
 
 /** Ligne en direct sous les prix (maquette 09) : ce qu'on gagne, ou ce qu'on perd. */
 export function marginLine(
@@ -126,6 +134,12 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
   const [fixing, setFixing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState<{ name: string; stock: string; price: string } | null>(null);
+  // Où ranger le stock de départ, avec un dépôt qui sert (prompt 49 F3, ADR 0149).
+  const places = useStockPlaces();
+  const [place, setPlace] = useState<Place>("store");
+  // Articles qui ressemblent à celui-ci, montrés avant d'enregistrer (ADR 0149) ; `null`
+  // tant que la vérification n'a pas répondu, vide : rien de pareil.
+  const [lookalikes, setLookalikes] = useState<Lookalike[] | null>(null);
   const draft = useDraft(
     // Dans une livraison, c'est le brouillon de la livraison qui garde la saisie.
     { ...DRAFT, enabled: !intake },
@@ -140,6 +154,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       qty: qty === "0" ? "" : qty,
       warnAt,
       barcode: barcode ?? "",
+      place,
     },
     (fields) => {
       setName(draftString(fields.name) ?? "");
@@ -151,6 +166,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       setQty(draftString(fields.qty) || "0");
       setWarnAt(draftString(fields.warnAt) ?? "");
       setBarcode(draftString(fields.barcode) || null);
+      setPlace(draftOneOf(fields.place, PLACES) ?? "store");
     },
   );
 
@@ -165,6 +181,9 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
     (!intake || hasStock) &&
     Boolean(!intake || barcode?.trim());
   const margin = marginLine(price, cost, unit, currency);
+  // La question du lieu : un stock de départ, un dépôt qui reçoit, hors livraison.
+  const asksPlace = !intake && hasStock && places.canUseReserve && places.reserve !== null;
+  const locationId = asksPlace && place === "reserve" ? (places.reserve?.id ?? null) : null;
   const canSeeCosts = usePermission(COSTS_READ);
 
   const addShelf = useMutation({
@@ -249,7 +268,10 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
     },
   });
 
-  const onScan = useCallback((code: string) => setBarcode(code), []);
+  const onScan = useCallback((code: string) => {
+    setBarcode(code);
+    setLookalikes(null);
+  }, []);
 
   const again = () => {
     setDone(null);
@@ -260,11 +282,36 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
     setQty("0");
     setWarnAt("");
     setBarcode(null);
+    setPlace("store");
+    setLookalikes(null);
   };
 
-  const submit = () => {
+  // « Cet article existe déjà » : demandé une fois avant d'enregistrer. Une panne de la
+  // vérification n'empêche jamais de créer : le serveur refuse toujours un code pris.
+  const check = useMutation({
+    meta: { toastError: false },
+    mutationFn: () =>
+      unwrap(
+        api.GET("/api/v1/inventory/products/lookalikes", {
+          params: { query: { name: name.trim(), barcode: barcode || undefined } },
+        }),
+      ),
+  });
+
+  const submit = async (confirmed = false) => {
     if (!ready || opening === null) return;
     setFormError(null);
+    if (!intake && !confirmed) {
+      const found = await check.mutateAsync().then(
+        (result) => result.items,
+        () => [],
+      );
+      if (found.length > 0) {
+        setLookalikes(found);
+        return;
+      }
+    }
+    setLookalikes(null);
     save.mutate({
       name: name.trim(),
       description: description.trim() || null,
@@ -282,6 +329,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       // Reçu par une livraison : créé à zéro, la quantité passe par la livraison (voie b).
       opening_qty: intake ? "0" : opening,
       reorder_point: warnAt.trim() ? parseDecimalInput(warnAt) : null,
+      location_id: locationId,
     });
   };
 
@@ -327,7 +375,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
       )}
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        void submit();
       }}
     >
       {draft.restored && (
@@ -351,7 +399,10 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
               <button
                 type="button"
                 aria-label={t.removeCode}
-                onClick={() => setBarcode(null)}
+                onClick={() => {
+                  setBarcode(null);
+                  setLookalikes(null);
+                }}
                 className="rounded-full p-1 outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <X className="size-4" aria-hidden />
@@ -369,7 +420,11 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
           value={name}
           maxLength={200}
           autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            // Un autre nom : la vérification des doublons sera refaite à l'envoi.
+            setLookalikes(null);
+          }}
           className={field}
         />
       </div>
@@ -526,15 +581,47 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
         </div>
       </div>
 
+      {asksPlace && (
+        <div>
+          <p id={`${nameId}-lieu`} className="mb-2 text-libelle">
+            {t.wherePlace}
+          </p>
+          <div role="group" aria-labelledby={`${nameId}-lieu`} className="flex flex-wrap gap-2">
+            {PLACES.map((value) => (
+              <PlaceChip
+                key={value}
+                place={value}
+                className="min-h-[50px] font-semibold"
+                selected={place === value}
+                onClick={() => setPlace(value)}
+              >
+                {t.places[value]}
+              </PlaceChip>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {lookalikes && lookalikes.length > 0 && (
+        <LookalikeWarning
+          items={lookalikes}
+          qty={hasStock ? opening : null}
+          place={asksPlace ? place : null}
+          creating={save.isPending}
+          onCreateAnyway={() => void submit(true)}
+        />
+      )}
+
       <FieldError message={formError} />
       <Button
         type="submit"
         variant="stock"
         size="principal"
         className="w-full text-[21px] font-bold disabled:bg-stock/45 disabled:opacity-100"
-        disabled={!ready || save.isPending}
+        disabled={!ready || save.isPending || check.isPending}
+        hidden={Boolean(lookalikes?.length)}
       >
-        {save.isPending ? (
+        {save.isPending || check.isPending ? (
           <Loader2 className="size-[26px] animate-spin" aria-hidden />
         ) : (
           <Check className="size-[26px]" aria-hidden />

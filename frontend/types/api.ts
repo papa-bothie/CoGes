@@ -1006,6 +1006,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/inventory/products/lookalikes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find Lookalikes
+     * @description Articles qui ressemblent à celui qu'on va créer (prompt 49 F3, ADR 0149).
+     *
+     *     Même code-barres, ou même nom sans tenir compte des majuscules, des accents, des
+     *     espaces ni de la ponctuation ; cinq au plus, avec leur stock par lieu. Toutes les
+     *     offres. Rien ne change : « Nouvel article » prévient avant d'enregistrer.
+     */
+    get: operations["find_lookalikes_api_v1_inventory_products_lookalikes_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/inventory/products/by-barcode/{code}": {
     parameters: {
       query?: never;
@@ -2628,8 +2652,74 @@ export interface paths {
     /**
      * Stock Pdf
      * @description État du stock à l'instant, en PDF (ADR 0114).
+     *
+     *     `location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes
+     *     En boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux
+     *     autres 409 `depot_not_active`.
      */
     get: operations["stock_pdf_api_v1_analytics_stock_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/stock/xlsx": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stock Xlsx
+     * @description État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits.
+     */
+    get: operations["stock_xlsx_api_v1_analytics_stock_xlsx_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/transfers/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Transfers Pdf
+     * @description Transferts entre la boutique et le dépôt sur une période, en PDF (ADR 0149).
+     *
+     *     Quantités seulement, aucun coût ; 366 jours au plus.
+     */
+    get: operations["transfers_pdf_api_v1_analytics_transfers_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/transfers/xlsx": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Transfers Xlsx
+     * @description Transferts sur une période, en Excel (ADR 0149) : une ligne par article transféré.
+     */
+    get: operations["transfers_xlsx_api_v1_analytics_transfers_xlsx_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -6381,6 +6471,35 @@ export interface components {
       /** Password */
       password: string;
     };
+    /** LookalikeList */
+    LookalikeList: {
+      /** Items */
+      items: components["schemas"]["LookalikeProduct"][];
+    };
+    /**
+     * LookalikeProduct
+     * @description Un article qui ressemble à celui qu'on va créer (prompt 49 F3, ADR 0149) : même
+     *     code-barres, ou même nom sans majuscules, accents, espaces ni ponctuation.
+     */
+    LookalikeProduct: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string | null;
+      unit: components["schemas"]["ProductUnit"];
+      /** Is Stock Tracked */
+      is_stock_tracked: boolean;
+      /** Same Barcode */
+      same_barcode: boolean;
+      qty_on_hand: components["schemas"]["Quantity-Output"];
+      /** Locations */
+      locations?: components["schemas"]["LocationQty"][];
+    };
     /** @enum {string} */
     ManualMovementType: "initial" | "purchase_in" | "supplier_return_out" | "adjustment" | "loss";
     /** MeCompany */
@@ -7245,6 +7364,7 @@ export interface components {
       date_from?: string | null;
       /** Date To */
       date_to?: string | null;
+      location?: components["schemas"]["StockPlace"] | null;
     };
     /** @enum {string} */
     PdfExportKind: "sales" | "cash" | "stock" | "expenses" | "debts";
@@ -9735,6 +9855,8 @@ export interface components {
       /** Total */
       total: number;
     };
+    /** @enum {string} */
+    StockPlace: "store" | "reserve" | "all";
     /** @enum {string} */
     StockReason:
       | "damaged"
@@ -12828,6 +12950,38 @@ export interface operations {
       };
     };
   };
+  find_lookalikes_api_v1_inventory_products_lookalikes_get: {
+    parameters: {
+      query?: {
+        name?: string | null;
+        barcode?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LookalikeList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   find_product_by_code_api_v1_inventory_products_by_barcode__code__get: {
     parameters: {
       query?: never;
@@ -15716,7 +15870,9 @@ export interface operations {
   };
   stock_pdf_api_v1_analytics_stock_pdf_get: {
     parameters: {
-      query?: never;
+      query?: {
+        location?: components["schemas"]["StockPlace"] | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -15730,6 +15886,110 @@ export interface operations {
         };
         content: {
           "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  stock_xlsx_api_v1_analytics_stock_xlsx_get: {
+    parameters: {
+      query?: {
+        location?: components["schemas"]["StockPlace"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le classeur Excel */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  transfers_pdf_api_v1_analytics_transfers_pdf_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le document, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  transfers_xlsx_api_v1_analytics_transfers_xlsx_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le classeur Excel */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

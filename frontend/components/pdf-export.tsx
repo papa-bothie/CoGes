@@ -9,6 +9,8 @@ import { FieldError } from "@/components/field-error";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses, type Rubrique } from "@/components/kit/rubrique";
 import { SecondaryAction } from "@/components/kit/secondary-action";
+import { DownloadButton, saveResponse } from "@/components/spreadsheet-export";
+import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { PDF_EXPORTS } from "@/lib/access";
@@ -32,11 +34,21 @@ import { todayIn } from "@/lib/period";
 const t = labels.pdfExport;
 const CHOICES: readonly PdfPeriodChoice[] = ["day", "week", "month", "custom"];
 
-async function downloadNow(kind: PdfKind, period: PdfPeriod | null): Promise<void> {
+/** Le lieu d'un état du stock (prompt 49 F3, ADR 0149) ; absent sans dépôt. */
+export type StockPlace = "store" | "reserve" | "all";
+
+async function downloadNow(
+  kind: PdfKind,
+  period: PdfPeriod | null,
+  location?: StockPlace,
+): Promise<void> {
   const options = { parseAs: "blob" as const };
   const result =
     kind === "stock"
-      ? await api.GET("/api/v1/analytics/stock/pdf", options)
+      ? await api.GET("/api/v1/analytics/stock/pdf", {
+          ...options,
+          params: { query: location ? { location } : {} },
+        })
       : kind === "debts"
         ? await api.GET("/api/v1/analytics/debts/pdf", options)
         : await api.GET("/api/v1/analytics/expenses/pdf", {
@@ -52,10 +64,13 @@ async function requestQueued(
   kind: PdfKind,
   period: PdfPeriod | null,
   headers: Record<string, string>,
+  location?: StockPlace,
 ): Promise<void> {
   const { error, response } = await api.POST("/api/v1/exports/pdf", {
     headers,
-    body: period ? { kind, date_from: period.from, date_to: period.to } : { kind },
+    body: period
+      ? { kind, date_from: period.from, date_to: period.to }
+      : { kind, ...(location ? { location } : {}) },
   });
   if (!response.ok) throw toApiError(response.status, error);
 }
@@ -67,7 +82,16 @@ async function requestQueued(
  * longs partent au worker et arrivent dans Réglages → Fichiers. Un document immédiat que
  * le serveur juge trop long (`report_too_large`) se prépare de la même façon.
  */
-export function PdfExport({ kind, rubrique = "argent" }: { kind: PdfKind; rubrique?: Rubrique }) {
+export function PdfExport({
+  kind,
+  rubrique = "argent",
+  location,
+}: {
+  kind: PdfKind;
+  rubrique?: Rubrique;
+  /** L'état du stock d'un lieu (ADR 0149). */
+  location?: StockPlace;
+}) {
   const allowed = usePermission(PDF_EXPORTS[kind]);
   const { timeZone } = useCompanyLocale();
   const id = useId();
@@ -86,8 +110,8 @@ export function PdfExport({ kind, rubrique = "argent" }: { kind: PdfKind; rubriq
   const run = useMutation({
     meta: { toastError: false },
     mutationFn: async ({ period, queue }: { period: PdfPeriod | null; queue: boolean }) => {
-      if (queue) await requestQueued(kind, period, idempotency.headers);
-      else await downloadNow(kind, period);
+      if (queue) await requestQueued(kind, period, idempotency.headers, location);
+      else await downloadNow(kind, period, location);
       return queue;
     },
     onSuccess: (queue) => {
@@ -231,13 +255,77 @@ export function AccountantExports({
     <section aria-label={t.section} className="flex flex-col gap-3 border-t border-filet pt-4">
       <h2 className="text-titre-carte">{t.section}</h2>
       <div className="flex flex-wrap items-start gap-4">
-        {visible.map((kind) => (
-          <div key={kind} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
-            <span className="text-encre-2">{t.titles[kind]}</span>
-            <PdfExport kind={kind} rubrique={rubrique} />
-          </div>
-        ))}
+        {visible.map((kind) =>
+          kind === "stock" ? (
+            <StockExports key={kind} rubrique={rubrique} />
+          ) : (
+            <div key={kind} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
+              <span className="text-encre-2">{t.titles[kind]}</span>
+              <PdfExport kind={kind} rubrique={rubrique} />
+            </div>
+          ),
+        )}
       </div>
     </section>
+  );
+}
+
+const STOCK_PLACES: readonly StockPlace[] = ["all", "store", "reserve"];
+
+/**
+ * « État du stock à ce jour » (ADR 0114, 0149) : en PDF et en Excel. Avec un dépôt, on
+ * choisit d'abord le lieu : la boutique, le dépôt, ou les deux en colonnes.
+ */
+export function StockExports({
+  rubrique = "stock",
+  place,
+  title = t.titles.stock,
+}: {
+  rubrique?: Rubrique;
+  /** Un lieu imposé (la page Dépôt) : pas de choix. */
+  place?: StockPlace;
+  title?: string;
+}) {
+  const places = useStockPlaces();
+  const id = useId();
+  const [chosen, setChosen] = useState<StockPlace>("all");
+  const location = place ?? (places.hasReserve ? chosen : undefined);
+  return (
+    <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-2.5">
+      <span id={`${id}-titre`} className="text-encre-2">
+        {title}
+      </span>
+      {place === undefined && places.hasReserve && (
+        <div role="group" aria-labelledby={`${id}-titre`} className="flex flex-wrap gap-2">
+          {STOCK_PLACES.map((value) => (
+            <Chip
+              key={value}
+              rubrique={rubrique}
+              selected={chosen === value}
+              aria-pressed={chosen === value}
+              onClick={() => setChosen(value)}
+            >
+              {t.places[value]}
+            </Chip>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-start gap-2.5">
+        <PdfExport key={location ?? "none"} kind="stock" rubrique={rubrique} location={location} />
+        <DownloadButton
+          download={async () =>
+            saveResponse(
+              await api.GET("/api/v1/analytics/stock/xlsx", {
+                parseAs: "blob",
+                params: { query: location ? { location } : {} },
+              }),
+              "stock.xlsx",
+            )
+          }
+        >
+          {t.excel}
+        </DownloadButton>
+      </div>
+    </div>
   );
 }

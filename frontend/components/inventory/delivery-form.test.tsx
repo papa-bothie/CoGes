@@ -196,4 +196,64 @@ describe("Recevoir une livraison : où la ranger (prompt 49, F2)", { timeout: 20
       "true",
     );
   });
+
+  it("« Ajouter du stock » depuis « Nouvel article » : quantité et lieu déjà saisis (ADR 0149)", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "store");
+    const original = vi.mocked(api.GET).getMockImplementation()!;
+    vi.mocked(api.GET).mockImplementation((async (path: string, init?: unknown) => {
+      const query = (init as { params?: { query?: { product_id?: string[] } } } | undefined)?.params
+        ?.query;
+      if (path === "/api/v1/inventory/stock" && query?.product_id?.[0] === "riz") {
+        return { items: [RICE], page: 1, page_size: 1, total: 1 };
+      }
+      return (original as unknown as (p: string, i?: unknown) => Promise<unknown>)(path, init);
+    }) as typeof original);
+    try {
+      renderWithClient(<DeliveryForm productId="riz" qty="12" place="reserve" />);
+      expect(await screen.findByLabelText("Quantité : Riz 25 kg")).toHaveValue("12");
+      const group = screen.getByRole("group", { name: "Où rangez-vous cette livraison ?" });
+      expect(within(group).getByRole("button", { name: "Au dépôt" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    } finally {
+      vi.mocked(api.GET).mockImplementation(original);
+    }
+  });
+
+  it("une quantité illisible dans l'adresse laisse la ligne vide", async () => {
+    const original = vi.mocked(api.GET).getMockImplementation()!;
+    vi.mocked(api.GET).mockImplementation((async (path: string, init?: unknown) => {
+      const query = (init as { params?: { query?: { product_id?: string[] } } } | undefined)?.params
+        ?.query;
+      if (path === "/api/v1/inventory/stock" && query?.product_id?.[0] === "riz") {
+        return { items: [RICE], page: 1, page_size: 1, total: 1 };
+      }
+      return (original as unknown as (p: string, i?: unknown) => Promise<unknown>)(path, init);
+    }) as typeof original);
+    try {
+      renderWithClient(<DeliveryForm productId="riz" qty="-3" />);
+      expect(await screen.findByLabelText("Quantité : Riz 25 kg")).toHaveValue("");
+    } finally {
+      vi.mocked(api.GET).mockImplementation(original);
+    }
+  });
+
+  it("les deux lieux ont leur icône et leur couleur (vert, ambre), pas l'orange du Stock", async () => {
+    depot.reserve = true;
+    window.localStorage.setItem("coges:delivery-place", "reserve");
+    renderWithClient(<DeliveryForm />);
+    const group = await screen.findByRole("group", { name: "Où rangez-vous cette livraison ?" });
+    const shop = within(group).getByRole("button", { name: "En boutique" });
+    const depotChip = within(group).getByRole("button", { name: "Au dépôt" });
+    expect(depotChip).toHaveAttribute("data-place", "reserve");
+    expect(depotChip.className).toContain("bg-depot-teinte");
+    expect(depotChip.querySelector("svg")).not.toBeNull();
+    await userEvent.click(shop);
+    expect(shop).toHaveAttribute("data-place", "store");
+    expect(shop.className).toContain("bg-ventes-teinte");
+    expect(shop.className).not.toMatch(/bg-stock/);
+    expect(shop.querySelector("svg")).not.toBeNull();
+  });
 });

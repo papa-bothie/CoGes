@@ -20,7 +20,7 @@ from app.core import pdf, queue
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.errors import PermissionDeniedError
 from app.core.repository import MAX_PAGE_SIZE
-from app.modules.analytics import receipts, reports, service, statements
+from app.modules.analytics import documents, receipts, reports, service, spreadsheets, statements
 from app.modules.analytics.schemas import (
     MAX_RANKING_LIMIT,
     PEOPLE_PAGE_SIZE,
@@ -533,7 +533,14 @@ def history(
 # ------------------------------------------------- exports PDF immédiats (ADR 0114)
 
 
-def _pdf(tenant: TenantSession, request: Request, kind: str, **period: date | None) -> Response:
+def _pdf(
+    tenant: TenantSession,
+    request: Request,
+    kind: str,
+    *,
+    place: reports.StockPlace | None = None,
+    **period: date | None,
+) -> Response:
     """Le PDF dans le corps, `no-store`, et l'export tracé (audit secondaire, ADR 0041)."""
     report = reports.pdf_report(
         tenant.session,
@@ -542,7 +549,16 @@ def _pdf(tenant: TenantSession, request: Request, kind: str, **period: date | No
         immediate=True,
         period_from=period.get("period_from"),
         period_to=period.get("period_to"),
+        place=place,
     )
+    _audit(tenant, request, kind, "pdf", place)
+    return _download(report.filename, report.content, "application/pdf")
+
+
+def _audit(
+    tenant: TenantSession, request: Request, kind: str, fmt: str, place: str | None = None
+) -> None:
+    """L'export tracé après coup par le worker (audit secondaire, ADR 0041)."""
     queue.enqueue(
         AUDIT_TASK,
         countdown=0,
@@ -551,14 +567,17 @@ def _pdf(tenant: TenantSession, request: Request, kind: str, **period: date | No
         action="export",
         entity_table="export_files",
         entity_id=None,
-        diff={"kind": kind, "format": "pdf"},
+        diff={"kind": kind, "format": fmt, **({"location": place} if place else {})},
         ip_address=client_ip(request),
     )
+
+
+def _download(filename: str, content: bytes, media_type: str) -> Response:
     return Response(
-        content=report.content,
-        media_type="application/pdf",
+        content=content,
+        media_type=media_type,
         headers={
-            "Content-Disposition": pdf.attachment(report.filename),
+            "Content-Disposition": pdf.attachment(filename),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
@@ -572,13 +591,91 @@ _PDF: dict[int | str, dict[str, object]] = {
 }
 
 
+_XLSX: dict[int | str, dict[str, object]] = {
+    200: {"content": {spreadsheets.MEDIA_TYPE: {}}, "description": "Le classeur Excel"}
+}
+
+
 @router.get("/stock/pdf", response_class=Response, responses=_PDF)
 def stock_pdf(
     request: Request,
     tenant: Annotated[TenantSession, Depends(require_permissions(*reports.PDF_RIGHTS["stock"]))],
+    location: Annotated[reports.StockPlace | None, Query()] = None,
 ) -> Response:
-    """État du stock à l'instant, en PDF (ADR 0114)."""
-    return _pdf(tenant, request, "stock")
+    """État du stock à l'instant, en PDF (ADR 0114).
+
+    `location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes
+    En boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux
+    autres 409 `depot_not_active`.
+    """
+    return _pdf(tenant, request, "stock", place=location)
+
+
+@router.get("/stock/xlsx", response_class=Response, responses=_XLSX)
+def stock_xlsx(
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permissions(*reports.PDF_RIGHTS["stock"]))],
+    location: Annotated[reports.StockPlace | None, Query()] = None,
+) -> Response:
+    """État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits."""
+    place = reports.check_stock_place(tenant.session, tenant.ctx, location)
+    rows = reports.immediate_rows(tenant.session, tenant.ctx, "stock", place=place)
+    if rows > spreadsheets.MAX_ROWS:
+        raise spreadsheets.SpreadsheetTooLargeError(
+            details={"rows": rows, "limit": spreadsheets.MAX_ROWS}
+        )
+    report = reports.stock_report(tenant.session, tenant.ctx, place=place)
+    content = spreadsheets.stock_xlsx(report)
+    _audit(tenant, request, "stock", "xlsx", report.place)
+    return _download(
+        documents.filename("stock", report.masthead, place=report.place, ext="xlsx"),
+        content,
+        spreadsheets.MEDIA_TYPE,
+    )
+
+
+def _transfers(
+    tenant: TenantSession, period_from: date, period_to: date
+) -> reports.TransfersReport:
+    reports.check_period(period_from, period_to)
+    return reports.transfers_report(
+        tenant.session, tenant.ctx, period_from=period_from, period_to=period_to
+    )
+
+
+@router.get("/transfers/pdf", response_class=Response, responses=_PDF)
+def transfers_pdf(
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permissions(*reports.TRANSFERS_RIGHTS))],
+    period_from: Annotated[date, Query(alias="from")],
+    period_to: Annotated[date, Query(alias="to")],
+) -> Response:
+    """Transferts entre la boutique et le dépôt sur une période, en PDF (ADR 0149).
+
+    Quantités seulement, aucun coût ; 366 jours au plus.
+    """
+    report = _transfers(tenant, period_from, period_to)
+    content = documents.render_transfers(report)
+    _audit(tenant, request, "transfers", "pdf")
+    return _download(documents.filename("transfers", report.masthead), content, "application/pdf")
+
+
+@router.get("/transfers/xlsx", response_class=Response, responses=_XLSX)
+def transfers_xlsx(
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permissions(*reports.TRANSFERS_RIGHTS))],
+    period_from: Annotated[date, Query(alias="from")],
+    period_to: Annotated[date, Query(alias="to")],
+) -> Response:
+    """Transferts sur une période, en Excel (ADR 0149) : une ligne par article transféré."""
+    report = _transfers(tenant, period_from, period_to)
+    content = spreadsheets.transfers_xlsx(report)
+    _audit(tenant, request, "transfers", "xlsx")
+    return _download(
+        documents.filename("transfers", report.masthead, ext="xlsx"),
+        content,
+        spreadsheets.MEDIA_TYPE,
+    )
 
 
 @router.get("/expenses/pdf", response_class=Response, responses=_PDF)

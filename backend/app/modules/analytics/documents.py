@@ -19,12 +19,15 @@ from app.core import pdf
 from app.core.display import PAYMENT_METHODS, amount, dmy, qty_with_unit
 from app.modules.analytics.reports import (
     AGING_BUCKETS,
+    STOCK_PLACE_TITLES,
     CashReport,
     DebtsReport,
     ExpensesReport,
     Masthead,
     SalesReport,
     StockReport,
+    StockReportLine,
+    TransfersReport,
     cash_line_label,
 )
 
@@ -371,25 +374,29 @@ def render_cash(report: CashReport) -> bytes:
 # ---------------------------------------------------------------------------- stock
 
 
+def _qty(line: StockReportLine, qty: Decimal | None) -> str:
+    if not line.tracked:
+        return "non suivi"
+    return qty_with_unit(qty if qty is not None else Decimal("0"), line.unit)
+
+
 def render_stock(report: StockReport) -> bytes:
     cur = report.masthead.currency
+    title = STOCK_PLACE_TITLES.get(report.place or "", "État du stock")
     story: list[Flowable] = []
     if not report.lines:
-        story.append(_empty("Aucun article."))
+        story.append(
+            _empty("Aucun article au dépôt." if report.place == "reserve" else "Aucun article.")
+        )
+    elif report.place == "all":
+        story.extend(_stock_all_places(report, cur))
     elif not report.detailed:
         # Sans `costs:read` : les quantités et la valeur totale seulement (ADR 0137).
         total = "" if report.total_value is None else amount(report.total_value, cur)
         story.extend(
             _table(
                 ["Article", "Rayon", "Quantité"],
-                [
-                    [
-                        line.name,
-                        line.category,
-                        qty_with_unit(line.qty, line.unit) if line.tracked else "non suivi",
-                    ]
-                    for line in report.lines
-                ],
+                [[line.name, line.category, _qty(line, line.qty)] for line in report.lines],
                 [WIDTH - 70 * mm, 40 * mm, 30 * mm],
                 numeric_from=2,
                 total=["Valeur totale du stock", "", total] if total else None,
@@ -404,7 +411,7 @@ def render_stock(report: StockReport) -> bytes:
                     [
                         line.name,
                         line.category,
-                        qty_with_unit(line.qty, line.unit) if line.tracked else "non suivi",
+                        _qty(line, line.qty),
                         amount(line.avg_cost or Decimal("0"), cur),
                         amount(line.value or Decimal("0"), cur),
                     ]
@@ -415,11 +422,86 @@ def render_stock(report: StockReport) -> bytes:
                 total=["Valeur totale du stock", "", "", "", amount(report.total_value, cur)],
             )
         )
-    story += [
-        Spacer(1, 3 * mm),
-        _empty("Valeur au coût moyen pondéré (CMP), à la date et à l'heure d'édition."),
+    notes = ["Valeur au coût moyen pondéré (CMP), à la date et à l'heure d'édition."]
+    if report.place in ("store", "reserve"):
+        notes.append("Valeur du lieu = quantité du lieu × coût moyen de l'article.")
+    story += [Spacer(1, 3 * mm), *(_empty(note) for note in notes)]
+    return _build(report.masthead, title, story)
+
+
+def _stock_all_places(report: StockReport, cur: str) -> list[Flowable]:
+    """« Tout » : En boutique, Au dépôt et Total côte à côte (ADR 0149)."""
+    head = ["Article", "En boutique", "Au dépôt", "Total"]
+    rows = [
+        [
+            line.name,
+            _qty(line, line.store_qty),
+            _qty(line, line.reserve_qty),
+            _qty(line, line.qty),
+        ]
+        for line in report.lines
     ]
-    return _build(report.masthead, "État du stock", story)
+    if not report.detailed:
+        total = "" if report.total_value is None else amount(report.total_value, cur)
+        return _table(
+            head,
+            rows,
+            [WIDTH - 90 * mm, 30 * mm, 30 * mm, 30 * mm],
+            numeric_from=1,
+            total=["Valeur totale du stock", "", "", total] if total else None,
+        )
+    assert report.total_value is not None
+    return _table(
+        [*head, "Coût moyen", "Valeur"],
+        [
+            [
+                *row,
+                amount(line.avg_cost or Decimal("0"), cur),
+                amount(line.value or Decimal("0"), cur),
+            ]
+            for row, line in zip(rows, report.lines, strict=True)
+        ],
+        [WIDTH - 140 * mm, 24 * mm, 24 * mm, 24 * mm, 32 * mm, 36 * mm],
+        numeric_from=1,
+        total=["Valeur totale du stock", "", "", "", "", amount(report.total_value, cur)],
+    )
+
+
+# ----------------------------------------------------------------------- transferts
+
+
+def render_transfers(report: TransfersReport) -> bytes:
+    """Historique des transferts : quand, sens, article, quantité, qui (ADR 0149)."""
+    story: list[Flowable] = []
+    if not report.lines:
+        story.append(_empty("Aucun transfert sur la période."))
+    else:
+        story.extend(
+            _table(
+                ["Date", "Sens", "Article", "Par", "Quantité"],
+                [
+                    [
+                        f"{line.done_at:%d/%m/%Y %H:%M}",
+                        line.direction + (f" ({line.note})" if line.note else ""),
+                        line.product,
+                        line.by,
+                        qty_with_unit(line.qty, line.unit),
+                    ]
+                    for line in report.lines
+                ],
+                [28 * mm, 50 * mm, WIDTH - 136 * mm, 30 * mm, 28 * mm],
+                numeric_from=4,
+            )
+        )
+        count = report.transfer_count
+        story += [
+            Spacer(1, 3 * mm),
+            _empty(
+                f"{count} transfert{'s' if count > 1 else ''}. Un transfert ne change ni le "
+                "total, ni le coût moyen, ni la valeur du stock."
+            ),
+        ]
+    return _build(report.masthead, "Transferts entre la boutique et le dépôt", story)
 
 
 # ------------------------------------------------------------------------- dépenses
@@ -508,17 +590,22 @@ def render_debts(report: DebtsReport) -> bytes:
     return _build(report.masthead, "Dettes clients et fournisseurs", story)
 
 
-def filename(kind: str, head: Masthead) -> str:
+#: Le lieu dans le nom du fichier : « Stock-depot-2026-12-17-… » (ADR 0149).
+_PLACE_FILE_NAMES = {"store": "-boutique", "reserve": "-depot", "all": "-boutique-et-depot"}
+
+
+def filename(kind: str, head: Masthead, *, place: str | None = None, ext: str = "pdf") -> str:
     """« Ventes-2026-11-01-au-2026-11-30-Boutique-Keur-Fatou.pdf »."""
     names = {
         "sales": "Ventes",
         "cash": "Caisse",
-        "stock": "Stock",
+        "stock": "Stock" + _PLACE_FILE_NAMES.get(place or "", ""),
         "expenses": "Depenses",
         "debts": "Dettes",
+        "transfers": "Transferts",
     }
     if head.period_from and head.period_to:
         when = f"{head.period_from.isoformat()}-au-{head.period_to.isoformat()}"
     else:
         when = head.edited_at.date().isoformat()
-    return f"{names[kind]}-{when}-{pdf.slug(head.company_name)}.pdf"
+    return f"{names[kind]}-{when}-{pdf.slug(head.company_name)}.{ext}"
