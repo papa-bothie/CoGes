@@ -244,3 +244,10 @@ Après essai, le propriétaire ne veut ni des onglets ni des raccourcis repouss�
 - Vitest : étiquette « Boutique », carte Dépôt (chiffres, alerte, lien, absente en Pro et sans dépôt), chiffre principal = boutique et « + N au dépôt », page Dépôt (liste limitée au dépôt, état vide, boutons préremplis).
 - e2e à 360 px, clair et sombre, avec axe : Stock → carte Dépôt → page Dépôt → Transférer vers la boutique → retour, chiffres à jour ; boutique Pro ; boutique repassée sur Pro.
 - Captures pour le propriétaire : stock-boutique.png, page-depot.png, page-depot-vide.png, fiche-article-lieux.png, stock-pro.png (clair et sombre).
+
+**7.6 Correction après captures (17 décembre) : carte Dépôt plus petite.** Le propriétaire la trouve trop grosse. Elle ne prend plus toute la largeur :
+- Elle se place **sur la même ligne que « Nouvel article »**, à sa droite, dans l'espace restant (à 360 px, elle tient à côté du bouton ; si l'espace manque, elle passe juste en dessous, à sa largeur naturelle, jamais pleine largeur).
+- Même hauteur que le bouton « Nouvel article ». Contenu : icône carton, « Dépôt », le nombre d'articles en petit (« 2 art. ») et une pastille ronde avec le nombre d'articles à sortir s'il y en a (comme la pastille des notifications). Chevron facultatif.
+- Elle garde le fond ambre (jetons depot-*), seule de l'écran. Unités et valeur ne sont plus sur la carte : elles restent dans l'en-tête de la page Dépôt.
+- Nom accessible complet (« Dépôt : 2 articles, 1 à sortir, ouvrir »), cible tactile ≥ 44 px.
+- Captures stock-boutique.png à refaire (clair et sombre).
