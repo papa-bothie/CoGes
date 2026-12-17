@@ -40,6 +40,9 @@ export const queryKeys = {
     all: ["stock"] as const,
     forProducts: (ids: readonly string[]) => ["stock", "products", [...ids].sort()] as const,
     list: (params: Record<string, unknown>) => ["stock", "list", params] as const,
+    /** Les lieux (Magasin, Réserve) et les transferts : sous le stock (ADR 0148). */
+    locations: ["stock", "locations"] as const,
+    transfers: (params: Record<string, unknown>) => ["stock", "transfers", params] as const,
   },
   movements: {
     all: ["movements"] as const,

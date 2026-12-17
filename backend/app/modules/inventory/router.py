@@ -21,6 +21,7 @@ from app.modules.inventory.schemas import (
     CostPendingPage,
     DeliveryCreate,
     DeliveryRead,
+    LocationKind,
     LocationPage,
     LocationRead,
     MovementCreate,
@@ -34,6 +35,7 @@ from app.modules.inventory.schemas import (
     ScannedProduct,
     StockFilter,
     StockPage,
+    StockSort,
     StockSummary,
     TransferCreate,
     TransferPage,
@@ -52,6 +54,8 @@ def list_stock(
     stock_status: Annotated[StockFilter | None, Query(alias="status")] = None,
     category_id: Annotated[UUID | None, Query()] = None,
     search: Annotated[str | None, Query(max_length=120)] = None,
+    location: Annotated[LocationKind | None, Query()] = None,
+    sort: Annotated[StockSort, Query()] = "status",
 ) -> StockPage:
     """Stock valorisé, article par article, ruptures en tête.
 
@@ -60,6 +64,10 @@ def list_stock(
     (au plus 100) pour lire le stock d'un lot d'articles ; un article sans aucun
     mouvement n'a pas de ligne. `status`, `category_id` et `search` filtrent la liste de
     l'écran Stock (ADR 0071) ; chaque ligne porte son prix de vente et son niveau.
+    `location` donne la vue d'un lieu (ADR 0148) : au Magasin, tous les articles (l'écran
+    Stock), ceux à sortir de la Réserve d'abord ; à la Réserve, ceux qu'elle contient ;
+    avec `place_qty`, `place_status` et `place_level`, `status` et le tri se lisent sur
+    le lieu. `sort=qty` classe par quantité, la plus grande d'abord.
     """
     items, total = service.get_stock(
         tenant.session,
@@ -70,6 +78,8 @@ def list_stock(
         status=stock_status,
         category_id=category_id,
         search=search,
+        location=location,
+        sort=sort,
     )
     return costs.mask(
         StockPage(items=items, page=page, page_size=page_size, total=total), tenant.ctx
@@ -79,9 +89,16 @@ def list_stock(
 @router.get("/stock/summary", response_model=StockSummary)
 def stock_summary(
     tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+    location: Annotated[LocationKind | None, Query()] = None,
 ) -> StockSummary:
-    """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés."""
-    return costs.mask(service.stock_summary(tenant.session, tenant.ctx), tenant.ctx)
+    """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.
+
+    `location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa
+    valeur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).
+    """
+    return costs.mask(
+        service.stock_summary(tenant.session, tenant.ctx, location=location), tenant.ctx
+    )
 
 
 @router.get("/movements", response_model=MovementPage)

@@ -219,7 +219,7 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
     ),
     # Le dépôt-réserve (ADR 0148) : au gérant d'office, qu'il peut donner.
     "transfer": (
-        "Transférer entre le magasin et la réserve",
+        "Transférer entre la boutique et le dépôt",
         frozenset({"inventory:transfer"}),
     ),
     "parties": (

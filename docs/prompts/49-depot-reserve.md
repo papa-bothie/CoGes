@@ -154,3 +154,100 @@ d'une réserve, seconde boutique (caisse et ventes propres), transferts entre bo
 2. **Après F2**, sur une boutique de test passée sur Business : activer la réserve, recevoir une livraison dans la réserve, transférer vers le magasin, tenter de vendre un article absent du magasin (le transfert doit être proposé), vérifier les deux alertes.
 3. **Repasser la boutique de test sur Pro** : la réserve doit seulement pouvoir être vidée vers le magasin.
 4. **Après F3** : faire les trois PDF « État du stock » (Magasin, Réserve, Tout) et vérifier que les totaux concordent.
+
+
+## Amendement du propriétaire (17 décembre 2026) : mots et saisie par lieu
+
+**1. Les mots affichés changent : « Boutique » et « Dépôt »** au lieu de « Magasin » et « Réserve ». C'est seulement du texte : les codes internes (`store`, `reserve`), les tables, les routes et les ADR ne changent pas.
+
+- À faire **dans la PR F2** (pas encore fusionnée), pour ne jamais mettre en ligne les anciens mots : libellés de `frontend/lib/labels.ts`, écrans (Stock, Transférer, Vendre, Recevoir une livraison, Corriger le stock, fiche article, Réglages), alertes et notifications (« À sortir du dépôt »), messages d'erreur de l'API (« Il n'en reste plus en boutique. 12 sacs au dépôt. »), bandeau d'une boutique repassée sur Pro, runbook `depot-reserve.md` (vocabulaire affiché), ADR 0148 (complément).
+- **Attention à l'ambiguïté** : dans CoGes, « boutique » désigne aussi toute l'entreprise (« code de la boutique », « Ma boutique », « boutique en pause »). Pour le lieu, écrire de préférence **« En boutique » / « Au dépôt »** (« En boutique 8 · Au dépôt 30 · Total 38 », « Où rangez-vous cette livraison ? En boutique / Au dépôt »). Le réglage s'appelle « Activer le dépôt ». Propose la liste complète des libellés avant de coder (AskUserQuestion) s'il reste un cas ambigu.
+- Test de vocabulaire : « réserve » et « magasin » ne doivent plus apparaître dans les textes affichés de l'application (liste d'exceptions commentée si besoin).
+
+**2. F3 devient « Rapports et saisie par lieu »** et ajoute, en plus des rapports :
+
+- **Nouvel article avec stock de départ** : pour une boutique avec dépôt, la question « Où ranger ce stock ? En boutique / Au dépôt » (le serveur l'accepte depuis F1 ; l'écran le propose). Même chose pour un article créé depuis le scan d'une livraison.
+- **Import Excel/CSV des articles** : colonne facultative **« Lieu »** (« Boutique » ou « Dépôt », écritures usuelles acceptées : boutique, magasin, depot, dépôt, reserve) ; vide = en boutique. « Dépôt » exige l'offre Business et un dépôt activé, sinon la ligne est refusée avec un message clair. Modèle d'import et export des articles mis à jour (la colonne figure dans le modèle seulement pour une boutique avec dépôt, ou toujours avec une note : à justifier).
+- **Éviter les doublons à la création d'un article** : dans « Nouvel article », si le code-barres saisi ou scanné existe déjà, ou si le nom est très proche d'un article existant (même nom sans tenir compte des majuscules, accents et espaces ; proposition de règle à justifier dans l'ADR), CoGes l'affiche AVANT l'enregistrement : « Cet article existe déjà : Riz brisé 25 kg (En boutique 8 · Au dépôt 30) », avec **« Ajouter du stock à cet article »** (ouvre « Recevoir une livraison » avec l'article déjà sur la liste) et « Créer quand même » (pour un vrai article différent, nom proche). Un code-barres identique reste refusé comme aujourd'hui. Valable pour toutes les boutiques (Pro comprise).
+- Tests : Vitest et e2e (nouvel article rangé au dépôt, import avec colonne Lieu, refus « Dépôt » sans Business, alerte de doublon puis « Ajouter du stock » qui ouvre la livraison préremplie, « Créer quand même ») ; tests backend de l'import ; une boutique Pro sans dépôt ne voit ni la question ni la colonne.
+
+**3. Ordre de fusion** : F1 (#132) d'abord, déployé et vérifié seul (migration du stock) ; puis F2 ; puis F3. F3 peut être codé avant la fusion de F2 (branche empilée), mais ne se fusionne qu'après lui.
+
+## Amendement du propriétaire (17 décembre 2026, suite) : à corriger dans F2 avant sa fusion
+
+**4. Le filtre « En boutique » / « Au dépôt » doit vraiment montrer le contenu du lieu.** Constat du propriétaire : avec le filtre, les lignes s'affichent exactement comme dans « Tous » ; on ne voit pas ce que contient le lieu.
+
+- Filtre sur un lieu = **vue de ce lieu** : le chiffre principal de chaque ligne est la **quantité du lieu** (« Au dépôt : 30 sacs »), le total de l'article passe en petit (« Total 38 »). Seuls les articles présents dans le lieu sont listés.
+- La barre de niveau, la couleur et l'étiquette se calculent sur le lieu : en boutique, par rapport au seuil boutique (sinon au seuil de l'article) ; au dépôt, simplement « Vide » / quantité.
+- En tête de la vue : le nom du lieu bien visible (titre ou bandeau coloré propre au lieu, avec son icône) et le résumé du lieu : nombre d'articles, quantité, et la **valeur au dépôt / en boutique** (quantité du lieu × coût moyen ; seulement pour qui voit les coûts, ADR 0137).
+- La vue « Tous » garde « En boutique 8 · Au dépôt 30 · Total 38 ».
+- Tri et recherche fonctionnent dans la vue du lieu ; le filtre choisi est retenu (préférence locale) et apparaît dans l'adresse de la page pour pouvoir y revenir.
+- Tests : Vitest (chiffre principal = quantité du lieu, résumé du lieu, article absent du lieu non listé), e2e (recevoir au dépôt puis filtrer « Au dépôt » : la quantité reçue est le chiffre principal).
+
+**5. Ce que voit une boutique Pro.** Le dépôt est réservé à Business ; une boutique Pro doit le **voir comme une possibilité**, sans être gênée, sur le même modèle que l'import (ADR 0132) :
+
+- **Réglages → Boutique** : le bloc « Dépôt » est visible avec le badge « Business », une phrase sur ce qu'il apporte (« Rangez votre stock en boutique et au dépôt, transférez en un geste »), et le bouton « Passer à Business » (même parcours que pour l'import : vers « Mon abonnement »). Pas de bouton « Activer ».
+- **Écran Stock** : une petite carte discrète « Vous avez un dépôt ? Suivez ce qui est en boutique et au dépôt avec Business », masquable (préférence locale, ne revient pas pendant 30 jours). Aucun filtre ni colonne de lieu.
+- Aucun autre écran ne change pour une boutique Pro (Vendre, Livraison, Corriger le stock, fiche article) : pas de question de lieu, pas de seuil boutique.
+- Une route du dépôt appelée par une boutique Pro répond 403 `plan_feature_required` (existant), traduit à l'écran en « Disponible avec Business », jamais en erreur brute.
+- Tests : boutique Pro (bloc Réglages avec badge et bouton, carte masquable sur Stock, aucun autre changement), boutique repassée sur Pro (bandeau « Votre dépôt contient encore N articles », transfert vers la boutique seulement).
+
+**6. Le choix du lieu doit se voir : de vrais onglets, pas un simple filtre.** Constat du propriétaire : « En boutique » et « Au dépôt » ressemblent à un filtre parmi d'autres. Pour une boutique dont le dépôt est actif :
+
+- En haut de l'écran Stock, **au-dessus** de la recherche et des filtres, une barre d'onglets pleine largeur : **Tout · En boutique · Au dépôt**. Les deux lieux sont de grands onglets (hauteur ≥ 56 px, cible tactile ≥ 44 px), chacun avec son icône (boutique : vitrine ; dépôt : carton), son nom et son nombre d'articles (« 42 articles »). « Tout » est plus discret.
+- **Une couleur par lieu**, tirée des jetons existants (boutique : la couleur principale ; dépôt : une teinte distincte, ambre ou terre), contraste AA en clair et en sombre. Elle colore l'onglet actif, le bandeau d'en-tête du lieu (point 4) et les petites pastilles « Boutique 8 / Dépôt 30 » dans la vue « Tout ». Jamais la couleur seule : toujours icône + mot.
+- **Pastille d'alerte** sur l'onglet concerné : « En boutique » affiche le nombre d'articles « À sortir du dépôt » (seuil boutique), « Tout » garde « À commander ».
+- La barre reste visible en haut (collante) quand on fait défiler la liste à 360 px ; aucun défilement horizontal.
+- Dans l'onglet « Au dépôt », le bouton **« Transférer vers la boutique »** est en évidence dans le bandeau ; dans « En boutique », un lien « Sortir du dépôt » apparaît sur les lignes sous le seuil boutique.
+- Le choix est retenu (adresse de la page + préférence locale) ; à la première visite, « Tout ».
+- Accessibilité : `role="tablist"` / `tab` / `tabpanel`, flèches gauche/droite, `aria-selected`, nom accessible avec le nombre d'articles.
+- Boutique sans dépôt (Pro ou Business non activé) : aucune barre d'onglets, l'écran reste tel qu'aujourd'hui.
+- Tests : Vitest (onglets, pastilles, choix retenu), e2e à 360 px en clair et en sombre avec axe, et capture de la barre pour le propriétaire.
+
+## Amendement du propriétaire (17 décembre 2026, fin) : point 7, une page Dépôt au lieu des onglets — à faire dans F2 avant sa fusion
+
+Après essai, le propriétaire ne veut ni des onglets ni des raccourcis repoussés sous la liste. **Le point 7 remplace le point 6 en entier et la partie « vue d'un lieu » du point 4.** Le reste de F2 ne change pas : les mots « En boutique / Au dépôt », le transfert, les seuils, l'alerte, le point 5 (boutique Pro), le calcul côté serveur du résumé d'un lieu (réutilisé ici).
+
+**7.1 L'écran Stock redevient la boutique** (boutique Business avec dépôt actif ; sans dépôt, l'écran reste exactement celui d'avant F2)
+
+- Plus de barre d'onglets « Tout · En boutique · Au dépôt ».
+- Les grandes cartes de raccourcis (Recevoir une livraison, Corriger le stock, Gérer les rayons, Transférer) **reviennent en haut, au-dessus de la liste**, dans l'ordre et l'apparence d'avant.
+- À côté du titre « Stock », une petite étiquette verte « 🏪 Boutique ». La ligne « Au total (boutique + dépôt) : N articles · X F » reste.
+- Liste : tous les articles, comme avant. Le **chiffre principal est la quantité en boutique** (« En boutique : 8 sacs ») ; si l'article a du stock au dépôt, une mention en petit couleur dépôt « + 30 au dépôt ». Niveau, couleur et filtres « À surveiller », etc. se calculent sur la boutique (seuil boutique, sinon seuil de l'article).
+- Le groupe « À sortir du dépôt (N) » reste en tête de la liste, avec « Sortir du dépôt » sur chaque ligne.
+
+**7.2 La carte Dépôt : un lieu, pas un raccourci**
+
+- Placée **sous « Nouvel article » et au-dessus des raccourcis**, pleine largeur.
+- **Fond ambre plein** (la seule carte colorée de l'écran ; les raccourcis restent blancs), grande icône carton, titre « DÉPÔT », chevron ›.
+- Contenu à jour : « 3 articles · 16 unités · Valeur 9 600 F » (la valeur seulement pour qui voit les coûts, ADR 0137), et « ⚠ 1 article à sortir » s'il y en a.
+- Toute la carte est un lien vers la page Dépôt (`/inventory/depot` ou nom équivalent), nom accessible complet (« Dépôt : 3 articles, 1 à sortir, ouvrir »), cible tactile pleine.
+- **Couleur dépôt distincte de l'orange des boutons principaux** (« Nouvel article », « Transférer vers la boutique » ne doivent pas se confondre avec le dépôt) : un jeton dédié, ambre ou terre, contraste AA en clair et en sombre. Cette couleur est réservée au dépôt partout (carte, page, « + 30 au dépôt », fiche article, transferts).
+- Boutique Pro : pas de carte Dépôt, seulement la petite carte du point 5.
+
+**7.3 La page Dépôt**
+
+- En-tête **ambre sur toute la largeur** : « ← Stock », titre « Dépôt », résumé (articles · unités · valeur).
+- Bouton principal **« Transférer vers la boutique »** ; à côté, plus discrets : « Recevoir au dépôt » (ouvre la réception avec le lieu « Au dépôt » déjà choisi) et « Corriger le dépôt » (ouvre la correction avec « Au dépôt » déjà choisi).
+- Liste : **seulement les articles présents au dépôt**. Chiffre principal « Au dépôt : 30 sacs », en petit et en vert « En boutique : 8 ». Recherche et tri. Toucher une ligne ouvre **la même fiche article** que depuis Stock.
+- État vide : « Le dépôt est vide » + « Recevoir au dépôt ».
+- Boutique repassée sur Pro avec un dépôt non vide : la page reste accessible, seul « Transférer vers la boutique » est proposé (règle F1), avec le bandeau existant.
+- F3 y ajoutera « Exporter en PDF » pour le dépôt seul (prévoir la place).
+
+**7.4 Liens entre les deux**
+
+- Fiche article : « En boutique 8 · Au dépôt 30 · Total 38 », chaque lieu avec son icône et sa couleur.
+- Après un transfert lancé depuis la page Dépôt, retour à la page Dépôt avec le message de confirmation ; les chiffres de la carte Dépôt et de Stock sont à jour au retour.
+
+**7.5 Tests et captures**
+
+- Vitest : étiquette « Boutique », carte Dépôt (chiffres, alerte, lien, absente en Pro et sans dépôt), chiffre principal = boutique et « + N au dépôt », page Dépôt (liste limitée au dépôt, état vide, boutons préremplis).
+- e2e à 360 px, clair et sombre, avec axe : Stock → carte Dépôt → page Dépôt → Transférer vers la boutique → retour, chiffres à jour ; boutique Pro ; boutique repassée sur Pro.
+- Captures pour le propriétaire : stock-boutique.png, page-depot.png, page-depot-vide.png, fiche-article-lieux.png, stock-pro.png (clair et sombre).
+
+**7.6 Correction après captures (17 décembre) : carte Dépôt plus petite.** Le propriétaire la trouve trop grosse. Elle ne prend plus toute la largeur :
+- Elle se place **sur la même ligne que « Nouvel article »**, à sa droite, dans l'espace restant (à 360 px, elle tient à côté du bouton ; si l'espace manque, elle passe juste en dessous, à sa largeur naturelle, jamais pleine largeur).
+- Même hauteur que le bouton « Nouvel article ». Contenu : icône carton, « Dépôt », le nombre d'articles en petit (« 2 art. ») et une pastille ronde avec le nombre d'articles à sortir s'il y en a (comme la pastille des notifications). Chevron facultatif.
+- Elle garde le fond ambre (jetons depot-*), seule de l'écran. Unités et valeur ne sont plus sur la carte : elles restent dans l'en-tête de la page Dépôt.
+- Nom accessible complet (« Dépôt : 2 articles, 1 à sortir, ouvrir »), cible tactile ≥ 44 px.
+- Captures stock-boutique.png à refaire (clair et sombre).

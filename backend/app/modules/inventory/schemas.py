@@ -64,6 +64,9 @@ type StockStatus = Literal["ok", "low", "out"]
 #: Filtre de l'écran Stock : un statut, ou `watch` = bientôt épuisés **et** épuisés, la
 #: carte « À surveiller » de l'accueil (prompt 34, bloc F, ADR 0110).
 type StockFilter = Literal["ok", "low", "out", "watch"]
+# Tri de la liste : par état puis par nom (défaut), ou par quantité, la plus grande d'abord
+# (la quantité du lieu dans la vue d'un lieu ; page Dépôt, ADR 0148).
+type StockSort = Literal["status", "qty"]
 
 type MovementNote = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX_LENGTH)
@@ -250,6 +253,15 @@ class StockLine(BaseModel):
     #: Quantité par lieu, Magasin d'abord (ADR 0148) ; la somme vaut `qty_on_hand`. Vide
     #: pour un article non suivi.
     locations: list[LocationQty] = Field(default_factory=list)
+    #: Réserve garnie et Magasin au seuil magasin (à 0 sans seuil) : « Sortir du dépôt »
+    #: (ADR 0148). `null` sans Réserve.
+    to_move: bool | None = None
+    #: La vue d'un lieu (`?location=`, amendement du 17 décembre) : sa quantité, son état
+    #: (au Magasin contre le seuil magasin, sinon celui de l'article ; dans la Réserve, vide
+    #: ou pas) et son niveau. `null` hors de cette vue.
+    place_qty: Quantity | None = None
+    place_status: StockStatus | None = None
+    place_level: Decimal | None = None
 
 
 class ScannedProduct(BaseModel):
@@ -343,6 +355,10 @@ class StockSummary(BaseModel):
     incomplete_count: int = 0
     low_count: int
     out_count: int
+    #: Articles « À sortir du dépôt » (ADR 0148) : `null` sans Réserve.
+    to_move_count: int | None = None
+    #: Quantité rangée dans le lieu demandé (`?location=`), toutes unités confondues.
+    place_qty: Quantity | None = None
 
 
 #: Moments de paiement d'une livraison (maquette v2, écran 11) : tout maintenant, une
@@ -537,6 +553,9 @@ class TransferLineRead(BaseModel):
 
     product_id: UUID
     qty: Quantity
+    #: Nom et unité de l'article, pour l'historique (supprimé depuis : son nom reste).
+    product_name: str | None = None
+    unit: str | None = None
     #: Ce qui reste au départ et ce qu'il y a à l'arrivée, après le transfert (lu en
     #: réponse seulement : l'historique ne les garde pas).
     from_qty_after: Quantity | None = None
@@ -551,6 +570,8 @@ class TransferRead(BaseModel):
     to_location_id: UUID
     note: str | None
     created_by: UUID | None
+    #: Qui a transféré, pour l'historique (« qui, quand, quoi »).
+    created_by_name: str | None = None
     created_at: datetime
     lines: list[TransferLineRead]
 

@@ -135,6 +135,15 @@ def stock_out(label: str, product_id: UUID) -> PushMessage:
     )
 
 
+def stock_to_move(label: str, product_id: UUID) -> PushMessage:
+    """« Riz 25 kg : à sortir du dépôt » (ADR 0148)."""
+    return PushMessage(
+        title=f"{label} : à sortir du dépôt",
+        body="Presque plus rien en boutique, le dépôt en a.",
+        url=f"/inventory/transfer?product={product_id}",
+    )
+
+
 def debt_due(name: str | None, party_type: str, party_id: UUID | None) -> PushMessage:
     """« Moussa D. n'a pas payé à temps » ; un fournisseur : « À payer à … : date dépassée ».
 

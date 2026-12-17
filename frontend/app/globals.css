@@ -59,6 +59,16 @@
   --coges-conseils: #0e7490;
   --coges-conseils-teinte: #e3f3f6;
   --coges-conseils-encre: #0b5566;
+  /*
+   * Le dépôt (prompt 49, point 7 ; ADR 0148) : un ambre réservé à ce lieu, nettement plus
+   * jaune que l'orange des boutons du Stock (41° contre 17°). Texte sombre sur le fond plein
+   * (9:1), encre 7:1 sur la carte.
+   */
+  --coges-depot: #f2b630;
+  --coges-sur-depot: #2b1d00;
+  --coges-depot-teinte: #fdf3d6;
+  --coges-depot-encre: #7a4f00;
+  --coges-depot-anneau: #f0cf7a;
 
   /* Graphiques */
   --coges-barre-claire: #bfe3cf;
@@ -181,6 +191,11 @@
   --coges-conseils: #34aecb;
   --coges-conseils-teinte: #12303a;
   --coges-conseils-encre: #96d9e9;
+  --coges-depot: #dcaa35;
+  --coges-sur-depot: #1d1400;
+  --coges-depot-teinte: #352910;
+  --coges-depot-encre: #f4cd72;
+  --coges-depot-anneau: #7d6122;
 
   --coges-barre-claire: #2b4d38;
   --coges-barre-sortie: #e8833a;
@@ -277,6 +292,11 @@
   --color-conseils: var(--coges-conseils);
   --color-conseils-teinte: var(--coges-conseils-teinte);
   --color-conseils-encre: var(--coges-conseils-encre);
+  --color-depot: var(--coges-depot);
+  --color-sur-depot: var(--coges-sur-depot);
+  --color-depot-teinte: var(--coges-depot-teinte);
+  --color-depot-encre: var(--coges-depot-encre);
+  --color-depot-anneau: var(--coges-depot-anneau);
   --color-barre-claire: var(--coges-barre-claire);
   --color-barre-sortie: var(--coges-barre-sortie);
   --color-ventes-anneau: var(--coges-ventes-anneau);

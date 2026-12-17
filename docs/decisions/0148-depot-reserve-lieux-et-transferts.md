@@ -121,3 +121,153 @@ ajouts seulement.
   de l'ENUM restent (comme la révision 0008).
 - Hors lot : l'inventaire physique (lot E, qui comptera lieu par lieu), plus d'une Réserve,
   une seconde boutique, les transferts entre boutiques.
+
+## Complément F2 : les écrans (2026-12-16)
+
+Décisions du propriétaire (questions de F2) :
+
+1. **Sans seuil magasin**, l'alerte part quand le Magasin tombe à 0 et que la Réserve en a :
+   sinon la vente se bloque sans prévenir (« épuisé » ne part pas, le total n'est pas à 0).
+2. **Activation** dans Réglages → Boutique (bloc « Réserve », ancre `#reserve`), et une carte
+   sur l'écran Stock qui y mène tant que la Réserve n'est pas activée.
+3. **Filtres du Stock** « Magasin » et « Réserve » : seulement les articles présents dans le
+   lieu (`GET /inventory/stock?location=store|reserve`, 422 pour une autre valeur, liste vide
+   pour une boutique sans ce lieu).
+4. **Vendre** : « Transférer N et continuer » seulement si la Réserve couvre tout le manque
+   (N = demandé − Magasin) ; sinon le message seul. On ne déplace jamais de stock pour une
+   vente qui resterait bloquée.
+
+Serveur (révision 0059) :
+
+- Type de notification `stock_to_move` (CHECK élargi ; la descente efface ces alertes),
+  adressé à `inventory:transfer`, texte de téléphone sans montant (ADR 0120), lien
+  `/inventory/transfer?product=…`. `stock.updated` gagne `store_qty`, `reserve_qty`,
+  `below_store_point` quand une Réserve existe (même fermée) ; le worker en tire l'alerte,
+  dédoublonnée comme les autres (`notify()`). Un transfert ne déclenche jamais
+  `stock_low`/`stock_out`, mais peut déclencher `stock_to_move`.
+- `GET /inventory/transfers` nomme l'auteur (`created_by_name`), l'article et son unité.
+
+Écrans : `useStockPlaces()` (lieux sous la clé du stock + offre de `/auth/me`), `lib/locations.ts`
+(quantité par lieu, aperçu d'un transfert, offre de la vente lue dans le refus du serveur,
+dernier lieu de livraison dans le navigateur). Une boutique sans Réserve ne voit rien de
+nouveau et n'envoie aucun `location_id`. Le panier de la vente compte le Magasin seul quand
+une Réserve existe ; la grille garde le total (la tuile reste touchable, le serveur refuse et
+propose le transfert). Brouillons : `transfer` (nouveau), `delivery` et `stock-correction`
+gagnent `place`, `product-edit` passe en version 3 (`store_reorder_point`).
+
+e2e (`e2e/depot-reserve.spec.ts`) sur deux boutiques Business à part (`depot-e2e`,
+`depot-pro-e2e`) et la boutique Pro `offres-e2e` ; `e2e.sh system plan <code> <offre>`, et
+`e2e.sh system reserve-off <code>` au début du parcours d'activation : ce qui reste en Réserve
+revient au Magasin par un vrai transfert (service, triggers, audit), puis la Réserve vide est
+fermée, sans rien effacer du journal. Les cinq parcours passent ainsi dans n'importe quel ordre
+et sur une base déjà servie. L'historique des transferts montre un article par ligne (un
+transfert de plusieurs articles débordait à 360 px : `numeric` interdit le retour à la
+ligne). L'alerte
+elle-même n'a pas de parcours e2e (l'API des parcours tourne sans worker) : elle est prouvée
+par la suite backend (`test_stock_locations_screens.py`) et par Vitest (lien et action).
+
+## Amendement du propriétaire (2026-12-17), dans F2
+
+Ajout seulement ; les décisions ci-dessus restent vraies sous leurs anciens noms.
+
+1. **Mots affichés** : « En boutique » / « Au dépôt » (« Boutique » et « Dépôt » seuls
+   seulement côte à côte, sens d'un transfert et pastilles) ; réglage « Activer le dépôt »,
+   alerte « À sortir du dépôt », « Seuil en boutique », refus de vente « Il n'en reste plus
+   en boutique. 12 sacs au dépôt. ». Les codes (`store`, `reserve`), les tables, les routes,
+   le nom rangé en base (`stock_locations.name`, jamais affiché : l'écran dit le lieu par son
+   `kind`) et les ADR ne changent pas. Deux tests l'imposent :
+   `frontend/lib/depot-vocabulary.test.ts` (libellés et chaînes des écrans) et
+   `backend/tests/unit/test_depot_vocabulary.py` (chaînes du serveur hors docstrings), avec
+   leurs exceptions commentées (« réserves » d'un bon de livraison, « magasin
+   d'applications »). `FEATURE_LABELS.physical_inventory` devient « Inventaire du stock
+   (bientôt) ».
+2. **La vue d'un lieu** (point 4) : `GET /inventory/stock?location=` rend `place_qty`,
+   `place_status` (en boutique contre `store_reorder_point`, sinon `reorder_point` ; au dépôt,
+   vide ou pas) et `place_level` (quantité du lieu sur le même plus haut des 90 jours) ;
+   `status` filtre et trie sur le lieu ; `status` de la ligne garde l'état du total. Chaque
+   ligne d'une boutique avec dépôt porte `to_move` (la règle de l'alerte). La vue « En
+   boutique » liste aussi les articles vides en boutique que le dépôt garde (`to_move`),
+   pour que la pastille de l'onglet et ses lignes « Sortir du dépôt » se correspondent ;
+   « Au dépôt » ne liste que ce qu'il contient. `GET /inventory/stock/summary?location=`
+   rend le résumé du lieu (`product_count`, `place_qty`, `stock_value` = quantité du lieu ×
+   coût moyen, masquée comme la valeur totale, ADR 0137) ; sans `location`,
+   `to_move_count` (`null` sans dépôt).
+3. **Boutique Pro** (point 5) : bloc « Dépôt » des réglages avec le badge « Business » et
+   « Passer à Business » vers « Mon abonnement » ; carte « Vous avez un dépôt ? » sur le
+   Stock, gérant seulement, masquée 30 jours (`coges:depot-pro-card`, navigateur) ;
+   `plan_feature_required` toujours dit « Disponible avec Business. » (`errorMessage`).
+4. **Onglets** (point 6) : `StockPlaceTabs` (`role="tablist"`, flèches, Début, Fin,
+   `aria-selected`, nom accessible avec le nombre d'articles et l'alerte), sous le titre,
+   collée en haut ; boutique en couleur principale (jetons `ventes-*`), dépôt en teinte
+   terre (jetons `stock-*`), toujours icône et mot ; le panneau contient l'en-tête du lieu,
+   les raccourcis, la recherche, les puces et la liste. Choix dans l'adresse (`place`) et
+   dans le navigateur (`coges:stock-place`). Sans dépôt actif : aucun onglet.
+
+5. **Retouches après les captures** (propriétaire, 2026-12-17) : dans « En boutique », les
+   articles `to_move` viennent en tête (le serveur les trie d'abord) sous le titre « À
+   sortir du dépôt (N) » ; N est le nombre de la pastille tant que ni recherche ni puce ne
+   restreint la liste. Dans la vue d'un lieu, la liste suit le bandeau : les grands
+   raccourcis de « Tout » deviennent une rangée compacte sous la liste, le bandeau tient le
+   résumé sur une ligne (« … · Valeur 21 600 F »), la recherche et les écarts se
+   resserrent, les puces tiennent sur une rangée qui défile ; à 360 px, le nom du premier
+   article se voit sans défiler (e2e). Avec un dépôt actif, la ligne sous le titre dit « Au
+   total (boutique + dépôt) : 7 articles · 31 200 F » ; sans dépôt, rien ne change.
+
+Tests : `test_stock_locations_screens.py` (vue d'un lieu, résumé, sans dépôt), Vitest de
+l'écran Stock, du réglage et du vocabulaire, e2e `depot-reserve.spec.ts` (onglets à 360 px
+en clair et en sombre avec axe et captures `docs/design/captures/prompt-49/`, réception
+vue dans « Au dépôt », boutique Pro sans gêne, repassée sur Pro). Le nom des boutiques de
+parcours devient « Parcours dépôt » (`e2e.sh`).
+
+## Amendement du propriétaire (2026-12-17, fin) : une page Dépôt au lieu des onglets
+
+Le point 7 du prompt **remplace les onglets (point 4 ci-dessus) et la vue d'un lieu « En
+boutique » sur l'écran Stock (points 2 et 5 en partie)**. `StockPlaceTabs`, la clé
+`coges:stock-place` et la rangée compacte de raccourcis sont retirés.
+
+1. **L'écran Stock est la boutique** (boutique avec dépôt actif ; sans dépôt, l'écran
+   d'avant F2) : étiquette « Boutique » à côté du titre, grandes cartes de raccourcis en
+   haut, ligne « Au total (boutique + dépôt) ». La liste est `GET /inventory/stock?location=store`,
+   qui rend désormais **tous les articles** (non suivis compris, `_in_place`) : chiffre
+   principal « En boutique : 8 sacs », « + 30 au dépôt » en petit, état, barre et puces
+   (résumé `?location=store`) lus sur la boutique, groupe « À sortir du dépôt (N) » en tête.
+2. **La carte Dépôt** : sous « Nouvel article », au-dessus des raccourcis, la seule carte
+   colorée de l'écran ; tout entière un lien vers `/inventory/depot` (« Dépôt : 3 articles,
+   1 à sortir, ouvrir »), résumé `?location=reserve` (valeur masquée comme la valeur totale,
+   ADR 0137) et `to_move_count`.
+3. **Couleur du dépôt** : jetons dédiés `depot`, `sur-depot`, `depot-teinte`,
+   `depot-encre`, `depot-anneau` (`globals.css`), un ambre à 41° de teinte contre 17° pour
+   l'orange `stock` des boutons principaux ; texte sur fond plein 9:1 en clair, 8,5:1 en
+   sombre ; encre 7:1 sur la carte. Réservés au dépôt : carte, page, « + N au dépôt »,
+   fiche article (`PlaceFigures`), groupe « À sortir du dépôt », bandeau d'une boutique
+   repassée sur Pro, icônes du dépôt. La boutique garde `ventes-*`.
+4. **La page Dépôt** (`/inventory/depot`, `inventory:read`) : en-tête ambre (« ← Stock »,
+   « Dépôt », résumé), « Transférer vers la boutique » en bouton principal, « Recevoir au
+   dépôt » et « Corriger le dépôt » qui ouvrent la réception et la correction avec « Au
+   dépôt » déjà choisi (`?place=reserve`) ; liste `?location=reserve` (seulement ce que
+   contient le dépôt), « Au dépôt : 30 sacs » en grand et « En boutique : 8 » en vert,
+   recherche, tri par quantité (défaut) ou par nom : nouveau paramètre `sort=qty|status`
+   de `GET /inventory/stock` (`qty` : quantité du lieu dans sa vue, la plus grande
+   d'abord). État vide « Le dépôt est vide » + « Recevoir au dépôt ». Repassée sur Pro : la
+   page reste, seul le transfert est proposé, avec le bandeau. Place réservée pour
+   « Exporter en PDF » (F3).
+5. **Liens** : les écrans ouverts depuis le dépôt portent `?from=/inventory/depot`
+   (ADR 0082, « ← Dépôt ») ; un transfert lancé de là revient à
+   `/inventory/depot?transfert=ok` avec le message, les chiffres relus (clés du stock
+   invalidées). La fiche article montre « En boutique 8 · Au dépôt 30 · Total 38 » avec
+   icône et couleur de chaque lieu, et son retour suit `?from=`.
+
+6. **Carte plus petite** (point 7.6, après les captures) : elle se place sur la ligne de
+   « Nouvel article », à sa droite et de sa hauteur (60 px), à sa largeur naturelle (sous
+   le bouton si la place manque, jamais pleine largeur) : icône carton, « Dépôt », « 2
+   art. », et le nombre d'articles à sortir en pastille ronde, au style de la pastille des
+   alertes (`aria-hidden`, le nom accessible dit tout). Unités et valeur ne sont plus que
+   dans l'en-tête de la page Dépôt. Sur cette page, « Recevoir au dépôt » et « Corriger le
+   dépôt » sont côte à côte, sur une ligne, du même style.
+
+Tests : `test_stock_locations_screens.py` (la boutique liste tout, tri par quantité,
+`sort` refusé hors liste), Vitest de l'écran Stock, de la page Dépôt, du transfert (retour
+au dépôt), de la livraison et de la correction préréglées ; e2e `depot-reserve.spec.ts` à
+360 px en clair et en sombre avec axe : Stock → carte Dépôt → page Dépôt → Transférer vers
+la boutique → retour, chiffres à jour ; captures `stock-boutique`, `stock-boutique-liste`, `page-depot`,
+`page-depot-vide`, `fiche-article-lieux`, `stock-pro`.

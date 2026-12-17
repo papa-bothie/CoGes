@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Bell,
   CalendarClock,
   Clock,
@@ -38,6 +39,7 @@ const ICONS: Record<AppNotification["type"], { icon: LucideIcon; tone: string }>
   trial_ending: { icon: CalendarClock, tone: "bg-warning/10 text-warning-ink" },
   support_access: { icon: ShieldCheck, tone: "bg-warning/10 text-warning-ink" },
   quote_expiring: { icon: FileText, tone: "bg-warning/10 text-warning-ink" },
+  stock_to_move: { icon: ArrowLeftRight, tone: "bg-warning/10 text-warning-ink" },
 };
 
 /** Marque lu / non lu ; le compteur de la cloche et le tableau de bord suivent. */

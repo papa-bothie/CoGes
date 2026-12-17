@@ -567,6 +567,15 @@ class LocationStockRepository:
         )
         return int(self.session.execute(stmt).scalar_one())
 
+    def product_ids_at(self, location_id: UUID) -> set[UUID]:
+        """Les articles qui ont encore du stock dans ce lieu (filtre de l'écran Stock)."""
+        stmt = select(ProductLocationStock.product_id).where(
+            ProductLocationStock.company_id == self.ctx.company_id,
+            ProductLocationStock.location_id == location_id,
+            ProductLocationStock.qty_on_hand > 0,
+        )
+        return set(self.session.execute(stmt).scalars())
+
 
 class StockTransferRepository(TenantRepository[StockTransfer]):
     """Les transferts, du plus récent au plus ancien."""

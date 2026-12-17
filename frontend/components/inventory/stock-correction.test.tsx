@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,7 +23,40 @@ const line = (id: string, name: string, unit: string, qty: string, status: strin
   unit_price: "15500.00",
   level: "0.20",
   is_stock_tracked: true,
+  locations: [
+    { location_id: "loc-s", kind: "store", name: "Magasin", qty_on_hand: qty },
+    { location_id: "loc-r", kind: "reserve", name: "Réserve", qty_on_hand: "10.000" },
+  ],
 });
+
+const depot = vi.hoisted(() => ({ reserve: false }));
+vi.mock("@/hooks/use-stock-places", () => ({
+  useStockPlaces: () => ({
+    store: {
+      id: "loc-s",
+      name: "Magasin",
+      kind: "store",
+      is_active: true,
+      created_at: "",
+      product_count: 0,
+    },
+    reserve: depot.reserve
+      ? {
+          id: "loc-r",
+          name: "Réserve",
+          kind: "reserve",
+          is_active: true,
+          created_at: "",
+          product_count: 0,
+        }
+      : null,
+    hasReserve: depot.reserve,
+    canUseReserve: true,
+    emptyOnly: false,
+    leftInReserve: 0,
+    loading: false,
+  }),
+}));
 
 vi.mock("@/lib/api/client", () => ({
   api: {
@@ -43,7 +76,10 @@ vi.mock("@/lib/api/client", () => ({
   unwrap: async <T,>(promise: Promise<T>) => promise,
 }));
 
-beforeEach(() => vi.mocked(api.POST).mockClear());
+beforeEach(() => {
+  vi.mocked(api.POST).mockClear();
+  depot.reserve = false;
+});
 
 describe("Corriger le stock", { timeout: 15_000 }, () => {
   it("met les articles bientôt épuisés en tête, avec leur quantité", async () => {
@@ -85,5 +121,40 @@ describe("Corriger le stock", { timeout: 15_000 }, () => {
     await userEvent.type(field, "5");
     expect(screen.getByText("Le logiciel n'en compte que 2 sacs")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Valider la correction" })).toBeDisabled();
+  });
+});
+
+describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () => {
+  it("« Corriger le dépôt » depuis la page Dépôt : « Au dépôt » déjà choisi (point 7.3)", async () => {
+    depot.reserve = true;
+    renderWithClient(<StockCorrection place="reserve" />);
+    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
+    expect(within(group).getByRole("button", { name: /Au dépôt/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("avec une réserve, corrige le lieu choisi et compte dans ce lieu", async () => {
+    depot.reserve = true;
+    renderWithClient(<StockCorrection />);
+    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
+    await userEvent.click(within(group).getByRole("button", { name: /Au dépôt/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Après : 9 sacs");
+
+    await userEvent.click(screen.getByRole("button", { name: "Valider la correction" }));
+    expect(api.POST).toHaveBeenCalledWith(
+      "/api/v1/inventory/movements",
+      expect.objectContaining({
+        body: {
+          product_id: "riz",
+          reason_code: "damaged",
+          qty_delta: "-1",
+          location_id: "loc-r",
+        },
+      }),
+    );
   });
 });
