@@ -35,7 +35,7 @@ import { formatAmount, formatDate, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
 import { todayIn } from "@/lib/period";
-import { displayNumber } from "@/lib/units";
+import { displayNumber, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { whatsappLink } from "@/lib/whatsapp";
 
@@ -426,7 +426,7 @@ function LinesForm({
                     <span className="font-extrabold">{formatQty(line.qty_delivered)}</span>
                   ) : (
                     <input
-                      inputMode="decimal"
+                      inputMode={quantityInputMode(line.unit)}
                       aria-label={t.detail.deliveredOf(line.name)}
                       value={values[line.sale_item_id]?.qty ?? ""}
                       onChange={(event) => set(line.sale_item_id, "qty", event.target.value)}

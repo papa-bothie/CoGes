@@ -20,7 +20,7 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import pdf_a4
+from app.core import pdf_a4, units
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import DOCUMENT_PREFIXES, DOCUMENT_WIDTH, next_document_number
 from app.core.errors import BusinessRuleError, NotFoundError, constraint_name, sqlstate
@@ -306,8 +306,10 @@ def _check_lines(
     lines: Sequence[DeliveryLineInput],
     left: dict[UUID, Decimal],
     *,
+    items: Sequence[sales_service.DeliveryItem],
     details: dict[str, Any],
 ) -> None:
+    unit_of = {item.id: item.unit for item in items}
     for line in lines:
         if line.sale_item_id not in left:
             raise DeliveryLineNotInSaleError(
@@ -321,6 +323,13 @@ def _check_lines(
                     "remaining": str(left[line.sale_item_id]),
                 }
             )
+        # Entiers pour ce qui se compte (ADR 0150), sauf pour livrer tout le reste d'une
+        # ancienne ligne décimale.
+        units.assert_fits(
+            unit_of[line.sale_item_id],
+            line.qty_delivered,
+            settles=line.qty_delivered == left[line.sale_item_id],
+        )
 
 
 # ------------------------------------------------------------------- écritures
@@ -342,7 +351,7 @@ def create_note(session: Session, ctx: TenantContext, payload: DeliveryNoteCreat
     if payload.lines is None:
         wanted = {item.id: (left[item.id], None) for item in items}
     else:
-        _check_lines(payload.lines, left, details=details)
+        _check_lines(payload.lines, left, items=items, details=details)
         given = {
             line.sale_item_id: (line.qty_delivered, line.observation) for line in payload.lines
         }
@@ -415,8 +424,8 @@ def _update_lines(
 ) -> None:
     """Quantités et observations d'un bon ouvert ; les lignes non envoyées ne bougent pas.
     Le reste se compte sans ce bon : sa propre quantité reste disponible."""
-    _, left = _remaining_by_item(session, ctx, note.sale_id, exclude_note_id=note.id)
-    _check_lines(lines, left, details=details)
+    items, left = _remaining_by_item(session, ctx, note.sale_id, exclude_note_id=note.id)
+    _check_lines(lines, left, items=items, details=details)
     lines_repo = DeliveryNoteLineRepository(session, ctx)
     current = lines_repo.for_note_for_update(note.id)
     after = {item_id: line.qty_delivered for item_id, line in current.items()}

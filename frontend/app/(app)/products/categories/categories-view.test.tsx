@@ -39,21 +39,21 @@ beforeEach(() => {
   vi.mocked(api.PATCH).mockClear();
 });
 
-describe("Rayons", { timeout: 15_000 }, () => {
-  it("compte les articles et ne laisse supprimer qu'un rayon vide", async () => {
+describe("Catégories", { timeout: 15_000 }, () => {
+  it("compte les articles et ne laisse supprimer qu'une catégorie vide", async () => {
     renderWithClient(<CategoriesView />);
-    const list = await screen.findByRole("list", { name: "Rayons" });
+    const list = await screen.findByRole("list", { name: "Catégories" });
     expect(await within(list).findByText("8 articles")).toBeInTheDocument();
     expect(within(list).getByText("Aucun article")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Supprimer Céréales" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Supprimer Produits frais" })).toBeEnabled();
   });
 
-  it("ajoute un rayon avec la couleur choisie", async () => {
+  it("ajoute une catégorie avec la couleur choisie", async () => {
     renderWithClient(<CategoriesView />);
     const add = screen.getByRole("button", { name: "Ajouter" });
     expect(add).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Nouveau rayon"), "Boissons");
+    await userEvent.type(screen.getByLabelText("Nouvelle catégorie"), "Boissons");
     await userEvent.click(screen.getByRole("radio", { name: "Bleu" }));
     await userEvent.click(add);
     expect(api.POST).toHaveBeenCalledWith("/api/v1/categories", {

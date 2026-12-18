@@ -395,7 +395,7 @@ def render_stock(report: StockReport) -> bytes:
         total = "" if report.total_value is None else amount(report.total_value, cur)
         story.extend(
             _table(
-                ["Article", "Rayon", "Quantité"],
+                ["Article", "Catégorie", "Quantité"],
                 [[line.name, line.category, _qty(line, line.qty)] for line in report.lines],
                 [WIDTH - 70 * mm, 40 * mm, 30 * mm],
                 numeric_from=2,
@@ -406,7 +406,7 @@ def render_stock(report: StockReport) -> bytes:
         assert report.total_value is not None
         story.extend(
             _table(
-                ["Article", "Rayon", "Quantité", "Coût moyen", "Valeur"],
+                ["Article", "Catégorie", "Quantité", "Coût moyen", "Valeur"],
                 [
                     [
                         line.name,

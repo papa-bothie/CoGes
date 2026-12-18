@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>CoGes — Rayons</title>
+<title>CoGes — Catégories</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -58,15 +58,15 @@ h1{font-size:30px;margin:0;font-weight:800;letter-spacing:-0.01em}
     <a href="Articles.dc.html" style="display:inline-flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;min-height:44px;align-self:flex-start">
       <svg class="ico" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg>Stock
     </a>
-    <h1>Rayons</h1>
+    <h1>Catégories</h1>
 
     <section class="card" style="display:flex;flex-direction:column;gap:14px">
-      <label for="nr" style="font-weight:700;font-size:17px">Nouveau rayon</label>
+      <label for="nr" style="font-weight:700;font-size:17px">Nouvelle catégorie</label>
       <div style="display:flex;flex-wrap:wrap;gap:10px">
         <input id="nr" class="in" value="{{newName}}" onChange="{{onName}}" placeholder="Ex. Produits frais">
         <button type="button" class="btn" onClick="{{add}}" disabled="{{noName}}" style="background:{{addBg}};color:#fff">Ajouter</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:10px" role="group" aria-label="Couleur du rayon">
+      <div style="display:flex;flex-wrap:wrap;gap:10px" role="group" aria-label="Couleur de la catégorie">
         <sc-for list="{{swatches}}" as="w" hint-placeholder-count="8">
           <button type="button" class="sw {{w.cls}}" onClick="{{w.pick}}" aria-label="{{w.label}}" style="background:{{w.c}}"></button>
         </sc-for>
@@ -86,7 +86,7 @@ h1{font-size:30px;margin:0;font-weight:800;letter-spacing:-0.01em}
         </div>
       </sc-for>
     </div>
-    <div class="muted" style="font-size:16px">Un rayon qui contient des articles ne peut pas être supprimé.</div>
+    <div class="muted" style="font-size:16px">Une catégorie qui contient des articles ne peut pas être supprimée.</div>
   </main>
 </div>
 </x-dc>

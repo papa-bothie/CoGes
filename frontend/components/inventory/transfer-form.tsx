@@ -33,7 +33,7 @@ import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatDateTime, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { DEPOT_PATH, placeQty, transferPreview, type Place, placeIn } from "@/lib/locations";
-import { qtyWithUnit } from "@/lib/units";
+import { qtyWithUnit, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 type StockLine = Schemas["StockLine"];
@@ -389,7 +389,7 @@ export function TransferForm({
                       )}
                     </div>
                     <input
-                      inputMode="decimal"
+                      inputMode={quantityInputMode(line.product.unit)}
                       autoComplete="off"
                       aria-label={t.qtyLabel(name)}
                       value={line.qty}

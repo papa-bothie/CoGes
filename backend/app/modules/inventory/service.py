@@ -31,7 +31,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import clock, money, plan_features
+from app.core import clock, money, plan_features, units
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import scanned_code_candidates
 from app.core.display import qty_with_unit
@@ -47,6 +47,7 @@ from app.core.events.outbox import emit
 from app.core.events.types import EventType
 from app.core.repository import MAX_PAGE_SIZE
 from app.core.tenancy import TenantContext
+from app.core.units import is_whole
 from app.modules.categories import service as categories_service
 from app.modules.finance import service as finance_service
 from app.modules.finance.schemas import AllocationInput, DebtCreate, PaymentCreate
@@ -1001,6 +1002,17 @@ def record_movement(
     # relire un attribut expiré échouerait à son tour (ADR 0010).
     available = Decimal("0") if current is None else current.qty_on_hand
     at_location = LocationStockRepository(session, ctx).qty(payload.product_id, location.id)
+    # « 2,5 seaux » refusé (ADR 0150). Une sortie ou une correction qui ramène un ancien
+    # stock décimal à un entier, partout, passe : la refuser laisserait ce reste à jamais.
+    products_service.assert_quantity_fits(
+        session,
+        ctx,
+        payload.product_id,
+        payload.qty_delta,
+        settles=(payload.qty_delta < 0 or payload.type in CORRECTION_TYPES)
+        and is_whole(available + payload.qty_delta)
+        and is_whole(at_location + payload.qty_delta),
+    )
     ref_type, ref_id = reference or _reference(payload, idempotency_key)
 
     unit_cost, cost_unknown = _entry_unit_cost(payload, current)
@@ -1945,6 +1957,14 @@ def transfer_stock(
                     "available": str(available),
                 },
             )
+        # Entiers pour ce qui se compte (ADR 0150) ; vider un ancien reste décimal du lieu
+        # de départ reste permis.
+        units.assert_fits(
+            summaries[line.product_id].unit,
+            line.qty,
+            product_id=line.product_id,
+            settles=is_whole(available - line.qty),
+        )
         transfer_line = lines_repository.add(
             StockTransferLine(
                 company_id=ctx.company_id,

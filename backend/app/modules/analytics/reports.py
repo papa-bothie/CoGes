@@ -401,7 +401,7 @@ def _kind_qty(line: StockLine, kind: str) -> Decimal:
 
 
 def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> StockReportLine:
-    name, category = line.name, line.category_name or "Sans rayon"
+    name, category = line.name, line.category_name or "Sans catégorie"
     if place in ("store", "reserve"):
         qty = line.place_qty if line.place_qty is not None else Decimal("0")
         return StockReportLine(

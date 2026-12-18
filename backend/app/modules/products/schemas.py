@@ -37,9 +37,11 @@ DESCRIPTION_MAX_LENGTH = 500
 SKU_MAX_LENGTH = 64
 BARCODE_MAX_LENGTH = 64
 
-#: Les valeurs du `CHECK (unit IN (...))` : les 6 du § 8.3, plus le sac et la bouteille
-#: (révision 0015, ADR 0066).
-type ProductUnit = Literal["piece", "kg", "litre", "carton", "metre", "paquet", "sac", "bouteille"]
+#: Les valeurs du `CHECK (unit IN (...))` : les 6 du § 8.3, le sac et la bouteille
+#: (révision 0015, ADR 0066), le m², le m³ et le seau (révision 0060, ADR 0150).
+type ProductUnit = Literal[
+    "piece", "kg", "litre", "carton", "metre", "m2", "m3", "paquet", "sac", "bouteille", "seau"
+]
 
 type ProductName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_MAX_LENGTH)

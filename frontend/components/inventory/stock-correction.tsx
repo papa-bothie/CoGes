@@ -40,7 +40,7 @@ import { compareDecimal, parseDecimalInput, subtractDecimal } from "@/lib/decima
 import { formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { placeIn, placeQty, type Place } from "@/lib/locations";
-import { qtyWithUnit } from "@/lib/units";
+import { qtyWithUnit, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 type StockLine = Schemas["StockLine"];
@@ -414,7 +414,7 @@ export function StockCorrection({
                     <span aria-hidden>−</span>
                   </button>
                   <input
-                    inputMode="decimal"
+                    inputMode={quantityInputMode(line.unit)}
                     autoComplete="off"
                     aria-label={`${labels.kit.quantity} : ${line.name}`}
                     value={qty}

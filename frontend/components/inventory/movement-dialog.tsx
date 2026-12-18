@@ -37,6 +37,7 @@ import { compareDecimal, parseDecimalInput } from "@/lib/decimal";
 import { formatQty } from "@/lib/format";
 import { zonedDateTimeIso } from "@/lib/format/zoned";
 import { labels } from "@/lib/labels";
+import { quantityInputMode } from "@/lib/units";
 
 type ManualType = Schemas["ManualMovementType"];
 type Product = Schemas["ProductRead"];
@@ -257,7 +258,7 @@ export function MovementDialog({
               <Label htmlFor="movement-qty">{labels.stock.form.qty}</Label>
               <Input
                 id="movement-qty"
-                inputMode="decimal"
+                inputMode={quantityInputMode(current?.unit)}
                 value={qty}
                 aria-invalid={Boolean(errors.qty)}
                 onChange={(event) => setQty(event.target.value)}

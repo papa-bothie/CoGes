@@ -38,20 +38,12 @@ import {
   toInputDecimal,
 } from "@/lib/decimal";
 import { labels } from "@/lib/labels";
+import { UNIT_ORDER } from "@/lib/units";
 
 type Product = Schemas["ProductRead"];
 type Unit = Schemas["ProductUnit"];
 
-const UNITS: readonly Unit[] = [
-  "piece",
-  "sac",
-  "kg",
-  "litre",
-  "carton",
-  "paquet",
-  "bouteille",
-  "metre",
-];
+const UNITS = UNIT_ORDER satisfies readonly Unit[];
 const NONE = "none";
 
 const decimal = (message: string) =>

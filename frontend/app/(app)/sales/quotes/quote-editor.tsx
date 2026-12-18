@@ -21,7 +21,7 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { formatAmount } from "@/lib/format";
 import { labels } from "@/lib/labels";
-import { displayNumber } from "@/lib/units";
+import { displayNumber, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 type QuoteDetail = Schemas["QuoteDetail"];
@@ -37,6 +37,8 @@ export type EditLine = {
   qty: string;
   price: string;
   discount: string;
+  /** Unité de l'article : le pavé du téléphone de la quantité (ADR 0150). */
+  unit?: string;
 };
 
 /** « 1 500 » ou « 1500,5 » → « 1500.5 » ; vide si ce n'est pas un nombre positif. */
@@ -102,6 +104,7 @@ function fromDetail(detail: QuoteDetail): EditLine[] {
     key: line.id,
     productId: line.product_id,
     name: line.label,
+    unit: line.unit,
     qty: line.qty,
     price: line.unit_price,
     discount: line.discount,
@@ -347,6 +350,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
             <div className="grid grid-cols-3 gap-2">
               <NumberField
                 label={t.qty}
+                inputMode={quantityInputMode(line.unit)}
                 value={line.qty}
                 onChange={(qty) => update(line.key, { qty })}
               />
@@ -372,6 +376,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
                 key: `${product.id}-${current.length}-${Date.now()}`,
                 productId: product.id,
                 name: product.name,
+                unit: product.unit,
                 qty: "1",
                 price: product.unit_price ?? "",
                 discount: "0",
@@ -469,17 +474,19 @@ function NumberField({
   label,
   value,
   onChange,
+  inputMode = "decimal",
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  inputMode?: "numeric" | "decimal";
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm font-bold">
       {label}
       <input
         value={value}
-        inputMode="decimal"
+        inputMode={inputMode}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
         className={cn(fieldClasses("ventes"), "min-h-12 px-3 text-base font-normal numeric")}

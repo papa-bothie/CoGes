@@ -13,6 +13,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, parseDecimalInput, toInputDecimal } from "@/lib/decimal";
 import { formatAmount, formatFigure } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { quantityInputMode } from "@/lib/units";
 import { wholeUnits } from "@/lib/payment-amount";
 import { cn } from "@/lib/utils";
 
@@ -117,7 +118,7 @@ export function TicketLine({
           <span aria-hidden>−</span>
         </button>
         <input
-          inputMode="decimal"
+          inputMode={quantityInputMode(unit || item.product_unit)}
           autoComplete="off"
           aria-label={labels.sales.qtyLabel(name)}
           aria-invalid={error ? true : undefined}

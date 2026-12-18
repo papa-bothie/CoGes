@@ -1,6 +1,7 @@
 "use client";
 
 import { labels } from "@/lib/labels";
+import { quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 import { fieldClasses, type Rubrique } from "./rubrique";
@@ -30,6 +31,7 @@ export function QuantityStepper({
   rubrique = "ventes",
   size = "normal",
   inputLabel,
+  unit,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -40,6 +42,8 @@ export function QuantityStepper({
   size?: "normal" | "grand";
   /** Nom du champ, quand deux compteurs comptent le même article (maquette 09). */
   inputLabel?: string;
+  /** Unité de l'article : le pavé du téléphone n'a la virgule que pour ce qui se mesure. */
+  unit?: string | null;
 }) {
   const current = toNumber(value);
   const step = (delta: number) => {
@@ -63,7 +67,7 @@ export function QuantityStepper({
         <span aria-hidden>−</span>
       </button>
       <input
-        inputMode="decimal"
+        inputMode={quantityInputMode(unit)}
         autoComplete="off"
         aria-label={inputLabel ?? `${labels.kit.quantity} : ${itemName}`}
         value={value}

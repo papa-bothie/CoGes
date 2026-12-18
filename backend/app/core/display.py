@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.core.units import UNIT_WORDS
+
 #: Espace fine insécable, séparateur de milliers de l'affichage (`CLAUDE.md` § 5).
 THIN_NBSP = " "
 #: Espace insécable entre un montant et son unité.
@@ -49,17 +51,8 @@ def qty(value: Decimal) -> str:
     return text.rstrip("0").rstrip(",") if "," in text else text
 
 
-#: Unités au singulier et au pluriel (révision 0015).
-UNITS: dict[str, tuple[str, str]] = {
-    "piece": ("pièce", "pièces"),
-    "kg": ("kg", "kg"),
-    "litre": ("litre", "litres"),
-    "carton": ("carton", "cartons"),
-    "metre": ("mètre", "mètres"),
-    "paquet": ("paquet", "paquets"),
-    "sac": ("sac", "sacs"),
-    "bouteille": ("bouteille", "bouteilles"),
-}
+#: Unités au singulier et au pluriel : la source est `app/core/units.py` (ADR 0150).
+UNITS: dict[str, tuple[str, str]] = UNIT_WORDS
 
 
 def qty_with_unit(value: Decimal, unit: str) -> str:

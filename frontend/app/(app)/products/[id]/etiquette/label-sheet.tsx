@@ -71,6 +71,7 @@ export function LabelSheet({ productId }: { productId: string }) {
               itemName={t.title}
               min={1}
               rubrique="stock"
+              unit="piece"
             />
           </div>
           <Button variant="stock" size="standard" onClick={() => window.print()}>

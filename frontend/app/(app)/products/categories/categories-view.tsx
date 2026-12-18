@@ -41,10 +41,10 @@ const ICON_BUTTON = cn(
 );
 
 /**
- * L'écran Rayons de la maquette v2 (12) : ajouter un rayon (nom et une couleur parmi
- * huit), renommer sur place, supprimer seulement un rayon vide. Les sous-rayons déjà
+ * L'écran Catégories (« Rayons » dans la maquette v2, 12) : ajouter une catégorie (nom et une couleur parmi
+ * huit), renommer sur place, supprimer seulement une catégorie vide. Les sous-catégories déjà
  * créés restent affichés sous leur parent, avec leur chemin ; on n'en crée plus d'ici
- * (ADR 0071). Le serveur garde le dernier mot : doublon et rayon non vide sont refusés.
+ * (ADR 0071). Le serveur garde le dernier mot : doublon et catégorie non vide sont refusés.
  */
 export function CategoriesView() {
   const categories = useCategories();
@@ -115,7 +115,7 @@ function NewShelf() {
   const [name, setName] = useState("");
   const [color, setColor] = useState<number>(5);
   const [error, setError] = useState<string | null>(null);
-  // Brouillon de « Nouveau rayon » (ADR 0101).
+  // Brouillon de « Nouvelle catégorie » (ADR 0101).
   const draft = useDraft(
     { formId: "category-new", version: 1, fields: ["name", "color"], meaningful: ["name"] },
     { name, color: String(color) },

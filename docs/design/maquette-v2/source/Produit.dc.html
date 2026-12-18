@@ -119,12 +119,12 @@ input.qty:focus{outline:3px solid #FCC9A3;border-color:#C2410C}
         </div>
 
         <div>
-          <span class="lbl">Rayon</span>
+          <span class="lbl">Catégorie</span>
           <div style="display:flex;flex-wrap:wrap;gap:8px">
             <sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
               <button type="button" class="chip {{c.cls}}" onClick="{{c.pick}}">{{c.label}}</button>
             </sc-for>
-            <button type="button" class="chip" style="border-style:dashed">+ Nouveau rayon</button>
+            <button type="button" class="chip" style="border-style:dashed">+ Nouvelle catégorie</button>
           </div>
         </div>
 
