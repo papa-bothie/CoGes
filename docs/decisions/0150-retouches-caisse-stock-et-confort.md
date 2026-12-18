@@ -277,3 +277,33 @@ d'articles ni le total en choisissant.
   (échec au COMMIT, routes croisées), Vitest (`categories-view`, `delivery-form`,
   `undo-toast`), e2e `annuler-suppression.spec.ts` (catégorie annulée puis supprimée pour
   de bon après rechargement, ligne de livraison, 360 px, axe).
+
+## Z — Fin du lot
+
+### Corrections trouvées par les parcours de bout en bout
+- **Rangée de puces gardée entière (R).** Au-delà de 10 fournisseurs ou catégories, la
+  première version ne gardait que la puce choisie sous la recherche : un appui de plus pour
+  le cas courant. Le prompt demande une recherche « en haut » de la liste : la rangée reste
+  entière, et `SearchList` (`resultsWhileTyping`) n'affiche ses résultats que pendant la
+  frappe (livraison, « Nouvel article »). Fiche article et historique gardent la liste en
+  ligne, à la place du menu déroulant.
+- **« Épuisés » puis une catégorie (F).** Deux changements de filtre rapprochés se
+  perdaient : `router.replace` n'est rendu qu'au rendu suivant. `useTableParams` part de
+  l'adresse déjà demandée (`pending`), et la liste du stock n'envoie que le filtre changé
+  (l'ancien `?filter=<catégorie>` passe encore dans `category`).
+- **Message « Annuler » lisible (P, E).** Le vert de `richColors` (« succès ») n'atteint
+  pas 4,5:1 sur « Panier vidé » (axe) : `showUndo` passe au style neutre de sonner (fond et
+  texte du thème). Les autres messages de succès sont inchangés (constat déjà connu,
+  hors de ce lot).
+- **Parcours indépendants de l'ordre.** « Nouvelle vente » reprend le brouillon du jour :
+  `startWithEmptyCart` (fixtures e2e) vide le panier avant `panier` et `unites`. La
+  recherche du serveur est approchée (trigrammes) : « Aucun résultat » se vérifie avec un
+  mot sans rien en commun, et « Chargement… » (option inactive) n'est jamais compté comme
+  un résultat.
+
+### Vérifications
+- Suite backend complète sur le haut de la pile : seuls les 5 échecs connus dus au `.env`
+  du poste (mailer, photos, notifications, deux tâches planifiées), aussi sur `main`.
+- `make lint`, `make front-check` (882 Vitest et plus), `make admin-check` (112 Vitest).
+- E2e des écrans touchés (`unites`, `filtres-stock`, `correction-recherche`, `panier`,
+  `plus-vendus`, `recherche-listes`, `annuler-suppression`, `products`), 360 px et axe.
