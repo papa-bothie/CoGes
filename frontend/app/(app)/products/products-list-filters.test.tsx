@@ -81,9 +81,9 @@ vi.mock("@/lib/api/client", () => ({
 
 /** Les paramètres du dernier appel de la liste. */
 function lastStockQuery(): Record<string, unknown> {
-  const calls = vi
-    .mocked(api.GET)
-    .mock.calls.filter(([path]) => path === "/api/v1/inventory/stock");
+  const calls = (vi.mocked(api.GET).mock.calls as unknown as [string, unknown][]).filter(
+    ([path]) => path === "/api/v1/inventory/stock",
+  );
   const init = calls.at(-1)?.[1] as { params: { query: Record<string, unknown> } } | undefined;
   return init?.params.query ?? {};
 }
