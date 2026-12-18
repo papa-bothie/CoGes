@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import restore
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import CODE_ATTEMPTS, format_code
 from app.core.errors import BusinessRuleError, NotFoundError, sqlstate
@@ -188,3 +189,46 @@ def directory(
         repository.page_live(page=1, page_size=DIRECTORY_LIMIT, search=term),
         repository.count_live(),
     )
+
+
+def restore_supplier(
+    session: Session,
+    ctx: TenantContext,
+    supplier_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> Supplier:
+    """« Annuler » juste après une suppression (ADR 0150) : la fiche redevient vivante.
+
+    Déjà vivante : rendue telle quelle (second appui). Supprimée depuis plus de
+    `restore.RESTORE_WINDOW` : refusé. Nom ou code repris entre-temps : l'index unique
+    des lignes vivantes refuse, rien n'est remis.
+    """
+    repo = SupplierRepository(session, ctx)
+    supplier = repo.get_for_restore(supplier_id)
+    if supplier is None:
+        raise NotFoundError("Fournisseur introuvable.")
+    if supplier.deleted_at is None:
+        return supplier
+    details = {"supplier_id": str(supplier.id)}
+    restore.check_window(supplier.deleted_at, details=details)
+    before = {"name": supplier.name, "deleted_at": supplier.deleted_at}
+    supplier.deleted_at = None
+    try:
+        with session.begin_nested():
+            session.flush()
+    except IntegrityError as exc:
+        if sqlstate(exc) != "23505":
+            raise
+        raise restore.RestoreConflictError(details=details) from exc
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="suppliers",
+        entity_id=supplier.id,
+        before=before,
+        after={"name": supplier.name, "deleted_at": None, "restored": True},
+        ip_address=ip_address,
+    )
+    return supplier

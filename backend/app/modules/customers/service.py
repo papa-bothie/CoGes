@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import restore
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import CODE_ATTEMPTS, format_code
 from app.core.errors import BusinessRuleError, NotFoundError, PermissionDeniedError, sqlstate
@@ -344,3 +345,46 @@ def directory(
         repository.page_live(page=1, page_size=DIRECTORY_LIMIT, search=term),
         repository.count_live(),
     )
+
+
+def restore_customer(
+    session: Session,
+    ctx: TenantContext,
+    customer_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> Customer:
+    """« Annuler » juste après une suppression (ADR 0150) : la fiche redevient vivante.
+
+    Déjà vivante : rendue telle quelle (second appui). Supprimée depuis plus de
+    `restore.RESTORE_WINDOW` : refusé. Nom ou code repris entre-temps : l'index unique
+    des lignes vivantes refuse, rien n'est remis.
+    """
+    repo = CustomerRepository(session, ctx)
+    customer = repo.get_for_restore(customer_id)
+    if customer is None:
+        raise NotFoundError("Client introuvable.")
+    if customer.deleted_at is None:
+        return customer
+    details = {"customer_id": str(customer.id)}
+    restore.check_window(customer.deleted_at, details=details)
+    before = {"name": customer.name, "deleted_at": customer.deleted_at}
+    customer.deleted_at = None
+    try:
+        with session.begin_nested():
+            session.flush()
+    except IntegrityError as exc:
+        if sqlstate(exc) != "23505":
+            raise
+        raise restore.RestoreConflictError(details=details) from exc
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="customers",
+        entity_id=customer.id,
+        before=before,
+        after={"name": customer.name, "deleted_at": None, "restored": True},
+        ip_address=ip_address,
+    )
+    return customer

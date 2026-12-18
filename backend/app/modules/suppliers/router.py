@@ -81,3 +81,16 @@ def delete_supplier(
         tenant.session, tenant.ctx, supplier_id, ip_address=client_ip(request)
     )
     return SupplierRead.model_validate(supplier)
+
+
+@router.post("/{supplier_id}/restore", response_model=SupplierRead)
+def restore_supplier(
+    supplier_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("suppliers:delete"))],
+) -> SupplierRead:
+    """« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante."""
+    supplier = service.restore_supplier(
+        tenant.session, tenant.ctx, supplier_id, ip_address=client_ip(request)
+    )
+    return SupplierRead.model_validate(supplier)

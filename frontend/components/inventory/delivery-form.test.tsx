@@ -1,12 +1,23 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { matchesText } from "@/lib/fold-text";
 import { renderWithClient } from "@/test/render";
 
 import { DeliveryForm } from "./delivery-form";
+
+const toasts = vi.hoisted(() =>
+  Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+);
+vi.mock("sonner", () => ({ toast: toasts }));
 
 const permissions = vi.hoisted(() => ({ create: true }));
 const depot = vi.hoisted(() => ({ reserve: false }));
@@ -50,6 +61,11 @@ vi.mock("@/hooks/use-me", () => ({
 }));
 vi.mock("@/hooks/use-permission", () => ({ usePermission: () => permissions.create }));
 
+const SUPPLIERS = Array.from({ length: 12 }, (_, index) => ({
+  id: `f${index}`,
+  name: index === 11 ? "Société Générale" : `Grossiste ${index}`,
+}));
+
 const RICE = {
   product_id: "riz",
   sku: "ART-0001",
@@ -75,6 +91,13 @@ vi.mock("@/lib/api/client", () => ({
           code,
           deleted_product: code === "5901234123457",
         });
+      }
+      if (path === "/api/v1/suppliers") {
+        const query = (init?.params as { query?: { search?: string } } | undefined)?.query;
+        const items = SUPPLIERS.filter(
+          (item) => !query?.search || matchesText(item.name, query.search),
+        );
+        return { items, page: 1, page_size: 100, total: items.length };
       }
       return { items: [], page: 1, page_size: 100, total: 0 };
     }),
@@ -117,6 +140,39 @@ describe("Recevoir une livraison : scan", { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.getByLabelText("Quantité : Riz 25 kg")).toHaveValue("2"));
     expect(screen.getAllByLabelText("Quantité : Riz 25 kg")).toHaveLength(1);
     expect(screen.getByText(/était déjà sur la livraison/)).toBeInTheDocument();
+  });
+
+  it("retire une ligne, puis « Annuler » la remet avec sa quantité (ADR 0150)", async () => {
+    renderWithClient(<DeliveryForm />);
+    await scanWithGun("4006381333931");
+    const qty = await screen.findByLabelText("Quantité : Riz 25 kg");
+    await userEvent.clear(qty);
+    await userEvent.type(qty, "7");
+    await userEvent.click(screen.getByRole("button", { name: "Retirer Riz 25 kg" }));
+    expect(screen.queryByLabelText("Quantité : Riz 25 kg")).toBeNull();
+    const [message, options] = toasts.mock.calls.at(-1)!;
+    expect(message).toBe("Article retiré");
+    act(() => options.action.onClick());
+    expect(await screen.findByLabelText("Quantité : Riz 25 kg")).toHaveValue("7");
+  });
+
+  it("plus de 10 fournisseurs : chercher puis Entrée choisit la puce (ADR 0150)", async () => {
+    renderWithClient(<DeliveryForm />);
+    const field = await screen.findByRole("combobox", { name: "Chercher un fournisseur" });
+    await userEvent.type(field, "societe");
+    await waitFor(() =>
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "Société Générale",
+      ]),
+    );
+    await userEvent.keyboard("{Enter}");
+    const group = screen.getByRole("group", { name: "Qui livre ?" });
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "Société Générale" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
   });
 
   it("dit l'effet exact avant la validation, et garde les lignes dans le brouillon", async () => {

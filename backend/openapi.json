@@ -1609,6 +1609,50 @@
         }
       }
     },
+    "/api/v1/categories/{category_id}/restore": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Restore Category",
+        "description": "« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.",
+        "operationId": "restore_category_api_v1_categories__category_id__restore_post",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/products": {
       "get": {
         "tags": [
@@ -2404,6 +2448,50 @@
         }
       }
     },
+    "/api/v1/customers/{customer_id}/restore": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Restore Customer",
+        "description": "« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.",
+        "operationId": "restore_customer_api_v1_customers__customer_id__restore_post",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers/{customer_id}/reminders": {
       "post": {
         "tags": [
@@ -2664,6 +2752,50 @@
         "summary": "Delete Supplier",
         "description": "Suppression **logique**, auditée : la ligne reste en base.",
         "operationId": "delete_supplier_api_v1_suppliers__supplier_id__delete",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Supplier Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{supplier_id}/restore": {
+      "post": {
+        "tags": [
+          "suppliers"
+        ],
+        "summary": "Restore Supplier",
+        "description": "« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.",
+        "operationId": "restore_supplier_api_v1_suppliers__supplier_id__restore_post",
         "parameters": [
           {
             "name": "supplier_id",

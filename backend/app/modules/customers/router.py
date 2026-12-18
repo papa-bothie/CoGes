@@ -83,6 +83,19 @@ def delete_customer(
     return CustomerRead.model_validate(customer)
 
 
+@router.post("/{customer_id}/restore", response_model=CustomerRead)
+def restore_customer(
+    customer_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("customers:delete"))],
+) -> CustomerRead:
+    """« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante."""
+    customer = service.restore_customer(
+        tenant.session, tenant.ctx, customer_id, ip_address=client_ip(request)
+    )
+    return CustomerRead.model_validate(customer)
+
+
 @router.post(
     "/{customer_id}/reminders", response_model=CustomerRead, status_code=status.HTTP_201_CREATED
 )

@@ -77,6 +77,13 @@ class World:
         assert response.status_code == 200, f"{path} : {response.text}"
         return dict(response.json())
 
+    def deleted(self, kind: str, entity_id: str) -> str:
+        """Une fiche supprimée à l'instant, à remettre par « Annuler » (ADR 0150)."""
+        path = f"/api/v1/{kind}/{entity_id}"
+        response = self.client.delete(path, headers=auth_headers(self.token))
+        assert response.status_code == 200, f"{path} : {response.text}"
+        return entity_id
+
     @staticmethod
     def marker() -> str:
         return uuid4().hex[:8]
@@ -784,6 +791,18 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ),
     ("DELETE", "/api/v1/categories/{category_id}"): Critical(
         lambda w: Call("DELETE", f"/api/v1/categories/{w.category()}")
+    ),
+    # « Annuler » une suppression (ADR 0150) : la fiche et son journal ensemble.
+    ("POST", "/api/v1/categories/{category_id}/restore"): Critical(
+        lambda w: Call(
+            "POST", f"/api/v1/categories/{w.deleted('categories', w.category())}/restore"
+        )
+    ),
+    ("POST", "/api/v1/customers/{customer_id}/restore"): Critical(
+        lambda w: Call("POST", f"/api/v1/customers/{w.deleted('customers', w.customer())}/restore")
+    ),
+    ("POST", "/api/v1/suppliers/{supplier_id}/restore"): Critical(
+        lambda w: Call("POST", f"/api/v1/suppliers/{w.deleted('suppliers', w.supplier())}/restore")
     ),
     ("POST", "/api/v1/customers"): Critical(
         lambda w: Call("POST", "/api/v1/customers", {"name": f"Client {w.marker()}"})

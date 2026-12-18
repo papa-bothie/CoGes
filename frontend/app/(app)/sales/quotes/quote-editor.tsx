@@ -21,6 +21,7 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { formatAmount } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { insertAt, showUndo } from "@/lib/undo-toast";
 import { displayNumber, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -339,9 +340,19 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
               <button
                 type="button"
                 aria-label={t.remove(line.name)}
-                onClick={() =>
-                  setLines((current) => current.filter((item) => item.key !== line.key))
-                }
+                onClick={() => {
+                  const index = lines.findIndex((item) => item.key === line.key);
+                  setLines((current) => current.filter((item) => item.key !== line.key));
+                  showUndo({
+                    message: labels.kit.lineRemoved,
+                    onUndo: () =>
+                      setLines((current) =>
+                        current.some((item) => item.key === line.key)
+                          ? current
+                          : insertAt(current, index, line),
+                      ),
+                  });
+                }}
                 className="inline-flex size-12 items-center justify-center rounded-mini text-depenses-encre outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <Trash2 className="size-5" aria-hidden />

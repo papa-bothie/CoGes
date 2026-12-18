@@ -32,6 +32,12 @@ class SupplierRepository(TenantRepository[Supplier]):
             )
         ]
 
+    def get_for_restore(self, supplier_id: UUID) -> Supplier | None:
+        """La ligne du tenant, supprimée ou non, verrouillée (« Annuler », ADR 0150)."""
+        return self.session.execute(
+            self._select().where(Supplier.id == supplier_id).with_for_update()
+        ).scalar_one_or_none()
+
     def get_live(self, supplier_id: UUID) -> Supplier | None:
         return self.session.execute(
             self._live().where(Supplier.id == supplier_id)

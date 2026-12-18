@@ -8,6 +8,10 @@ import { renderWithClient } from "@/test/render";
 
 import { CategoriesView } from "./categories-view";
 
+const toasts = vi.hoisted(() =>
+  Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+);
+vi.mock("sonner", () => ({ toast: toasts }));
 vi.mock("@/hooks/use-permission", () => ({
   usePermission: () => true,
   Can: ({ children }: { children: ReactNode }) => children,
@@ -35,6 +39,8 @@ vi.mock("@/lib/api/client", () => ({
 }));
 
 beforeEach(() => {
+  toasts.mockClear();
+  vi.mocked(api.DELETE).mockClear();
   vi.mocked(api.POST).mockClear();
   vi.mocked(api.PATCH).mockClear();
 });
@@ -47,6 +53,28 @@ describe("Catégories", { timeout: 15_000 }, () => {
     expect(within(list).getByText("Aucun article")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Supprimer Céréales" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Supprimer Produits frais" })).toBeEnabled();
+  });
+
+  it("supprime sans fenêtre, puis « Annuler » la remet une seule fois (ADR 0150)", async () => {
+    renderWithClient(<CategoriesView />);
+    await userEvent.click(await screen.findByRole("button", { name: "Supprimer Produits frais" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await vi.waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith("/api/v1/categories/{category_id}", {
+        params: { path: { category_id: "frais" } },
+      }),
+    );
+    await vi.waitFor(() => expect(toasts).toHaveBeenCalled());
+    const [message, options] = toasts.mock.calls.at(-1)!;
+    expect(message).toBe("Catégorie supprimée.");
+    options.action.onClick();
+    options.action.onClick();
+    await vi.waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/api/v1/categories/{category_id}/restore", {
+        params: { path: { category_id: "frais" } },
+      }),
+    );
+    expect(api.POST).toHaveBeenCalledTimes(1);
   });
 
   it("ajoute une catégorie avec la couleur choisie", async () => {

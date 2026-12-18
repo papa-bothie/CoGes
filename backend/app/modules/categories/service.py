@@ -14,9 +14,10 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import restore
 from app.core.audit import AuditAction, audit_critical
 from app.core.errors import BusinessRuleError, NotFoundError, sqlstate
 from app.core.search import normalise_term
@@ -277,6 +278,56 @@ def delete_category(
         entity_id=category.id,
         before=before,
         after={"name": category.name, "deleted_at": category.deleted_at},
+        ip_address=ip_address,
+    )
+    return category
+
+
+class CategoryParentDeletedError(BusinessRuleError):
+    code = "category_parent_deleted"
+    default_message = "La catégorie au-dessus a été supprimée : remettez-la d'abord."
+
+
+def restore_category(
+    session: Session,
+    ctx: TenantContext,
+    category_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> Category:
+    """« Annuler » juste après une suppression (ADR 0150) : la fiche redevient vivante.
+
+    Déjà vivante : rendue telle quelle (second appui). Supprimée depuis plus de
+    `restore.RESTORE_WINDOW` : refusé. Nom ou code repris entre-temps : l'index unique
+    des lignes vivantes refuse, rien n'est remis.
+    """
+    repo = CategoryRepository(session, ctx)
+    category = repo.get_for_restore(category_id)
+    if category is None:
+        raise NotFoundError("Catégorie introuvable.")
+    if category.deleted_at is None:
+        return category
+    details = {"category_id": str(category.id)}
+    restore.check_window(category.deleted_at, details=details)
+    if category.parent_id is not None and repo.get_live(category.parent_id) is None:
+        raise CategoryParentDeletedError(details=details)
+    before = {"name": category.name, "deleted_at": category.deleted_at}
+    category.deleted_at = None
+    try:
+        with session.begin_nested():
+            session.flush()
+    except IntegrityError as exc:
+        if sqlstate(exc) != "23505":
+            raise
+        raise restore.RestoreConflictError(details=details) from exc
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="categories",
+        entity_id=category.id,
+        before=before,
+        after={"name": category.name, "deleted_at": None, "restored": True},
         ip_address=ip_address,
     )
     return category

@@ -11,14 +11,6 @@ import { ErrorState } from "@/components/error-state";
 import { FieldError } from "@/components/field-error";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/hooks/use-draft";
 import { Can, usePermission } from "@/hooks/use-permission";
@@ -29,6 +21,7 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import { draftString } from "@/lib/drafts";
 import { labels } from "@/lib/labels";
 import { SHELF_COLORS, shelfClass } from "@/lib/shelf-colors";
+import { showUndo } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 const t = labels.stockScreens.shelves;
@@ -62,7 +55,7 @@ export function CategoriesView() {
     [shelves],
   );
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<CategoryNode | null>(null);
+  const remove = useDeleteShelf();
 
   return (
     <div className="mx-auto flex max-w-[932px] flex-col gap-5">
@@ -98,14 +91,12 @@ export function CategoriesView() {
               renaming={renaming === shelf.id}
               onRename={() => setRenaming(shelf.id)}
               onRenamed={() => setRenaming(null)}
-              onDelete={() => setDeleting(shelf)}
+              onDelete={() => remove.mutate(shelf)}
             />
           ))}
         </ul>
       )}
       <p className="text-base text-muted-foreground">{t.locked}</p>
-
-      <DeleteDialog shelf={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }
@@ -337,53 +328,32 @@ function RenameForm({ shelf, onDone }: { shelf: CategoryNode; onDone: () => void
   );
 }
 
-function DeleteDialog({ shelf, onClose }: { shelf: CategoryNode | null; onClose: () => void }) {
+/**
+ * Supprimer une catégorie vide, sans fenêtre de confirmation : « Annuler » la remet
+ * pendant 6 secondes (prompt 50, bloc E, ADR 0150).
+ */
+function useDeleteShelf() {
   const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const remove = useMutation({
-    meta: { toastError: false },
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.categories.all });
+  const restore = useMutation({
     mutationFn: (id: string) =>
       unwrap(
-        api.DELETE("/api/v1/categories/{category_id}", { params: { path: { category_id: id } } }),
+        api.POST("/api/v1/categories/{category_id}/restore", {
+          params: { path: { category_id: id } },
+        }),
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.categories.all });
-      toast.success(t.removed);
-      onClose();
-    },
-    onError: (failure) => setError(errorMessage(failure)),
+    onSuccess: refresh,
   });
-
-  return (
-    <Dialog
-      open={shelf !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          setError(null);
-          onClose();
-        }
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{shelf && t.removeTitle(shelf.name)}</DialogTitle>
-          <DialogDescription>{t.removeHint}</DialogDescription>
-        </DialogHeader>
-        <FieldError message={error} />
-        <DialogFooter>
-          <Button variant="secondaire" size="standard" onClick={onClose}>
-            {t.cancel}
-          </Button>
-          <Button
-            variant="destructive"
-            size="standard"
-            disabled={remove.isPending || !shelf}
-            onClick={() => shelf && remove.mutate(shelf.id)}
-          >
-            {labels.common.delete}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  return useMutation({
+    mutationFn: (shelf: CategoryNode) =>
+      unwrap(
+        api.DELETE("/api/v1/categories/{category_id}", {
+          params: { path: { category_id: shelf.id } },
+        }),
+      ),
+    onSuccess: (_, shelf) => {
+      refresh();
+      showUndo({ message: t.removed, onUndo: () => restore.mutate(shelf.id) });
+    },
+  });
 }

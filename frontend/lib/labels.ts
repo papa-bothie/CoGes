@@ -1577,8 +1577,6 @@ export const labels = {
       save: "Enregistrer",
       cancel: "Annuler",
       remove: (name: string) => `Supprimer ${name}`,
-      removeTitle: (name: string) => `Supprimer la catégorie « ${name} » ?`,
-      removeHint: "Elle n'a aucun article. Vous pourrez en créer une autre à tout moment.",
       locked: "Une catégorie qui contient des articles ne peut pas être supprimée.",
       empty: "Aucune catégorie pour l'instant. Créez-en une pour ranger vos articles.",
       created: (name: string) => `Catégorie « ${name} » ajoutée.`,
@@ -2866,6 +2864,8 @@ export const labels = {
   kit: {
     /** Message d'une suppression qu'on peut défaire (prompt 50, ADR 0150). */
     undo: "Annuler",
+    /** Une ligne retirée d'une livraison ou d'un devis en cours (ADR 0150). */
+    lineRemoved: "Article retiré",
     /** « Catégorie ▾ » des listes d'articles (prompt 50, bloc F, ADR 0150). */
     categoryFilter: {
       button: "Catégorie",

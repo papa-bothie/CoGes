@@ -37,6 +37,12 @@ class CustomerRepository(TenantRepository[Customer]):
             filters.append(Customer.id.not_in(list(exclude_ids)))
         return filters
 
+    def get_for_restore(self, customer_id: UUID) -> Customer | None:
+        """La ligne du tenant, supprimée ou non, verrouillée (« Annuler », ADR 0150)."""
+        return self.session.execute(
+            self._select().where(Customer.id == customer_id).with_for_update()
+        ).scalar_one_or_none()
+
     def get_live(self, customer_id: UUID) -> Customer | None:
         return self.session.execute(
             self._live().where(Customer.id == customer_id)

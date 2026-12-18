@@ -33,3 +33,9 @@ export function showUndo({ message, onUndo }: { message: string; onUndo: () => v
 export function dismissUndo() {
   toast.dismiss(UNDO_TOAST_ID);
 }
+
+/** Remet un élément retiré à sa place d'origine (lignes tenues à l'écran, ADR 0150). */
+export function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
+  const at = Math.min(Math.max(index, 0), list.length);
+  return [...list.slice(0, at), item, ...list.slice(at)];
+}
