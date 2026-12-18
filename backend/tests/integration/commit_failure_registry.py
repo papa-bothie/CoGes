@@ -456,6 +456,21 @@ def _item(w: World) -> tuple[str, str]:
     return w.draft_sale()
 
 
+def _restore_items(w: World) -> Call:
+    """« Annuler » (ADR 0150) : un panier vidé, puis ses lignes remises."""
+    sale_id, _ = w.draft_sale()
+    cleared = w.client.delete(f"/api/v1/sales/{sale_id}/items", headers=write_headers(w.token))
+    assert cleared.status_code == 200, cleared.text
+    lines = [
+        {
+            key: line[key]
+            for key in ("product_id", "qty", "unit_price", "price_reason", "discount", "created_at")
+        }
+        for line in cleared.json()["items"]
+    ]
+    return Call("POST", f"/api/v1/sales/{sale_id}/items/restore", {"items": lines})
+
+
 REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     # --- Authentification : pas de transaction d'entreprise ouverte par le client.
     ("POST", "/api/v1/auth/login"): Exempt(
@@ -629,6 +644,11 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ("DELETE", "/api/v1/sales/{sale_id}/items/{item_id}"): Critical(
         lambda w: (lambda s, i: Call("DELETE", f"/api/v1/sales/{s}/items/{i}"))(*_item(w))
     ),
+    # Vider le panier puis « Annuler » (ADR 0150) : brouillon seulement.
+    ("DELETE", "/api/v1/sales/{sale_id}/items"): Critical(
+        lambda w: Call("DELETE", f"/api/v1/sales/{w.draft_sale()[0]}/items")
+    ),
+    ("POST", "/api/v1/sales/{sale_id}/items/restore"): Critical(_restore_items),
     ("POST", "/api/v1/sales/{sale_id}/confirm"): Critical(_confirm),
     ("POST", "/api/v1/sales/{sale_id}/cancel"): Critical(
         lambda w: Call(

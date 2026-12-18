@@ -14,7 +14,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import DemoCompany, auth_headers, write_headers
+from app.main import app
+from tests.conftest import TEST_BASE_URL, DemoCompany, auth_headers, write_headers
 from tests.integration.test_sales_api import (
     _add_line,
     _draft,
@@ -194,7 +195,11 @@ def test_clear_needs_a_draft_and_a_key(api_client: TestClient, alpha_token: str)
     sale_id = _draft(api_client, alpha_token)
     product = _make_product(api_client, alpha_token)
     assert _add_line(api_client, alpha_token, sale_id, product, qty="1").status_code == 201
-    no_key = api_client.delete(f"/api/v1/sales/{sale_id}/items", headers=auth_headers(alpha_token))
+    # Le client de test pose une clé à chaque requête : un client nu n'en pose pas.
+    with TestClient(app, base_url=TEST_BASE_URL) as bare_client:
+        no_key = bare_client.delete(
+            f"/api/v1/sales/{sale_id}/items", headers=auth_headers(alpha_token)
+        )
     assert no_key.status_code == 422
     confirmed = api_client.post(
         f"/api/v1/sales/{sale_id}/confirm",
