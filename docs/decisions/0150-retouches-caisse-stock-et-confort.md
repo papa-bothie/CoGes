@@ -192,3 +192,45 @@ d'articles ni le total en choisissant.
   une ligne revient à sa place, rupture entre-temps, idempotence, double « Annuler »,
   brouillon et clé exigés, date forgée, comptable refusé, autre entreprise en 404),
   Vitest (`ticket-line`, `cart-bar`, `undo-toast`), e2e `panier.spec.ts` (360 px, axe).
+
+## R — Une recherche dans chaque longue liste
+
+### Inventaire des listes de choix (18 décembre 2026)
+
+| Écran | Liste | Peut dépasser 10 ? | Avant | Après |
+|---|---|---|---|---|
+| Vendre, Devis | Client | oui | `CustomerPicker` : recherche du serveur, récents, « Nouveau client », dette | inchangé (comportement propre : récents, création, dette) ; recherche sans accent par la révision 0061 |
+| Vendre | Article | oui | recherche du serveur + grille | inchangé ; sans accent |
+| Vendre, Stock | Catégorie (filtre) | oui | puces | `CategoryFilter` (bloc F), recherche dès 8 |
+| Encaisser | Factures d'un client | oui | cases à cocher (`InvoicePicker`) | inchangé : on coche plusieurs lignes, ce n'est pas un choix dans une liste |
+| Encaisser, Payer, Vendre | Moyen de paiement | non (6) | puces / liste native | inchangé |
+| Livraison | Fournisseur | oui | puces (100 premiers) | **`SearchList`** au-delà de 10, recherche du serveur ; le choix reste en puce, « Nouveau fournisseur » aussi |
+| Livraison, Devis, Transfert, Corriger le stock | Article | oui | recherche + scan | inchangé (recherche du serveur, sans accent) ; « Corriger le stock » au bloc S |
+| Retour | Lignes de la vente | rarement | cases | inchangé (lignes d'une vente, cochées) |
+| Nouvel article | Catégorie | oui | puces | **`SearchList`** au-delà de 10, la catégorie choisie reste en puce |
+| Fiche article | Catégorie | oui | menu déroulant | **`SearchList`** au-delà de 10, menu en dessous |
+| Fiche article | Unité | non (11) | menu déroulant | inchangé (liste fixe) |
+| Dette fournisseur | Fournisseur | oui | `SearchCombobox` | **`SearchList`** (même comportement) |
+| Journal du stock | Article (filtre) | oui | `SearchCombobox` | **`SearchList`** |
+| Ajustement (journal) | Article | oui | `SearchCombobox` | **`SearchList`** ; type de mouvement : liste fixe, inchangée |
+| Historique | Personne | selon l'offre | menu déroulant | **`SearchList`** au-delà de 10 personnes, « Tout le monde » pour enlever le filtre |
+| Période | Période | non | menu | inchangé |
+| Droits | Rôles | non (3 + sur mesure) | onglets | inchangé |
+
+### Décision
+- Un seul composant : `components/kit/search-list.tsx` (`SearchList`, seuil `LONG_LIST`
+  = 10). Liste chargée (`items` + `itemText`) filtrée à l'écran par `matchesText`
+  (`lib/fold-text.ts`, sans accent ni majuscule) ; liste paginée (`search` + `queryKey`)
+  cherchée sur le serveur. Motif ARIA combobox + listbox, nom accessible obligatoire,
+  flèches, Début, Fin, Entrée, Échap, « Aucun résultat. » (option inactive, comme le
+  chargement : une listbox ne contient que des options), lignes de 48 px, choix en cours
+  coché. Deux présentations : en ligne (toujours visible) ou surgissante.
+- `components/search-combobox.tsx` est retiré : ses trois écrans passent sur `SearchList`,
+  même comportement (recherche du serveur, liste surgissante).
+- Les listes à comportement propre (client de la vente, factures, lignes d'un retour) le
+  gardent : la règle « même comportement » du prompt ne s'y applique pas.
+
+### Conséquences
+- Tests : `search-list.test.tsx` (accents, aucun résultat, clavier, Échap, choix marqué,
+  serveur), e2e `recherche-listes.spec.ts` (fournisseur de la livraison et catégorie de
+  « Nouvel article » au-delà de 10, 360 px, axe).

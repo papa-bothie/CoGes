@@ -13,6 +13,7 @@ import { FieldError } from "@/components/field-error";
 import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
+import { LONG_LIST, SearchList } from "@/components/kit/search-list";
 import { ProductSquare } from "@/components/kit/list-row";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
@@ -153,6 +154,8 @@ export function DeliveryForm({
   const { currency, timeZone } = useCompanyLocale();
   const idempotency = useIdempotencyKey();
   const [supplierId, setSupplierId] = useState<string | null>(askedSupplierId ?? null);
+  // Fournisseur choisi par la recherche, au-delà des 100 premiers (ADR 0150).
+  const [pickedSupplier, setPickedSupplier] = useState<{ id: string; name: string } | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [seeded, setSeeded] = useState(false);
   const [mode, setMode] = useState<Mode>("later");
@@ -430,12 +433,12 @@ export function DeliveryForm({
     (item): item is { id: string; name: string } =>
       item !== null && !suppliers.data?.items.some((listed) => listed.id === item.id),
   );
+  const manySuppliers = (suppliers.data?.total ?? 0) > LONG_LIST;
   const supplierChoices = [
     ...(suppliers.data?.items ?? []),
-    ...extraSuppliers.filter(
-      (item, index) => extraSuppliers.findIndex((o) => o.id === item.id) === index,
-    ),
-  ];
+    ...extraSuppliers,
+    ...(pickedSupplier ? [pickedSupplier] : []),
+  ].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
   const supplier = supplierChoices.find((item) => item.id === supplierId);
   const validLines = lines.filter((line) => {
     const qty = parseDecimalInput(line.qty);
@@ -575,26 +578,54 @@ export function DeliveryForm({
             {suppliers.isPending ? (
               <Skeleton className="h-12 w-full" />
             ) : (
-              <div role="group" aria-labelledby="who" className="flex flex-wrap gap-2">
-                {supplierChoices.map((item) => (
+              <>
+                {/* Plus de 10 fournisseurs : une recherche sur le serveur (ADR 0150). */}
+                {manySuppliers && (
+                  <SearchList
+                    inline
+                    resultsWhileTyping
+                    className="mb-2"
+                    label={t.supplierSearch}
+                    queryKey={queryKeys.suppliers.list({ delivery: true, search: true })}
+                    search={async (text) =>
+                      (
+                        await unwrap(
+                          api.GET("/api/v1/suppliers", {
+                            params: { query: { search: text || undefined, page_size: 50 } },
+                          }),
+                        )
+                      ).items
+                    }
+                    itemKey={(item) => item.id}
+                    renderItem={(item) => item.name}
+                    selectedKey={supplierId}
+                    onSelect={(item) => {
+                      setPickedSupplier(item);
+                      setSupplierId(item.id);
+                    }}
+                  />
+                )}
+                <div role="group" aria-labelledby="who" className="flex flex-wrap gap-2">
+                  {supplierChoices.map((item) => (
+                    <Chip
+                      key={item.id}
+                      rubrique="stock"
+                      className="min-h-[52px]"
+                      selected={supplierId === item.id}
+                      onClick={() => setSupplierId(item.id)}
+                    >
+                      {item.name}
+                    </Chip>
+                  ))}
                   <Chip
-                    key={item.id}
                     rubrique="stock"
-                    className="min-h-[52px]"
-                    selected={supplierId === item.id}
-                    onClick={() => setSupplierId(item.id)}
+                    className="min-h-[52px] border-dashed"
+                    onClick={() => setCreating(true)}
                   >
-                    {item.name}
+                    {t.newSupplier}
                   </Chip>
-                ))}
-                <Chip
-                  rubrique="stock"
-                  className="min-h-[52px] border-dashed"
-                  onClick={() => setCreating(true)}
-                >
-                  {t.newSupplier}
-                </Chip>
-              </div>
+                </div>
+              </>
             )}
 
             {choosable && (

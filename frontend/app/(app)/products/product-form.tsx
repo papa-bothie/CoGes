@@ -15,6 +15,7 @@ import { DescriptionField } from "@/components/products/description-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { LONG_LIST, SearchList } from "@/components/kit/search-list";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -243,27 +244,52 @@ export function ProductForm({ product }: { product: Product }) {
               />
             )}
           />
-          <Field id="category" label={labels.products.category}>
-            <Controller
-              control={control}
-              name="category_id"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="category" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>{labels.products.noCategory}</SelectItem>
-                    {tree.map((node) => (
-                      <SelectItem key={node.id} value={node.id}>
-                        <span style={{ paddingLeft: `${node.depth * 12}px` }}>{node.name}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
+          {tree.length > LONG_LIST ? (
+            // Plus de 10 catégories : une recherche, sans accent (ADR 0150).
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">{labels.products.category}</p>
+              <Controller
+                control={control}
+                name="category_id"
+                render={({ field }) => (
+                  <SearchList
+                    inline
+                    label={labels.kit.categoryFilter.search}
+                    items={[{ id: NONE, name: labels.products.noCategory, depth: 0 }, ...tree]}
+                    itemText={(node) => node.name}
+                    itemKey={(node) => node.id}
+                    renderItem={(node) => (
+                      <span style={{ paddingLeft: `${node.depth * 12}px` }}>{node.name}</span>
+                    )}
+                    selectedKey={field.value}
+                    onSelect={(node) => field.onChange(node.id)}
+                  />
+                )}
+              />
+            </div>
+          ) : (
+            <Field id="category" label={labels.products.category}>
+              <Controller
+                control={control}
+                name="category_id"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="category" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>{labels.products.noCategory}</SelectItem>
+                      {tree.map((node) => (
+                        <SelectItem key={node.id} value={node.id}>
+                          <span style={{ paddingLeft: `${node.depth * 12}px` }}>{node.name}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+          )}
           <Field id="unit" label={labels.products.unit}>
             <Controller
               control={control}

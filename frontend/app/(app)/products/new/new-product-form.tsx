@@ -11,6 +11,7 @@ import { FieldError } from "@/components/field-error";
 import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
+import { LONG_LIST, SearchList } from "@/components/kit/search-list";
 import { QuantityStepper } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { BarcodeScanButton } from "@/components/products/barcode-scanner";
@@ -501,6 +502,21 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
 
       <div>
         <p className="mb-2 text-libelle">{t.shelf}</p>
+        {/* Plus de 10 catégories : une recherche, sans accent (ADR 0150). */}
+        {shelves.length > LONG_LIST && (
+          <SearchList
+            inline
+            resultsWhileTyping
+            className="mb-2"
+            label={labels.kit.categoryFilter.search}
+            items={shelves}
+            itemText={(shelf) => shelf.name}
+            itemKey={(shelf) => shelf.id}
+            renderItem={(shelf) => shelf.name}
+            selectedKey={categoryId}
+            onSelect={(shelf) => setCategoryId(categoryId === shelf.id ? null : shelf.id)}
+          />
+        )}
         <div role="group" aria-label={t.shelf} className="flex flex-wrap gap-2">
           {shelves.map((shelf) => (
             <Chip

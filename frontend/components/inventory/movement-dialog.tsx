@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { FieldError } from "@/components/field-error";
-import { SearchCombobox } from "@/components/search-combobox";
+import { SearchList } from "@/components/kit/search-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -218,7 +218,7 @@ export function MovementDialog({
                 )}
               </div>
             ) : (
-              <SearchCombobox
+              <SearchList
                 label={labels.stock.form.productSearch}
                 queryKey={[...queryKeys.products.search, "tracked"]}
                 search={searchProducts}
@@ -303,7 +303,7 @@ export function MovementDialog({
                   </Button>
                 </div>
               ) : (
-                <SearchCombobox
+                <SearchList
                   label={labels.stock.form.supplierSearch}
                   queryKey={["suppliers", "search"]}
                   search={searchSuppliers}
