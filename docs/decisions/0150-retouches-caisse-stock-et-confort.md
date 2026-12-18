@@ -307,3 +307,7 @@ d'articles ni le total en choisissant.
 - `make lint`, `make front-check` (882 Vitest et plus), `make admin-check` (112 Vitest).
 - E2e des écrans touchés (`unites`, `filtres-stock`, `correction-recherche`, `panier`,
   `plus-vendus`, `recherche-listes`, `annuler-suppression`, `products`), 360 px et axe.
+- `make maquette-check` : 41/41 ; écarts de l'écran 02 (catégorie, plus vendus, panier)
+  notés dans `docs/design/maquette-v2/ecarts.md`.
+- Axe sur les écrans de référence, en clair et en sombre (`e2e/a11y.spec.ts`) : aucune
+  violation.
