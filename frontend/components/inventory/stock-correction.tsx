@@ -1,6 +1,13 @@
 "use client";
 
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   CalendarX,
   Check,
@@ -16,13 +23,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { DraftBanner } from "@/components/draft-banner";
 import { BackLink } from "@/components/back-link";
 import { FieldError } from "@/components/field-error";
 import { PlaceChip } from "@/components/inventory/place-tone";
 import { ChoiceTiles } from "@/components/kit/choice-tile";
+import { MoreButton } from "@/components/kit/filter-chips";
+import { BarcodeScanButton } from "@/components/products/barcode-scanner";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { cleanScannedCode } from "@/lib/delivery-scan";
 import { ProductSquare } from "@/components/kit/list-row";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
@@ -55,7 +66,7 @@ type Direction = "more" | "less";
 const DRAFT = {
   formId: "stock-correction",
   version: 1,
-  fields: ["pickedId", "direction", "qty", "reason", "place", "idem"],
+  fields: ["pickedId", "direction", "qty", "reason", "place", "idem", "search"],
   meaningful: ["direction", "qty", "reason"],
   keys: ["idem"],
 } as const;
@@ -86,6 +97,8 @@ const REASONS: Record<Direction, readonly { value: Reason; icon: LucideIcon }[]>
 };
 
 const t = labels.stock.correction;
+/** Articles par page de la liste (recherche du serveur). */
+const PAGE = 50;
 
 const STEP = cn(
   "flex size-[60px] shrink-0 items-center justify-center rounded-[18px] border-2 border-input bg-card text-[28px] font-bold text-foreground",
@@ -126,6 +139,12 @@ export function StockCorrection({
   const place: Place = choosable ? placeChoice : "store";
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // Recherche du serveur (prompt 50, bloc S) : nom, référence ou code-barres, sans accent.
+  const [search, setSearch] = useState("");
+  const term = useDebouncedValue(search.trim());
+  // Dernier article choisi : il reste à droite pendant qu'une autre recherche se charge.
+  const [snapshot, setSnapshot] = useState<StockLine | null>(null);
+  const qtyRef = useRef<HTMLInputElement>(null);
   const saving = useIsMutating({ mutationKey: SAVE_KEY }) > 0;
   const draft = useDraft(
     { ...DRAFT, objectId: productId, busy: saving },
@@ -136,6 +155,7 @@ export function StockCorrection({
       reason: reason === "damaged" ? "" : reason,
       place: placeChoice === "store" ? "" : placeChoice,
       idem: idempotency.key,
+      search,
     },
     (fields) => {
       const picked = draftString(fields.pickedId);
@@ -144,38 +164,105 @@ export function StockCorrection({
       setQty(draftString(fields.qty) || "1");
       setReason(draftOneOf(fields.reason, ALL_REASONS) ?? "damaged");
       setPlaceChoice(draftOneOf(fields.place, ["store", "reserve"] as const) ?? "store");
+      setSearch(draftString(fields.search) ?? "");
       idempotency.restore(fields.idem);
     },
   );
 
-  const stock = useQuery({
-    queryKey: queryKeys.stock.list({ correction: true }),
-    queryFn: () =>
-      unwrap(api.GET("/api/v1/inventory/stock", { params: { query: { page_size: 100 } } })),
+  const stock = useInfiniteQuery({
+    queryKey: queryKeys.stock.list({ correction: true, search: term }),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/inventory/stock", {
+          params: { query: { search: term || undefined, page: pageParam, page_size: PAGE } },
+        }),
+      ),
+    // La liste d'avant reste affichée pendant qu'une autre recherche se charge.
+    placeholderData: keepPreviousData,
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) =>
+      pages.reduce((count, page) => count + page.items.length, 0) < last.total
+        ? last.page + 1
+        : undefined,
   });
-  // L'article venu de sa fiche peut être au-delà des 100 premiers : on le lit à part.
+  const listed = (stock.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (item) => item.is_stock_tracked !== false,
+  );
+  // L'article choisi (venu de sa fiche, du brouillon, ou d'une recherche d'avant) peut ne
+  // pas être dans la liste affichée : on le lit à part.
+  const wanted = pickedId ?? productId;
+  const inList = listed.some((item) => item.product_id === wanted);
   const asked = useQuery({
-    queryKey: queryKeys.stock.list({ correction: true, product_id: productId }),
-    enabled: Boolean(productId),
+    queryKey: queryKeys.stock.list({ correction: true, product_id: wanted }),
+    enabled: Boolean(wanted) && !stock.isPending && !inList,
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/inventory/stock", {
-          params: { query: { product_id: productId ? [productId] : [] } },
+          params: { query: { product_id: wanted ? [wanted] : [] } },
         }),
       ),
   });
-  const listed = stock.data?.items ?? [];
-  const extra = (asked.data?.items ?? []).filter(
-    (item) => !listed.some((other) => other.product_id === item.product_id),
-  );
-  const lines = [...extra, ...listed].filter((line) => line.is_stock_tracked !== false);
-  // D'office, le premier article qui a encore du stock : « Moins 1 » doit pouvoir partir.
-  const loading = stock.isPending || asked.isLoading;
-  const line = loading
-    ? undefined
-    : (lines.find((item) => item.product_id === pickedId) ??
-      lines.find((item) => item.status !== "out") ??
-      lines[0]);
+  const lines = listed;
+  const loading = stock.isPending && !snapshot;
+  // D'office, sans recherche, le premier article qui a encore du stock : « Moins 1 » doit
+  // pouvoir partir.
+  const line =
+    listed.find((item) => item.product_id === wanted) ??
+    asked.data?.items.find((item) => item.product_id === wanted) ??
+    (snapshot?.product_id === wanted ? snapshot : undefined) ??
+    (wanted || term ? undefined : (listed.find((item) => item.status !== "out") ?? listed[0]));
+
+  const pick = (item: StockLine, focus = false) => {
+    setPickedId(item.product_id);
+    setSnapshot(item);
+    setQty("1");
+    setDone(null);
+    if (focus) {
+      // Le curseur sur la quantité, prête à être tapée.
+      window.setTimeout(() => {
+        qtyRef.current?.focus();
+        qtyRef.current?.select();
+      }, 0);
+    }
+  };
+
+  // Scan ou douchette (Entrée) : un code-barres connu choisit son article tout de suite
+  // (recherche exacte du prompt 33) ; sinon la recherche part, et un seul article ⇒ choisi.
+  const [noMatch, setNoMatch] = useState(false);
+  const findNow = async (raw: string) => {
+    const typed = raw.trim();
+    setNoMatch(false);
+    if (!typed) return;
+    const code = cleanScannedCode(typed);
+    if (/^\d{8,14}$/.test(code)) {
+      const scanned = await api
+        .GET("/api/v1/inventory/products/by-barcode/{code}", { params: { path: { code } } })
+        .then((result) => result.data)
+        .catch(() => undefined);
+      if (scanned?.is_stock_tracked) {
+        const found = await unwrap(
+          api.GET("/api/v1/inventory/stock", {
+            params: { query: { product_id: [scanned.product_id] } },
+          }),
+        );
+        const [item] = found.items;
+        if (item) {
+          setSearch("");
+          pick(item, true);
+          return;
+        }
+      }
+    }
+    setSearch(typed);
+    const found = await unwrap(
+      api.GET("/api/v1/inventory/stock", {
+        params: { query: { search: typed, page_size: 2 } },
+      }),
+    );
+    const tracked = found.items.filter((item) => item.is_stock_tracked !== false);
+    if (tracked.length === 1) pick(tracked[0]!, true);
+    else if (tracked.length === 0) setNoMatch(true);
+  };
 
   const parsed = parseDecimalInput(qty);
   const positive = parsed !== null && compareDecimal(parsed, "0") === 1;
@@ -266,8 +353,54 @@ export function StockCorrection({
           <p id="which" className="px-2.5 pt-2 pb-1 text-libelle">
             {t.whichProduct}
           </p>
+          <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
+            <div className="relative min-w-0 flex-[1_1_200px]">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <input
+                type="search"
+                aria-label={t.search}
+                placeholder={t.searchPlaceholder}
+                autoComplete="off"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setNoMatch(false);
+                }}
+                // Douchette : elle tape le code puis Entrée.
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  void findNow(search);
+                }}
+                className={cn(fieldClasses("stock"), "min-h-[52px] w-full pr-4 pl-12 text-corps")}
+              />
+            </div>
+            <BarcodeScanButton
+              onScan={(code) => void findNow(code)}
+              label={t.scan}
+              variant="stock"
+              restoreFocus={false}
+              className="min-h-[52px]"
+            />
+          </div>
           {loading ? (
             <Skeleton className="h-72 w-full" />
+          ) : lines.length === 0 || noMatch ? (
+            <div role="status" className="flex flex-col items-start gap-3 px-2.5 py-6">
+              <p className="text-libelle">{t.noMatch}</p>
+              <Can permission="products:create">
+                <Link
+                  href="/products/new"
+                  className="inline-flex min-h-cible items-center gap-2 font-bold text-stock-encre underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <Plus className="size-5" aria-hidden />
+                  {t.createArticle}
+                </Link>
+              </Can>
+            </div>
           ) : (
             <div role="radiogroup" aria-labelledby="which">
               {lines.map((item) => {
@@ -278,11 +411,7 @@ export function StockCorrection({
                     type="button"
                     role="radio"
                     aria-checked={picked}
-                    onClick={() => {
-                      setPickedId(item.product_id);
-                      setQty("1");
-                      setDone(null);
-                    }}
+                    onClick={() => pick(item)}
                     className={cn(
                       "flex min-h-[72px] w-full items-center gap-3 rounded-[18px] border-2 px-3.5 py-2.5 text-left",
                       "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -304,6 +433,14 @@ export function StockCorrection({
                   </button>
                 );
               })}
+              {stock.hasNextPage && (
+                <div className="px-2.5 pt-2">
+                  <MoreButton
+                    pending={stock.isFetchingNextPage}
+                    onClick={() => void stock.fetchNextPage()}
+                  />
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -414,6 +551,7 @@ export function StockCorrection({
                     <span aria-hidden>−</span>
                   </button>
                   <input
+                    ref={qtyRef}
                     inputMode={quantityInputMode(line.unit)}
                     autoComplete="off"
                     aria-label={`${labels.kit.quantity} : ${line.name}`}

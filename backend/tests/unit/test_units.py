@@ -58,3 +58,20 @@ def test_a_counted_unit_refuses_a_decimal_unless_it_settles() -> None:
 )
 def test_the_import_reads_the_new_units(typed: str, unit: str) -> None:
     assert _UNITS[plain(typed)] == unit
+
+
+def test_python_fold_text_matches_sql_translation() -> None:
+    """Le pliage Python (tri en mémoire) suit la table de la révision 0061, lettre à lettre."""
+    import importlib.util
+    from pathlib import Path
+
+    from app.core.search import fold_text
+
+    path = Path(__file__).parents[2] / "migrations/versions/0061_fold_text_search.py"
+    spec = importlib.util.spec_from_file_location("revision_0061", path)
+    assert spec is not None and spec.loader is not None
+    revision = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(revision)
+    for accented, bare in zip(revision._ACCENTED, revision._PLAIN, strict=True):
+        assert fold_text(accented) == bare.lower(), accented
+    assert fold_text("  Café   ÉPICÉ ") == "cafe epice"
