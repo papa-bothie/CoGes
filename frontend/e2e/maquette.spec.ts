@@ -177,7 +177,11 @@ async function mockupCart(page: Page, request: APIRequestContext) {
   ] as const) {
     for (let i = 0; i < times; i += 1) {
       const written = draftWrite(page);
-      await page.getByRole("button", { name: `Ajouter ${name}` }).click();
+      // « Les plus vendus » (ADR 0150) montre aussi l'article : la tuile de la grille.
+      await page
+        .getByRole("button", { name: `Ajouter ${name}` })
+        .last()
+        .click();
       await written;
       await page.waitForLoadState("networkidle");
     }
