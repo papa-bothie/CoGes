@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Chip } from "@/components/kit/chip";
+import { CategoryFilter } from "@/components/kit/category-filter";
 import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { ProductHint } from "@/components/products/product-hint";
@@ -148,20 +148,14 @@ export function ProductGrid({
         </p>
       )}
 
-      <div role="group" aria-label={t.categories} className="flex flex-wrap gap-2">
-        <Chip selected={categoryId === null} onClick={() => setCategoryId(null)}>
-          {t.all}
-        </Chip>
-        {categories.data?.map((category) => (
-          <Chip
-            key={category.id}
-            selected={categoryId === category.id}
-            onClick={() => setCategoryId(category.id)}
-          >
-            {category.name}
-          </Chip>
-        ))}
-      </div>
+      {(categories.data?.length ?? 0) > 0 && (
+        <CategoryFilter
+          rubrique="ventes"
+          categories={categories.data ?? []}
+          value={categoryId}
+          onChange={setCategoryId}
+        />
+      )}
 
       {products.isPending ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">

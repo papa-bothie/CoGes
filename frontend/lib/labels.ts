@@ -2849,6 +2849,17 @@ export const labels = {
     suppliers: "Fournisseurs",
   },
   kit: {
+    /** « Catégorie ▾ » des listes d'articles (prompt 50, bloc F, ADR 0150). */
+    categoryFilter: {
+      button: "Catégorie",
+      dialog: "Choisir une catégorie",
+      chosen: (name: string) => `Catégorie : ${name}`,
+      change: (name: string) => `Catégorie : ${name}. Changer de catégorie`,
+      clear: (name: string) => `Retirer le filtre Catégorie : ${name}`,
+      search: "Chercher une catégorie",
+      none: "Aucune catégorie ne correspond.",
+      all: "Toutes les catégories",
+    },
     currencyShort: "F",
     numericPad: "Pavé numérique",
     eraseDigit: "Effacer le dernier chiffre",
