@@ -87,6 +87,7 @@ from app.modules.sales.schemas import (
     ReceiptRead,
     ReceiptReturn,
     RefundCreate,
+    RestoreRefusal,
     SaleCancel,
     SaleConfirm,
     SaleCreate,
@@ -95,6 +96,7 @@ from app.modules.sales.schemas import (
     SaleDetail,
     SaleItemCreate,
     SaleItemRead,
+    SaleItemsRestore,
     SaleItemUpdate,
     SaleLink,
     SaleRead,
@@ -119,6 +121,11 @@ RETURN_DOCUMENT_TYPE = "sale_return"
 class SaleNotDraftError(BusinessRuleError):
     code = "sale_not_draft"
     default_message = "Cette vente n'est plus un brouillon : elle ne peut plus être modifiée."
+
+
+class RestoreAlreadyDoneError(BusinessRuleError):
+    code = "restore_already_done"
+    default_message = "Ces articles sont déjà revenus dans le panier."
 
 
 class SaleEmptyError(BusinessRuleError):
@@ -752,6 +759,98 @@ def remove_item(session: Session, ctx: TenantContext, sale_id: UUID, item_id: UU
         if business_error is None:
             raise
         raise business_error from exc
+
+
+def clear_items(session: Session, ctx: TenantContext, sale_id: UUID) -> list[SaleItem]:
+    """« Vider le panier » (prompt 50, bloc P, ADR 0150) : toutes les lignes en une fois.
+
+    Le client, « Avec TVA » et la date restent sur le brouillon. Les lignes retirées sont
+    rendues telles qu'elles étaient : l'écran les garde pour « Annuler ».
+    """
+    sale = _locked_draft(session, ctx, sale_id)
+    items = list(get_items(session, ctx, sale.id))
+    repository = SaleItemRepository(session, ctx)
+    for item in items:
+        repository.remove(item)
+    try:
+        session.flush()
+    except (IntegrityError, DBAPIError) as exc:
+        business_error = _translate(exc, details={"sale_id": str(sale_id)})
+        if business_error is None:
+            raise
+        raise business_error from exc
+    return items
+
+
+#: Marge sur l'heure d'une ligne remise : horloges du serveur et de la base.
+_RESTORE_CLOCK_SLACK = timedelta(minutes=1)
+
+
+def restore_items(
+    session: Session, ctx: TenantContext, sale_id: UUID, payload: SaleItemsRestore
+) -> tuple[list[SaleItem], list[RestoreRefusal]]:
+    """« Annuler » : remet des lignes retirées d'un brouillon (prompt 50, bloc P, ADR 0150).
+
+    Chaque ligne revient avec sa quantité, son prix (changé ou non) et son motif, sa
+    remise et son rang (`created_at` d'origine, borné à la vie du brouillon). Le prix de
+    la fiche et le taux sont relus comme à l'ajout. Les règles de l'ajout s'appliquent :
+    article vendable, quantité permise par l'unité, stock de la boutique (ADR 0109). Une
+    ligne que le stock ne permet plus est refusée avec le message habituel ; les autres
+    reviennent. Une ligne déjà là (même article, même rang) ⇒ 409 : un second « Annuler »
+    ne double rien.
+    """
+    sale = _locked_draft(session, ctx, sale_id)
+    latest = datetime.now(UTC) + _RESTORE_CLOCK_SLACK
+    for line in payload.items:
+        if not sale.created_at <= line.created_at <= latest:
+            raise ValidationFailedError(
+                "Cette ligne ne vient pas de ce panier.",
+                details={"created_at": line.created_at.isoformat()},
+            )
+    present = {(item.product_id, item.created_at) for item in get_items(session, ctx, sale.id)}
+    if any((line.product_id, line.created_at) in present for line in payload.items):
+        raise RestoreAlreadyDoneError(details={"sale_id": str(sale.id)})
+
+    restored: list[SaleItem] = []
+    refused: list[RestoreRefusal] = []
+    repository = SaleItemRepository(session, ctx)
+    for line in sorted(payload.items, key=lambda entry: entry.created_at):
+        price = products_service.assert_sellable(session, ctx, line.product_id)
+        products_service.assert_quantity_fits(session, ctx, line.product_id, line.qty)
+        try:
+            _assert_in_stock(session, ctx, sale, line.product_id, line.qty)
+        except BusinessRuleError as refusal:
+            refused.append(
+                RestoreRefusal(
+                    product_id=line.product_id, code=refusal.code, message=refusal.message
+                )
+            )
+            continue
+        tax_rate, whole_franc = _line_tax(session, ctx, sale, line.product_id)
+        gross = line.qty * line.unit_price
+        if line.discount > gross:
+            raise DiscountExceedsLineError(details={"product_id": str(line.product_id)})
+        changed = line.unit_price != price.unit_price
+        item = repository.add(
+            SaleItem(
+                company_id=ctx.company_id,
+                sale_id=sale.id,
+                product_id=line.product_id,
+                price_id=price.price_id,
+                qty=line.qty,
+                unit_price=line.unit_price,
+                list_price=price.unit_price,
+                price_reason=(line.price_reason or None) if changed else None,
+                unit_cost=Decimal("0"),
+                discount=line.discount,
+                tax_rate=tax_rate,
+                tax_whole_franc=whole_franc,
+                created_at=line.created_at,
+            )
+        )
+        _flush(session, item, details={"product_id": str(line.product_id)})
+        restored.append(item)
+    return restored, refused
 
 
 # ----------------------------------------------------------------- confirmation
@@ -1587,6 +1686,7 @@ def build_item_reads(
                 tax_amount=item.tax_amount,
                 line_total=item.line_total,
                 returned_qty=returned.get(item.id, Decimal("0")),
+                created_at=item.created_at,
             )
         )
     return reads
