@@ -148,7 +148,7 @@ def test_the_three_stock_spreadsheets_add_up(
     store, reserve, every = sheet("store"), sheet("reserve"), sheet("all")
     assert every[0] == [
         "Article",
-        "Rayon",
+        "Catégorie",
         "Unité",
         "En boutique",
         "Au dépôt",

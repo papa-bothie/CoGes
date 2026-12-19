@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.core.errors import BusinessRuleError
+from app.core.units import unit_word
 from app.modules.analytics.reports import (
     STOCK_PLACE_TITLES,
     StockReport,
@@ -44,13 +45,13 @@ def stock_xlsx(report: StockReport) -> bytes:
     """
     title = STOCK_PLACE_TITLES.get(report.place or "", "État du stock")
     all_places = report.place == "all"
-    headers = ["Article", "Rayon", "Unité"]
+    headers = ["Article", "Catégorie", "Unité"]
     headers += ["En boutique", "Au dépôt", "Total"] if all_places else ["Quantité"]
     if report.detailed:
         headers += ["Coût moyen", "Valeur"]
     rows: list[list[Any]] = []
     for line in report.lines:
-        row: list[Any] = [line.name, line.category, line.unit]
+        row: list[Any] = [line.name, line.category, unit_word(line.unit)]
         if all_places:
             row += [_qty(line, line.store_qty), _qty(line, line.reserve_qty), _qty(line, line.qty)]
         else:
@@ -73,7 +74,7 @@ def transfers_xlsx(report: TransfersReport) -> bytes:
             line.direction,
             line.product,
             line.qty,
-            line.unit,
+            unit_word(line.unit),
             line.by,
             line.note,
         ]

@@ -27,6 +27,7 @@ import { compareDecimal, parseDecimalInput, subtractDecimal, toInputDecimal } fr
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatAmount, formatClock, formatDate, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { quantityInputMode } from "@/lib/units";
 import { typedAmount, wholeUnits } from "@/lib/payment-amount";
 import { addDays, todayIn } from "@/lib/period";
 import { centsToAmount, refundCents } from "@/lib/refund";
@@ -333,7 +334,7 @@ export function ReturnForm({ saleId }: { saleId: string }) {
                       <span aria-hidden>−</span>
                     </button>
                     <input
-                      inputMode="decimal"
+                      inputMode={quantityInputMode(item.product_unit)}
                       autoComplete="off"
                       aria-label={t.qtyLabel(name)}
                       value={quantities[item.id] ?? ""}

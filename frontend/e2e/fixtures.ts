@@ -203,3 +203,16 @@ export async function customerWithCredit(client: ManagerApi) {
     credit_limit: "1000000",
   })) as { id: string; name: string };
 }
+
+/**
+ * « Nouvelle vente » reprend le brouillon du jour (ADR 0070) : un parcours qui a besoin
+ * d'un panier vide le vide d'abord, sans dépendre de l'ordre des fichiers (ADR 0150).
+ */
+export async function startWithEmptyCart(page: Page) {
+  await page.goto("/sales/new");
+  await expect(page.getByRole("searchbox", { name: "Chercher un article" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const clear = page.getByRole("button", { name: "Vider le panier" });
+  if (await clear.isVisible()) await clear.click();
+  await expect(clear).toHaveCount(0);
+}

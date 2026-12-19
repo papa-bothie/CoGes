@@ -7891,7 +7891,18 @@ export interface components {
       photo?: components["schemas"]["ProductPhoto"] | null;
     };
     /** @enum {string} */
-    ProductUnit: "piece" | "kg" | "litre" | "carton" | "metre" | "paquet" | "sac" | "bouteille";
+    ProductUnit:
+      | "piece"
+      | "kg"
+      | "litre"
+      | "carton"
+      | "metre"
+      | "m2"
+      | "m3"
+      | "paquet"
+      | "sac"
+      | "bouteille"
+      | "seau";
     /**
      * ProductUpdate
      * @description Modification de la fiche. **Jamais** du prix : il a son propre endpoint.
@@ -9006,6 +9017,7 @@ export interface components {
       product_name: string | null;
       /** Product Description */
       product_description?: string | null;
+      product_unit?: components["schemas"]["ProductUnit"] | null;
       /** Sku */
       sku: string | null;
       /** Price Id */

@@ -48,7 +48,7 @@ THINGS: dict[str, str] = {
     "inventory_movements": "le stock",
     "customers": "un client",
     "suppliers": "un fournisseur",
-    "categories": "un rayon",
+    "categories": "une catégorie",
     "expenses": "une dépense",
     "expense_categories": "un type de dépense",
     "payments": "un paiement",

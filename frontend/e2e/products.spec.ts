@@ -14,18 +14,20 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
 }
 
-test("rayons, création d'un article, changement de prix, correction du stock", async ({ page }) => {
+test("catégories, création d'un article, changement de prix, correction du stock", async ({
+  page,
+}) => {
   const marker = crypto.randomUUID().slice(0, 6);
-  const draft = `Rayon ${marker}`;
+  const draft = `Catégorie ${marker}`;
   const shelf = `Rangée ${marker}`;
   const name = `Savon ${marker}`;
   await login(page);
 
-  // Rayons (maquette 12) : ajouter avec une couleur, renommer sur place ; un rayon vide
-  // se supprime, un rayon qui porte un article ne se supprime pas.
+  // Catégories (maquette 12) : ajouter avec une couleur, renommer sur place ; une catégorie
+  // vide se supprime, une catégorie qui porte un article ne se supprime pas.
   await page.goto("/products/categories");
-  const shelves = page.getByRole("list", { name: "Rayons" });
-  await page.getByLabel("Nouveau rayon").fill(draft);
+  const shelves = page.getByRole("list", { name: "Catégories" });
+  await page.getByLabel("Nouvelle catégorie").fill(draft);
   await page.getByRole("radio", { name: "Vert", exact: true }).click();
   await page.getByRole("button", { name: "Ajouter", exact: true }).click();
   const row = shelves.getByRole("listitem").filter({ hasText: draft });
@@ -37,7 +39,7 @@ test("rayons, création d'un article, changement de prix, correction du stock", 
   await expect(shelves.getByRole("listitem").filter({ hasText: shelf })).toBeVisible();
   await shot(page, "categories");
 
-  // Création d'un article dans ce rayon, avec son stock, puis l'écran de succès.
+  // Création d'un article dans cette catégorie, avec son stock, puis l'écran de succès.
   await page.goto("/products/new");
   await page.getByLabel("Nom de l'article").fill(name);
   await page.getByLabel("Prix de vente (F)").fill("750");

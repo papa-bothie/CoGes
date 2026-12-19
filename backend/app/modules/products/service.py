@@ -26,7 +26,7 @@ import httpx
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import cloudinary, costs, queue
+from app.core import cloudinary, costs, queue, units
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import CODE_ATTEMPTS, format_code, internal_ean13
 from app.core.config import get_settings
@@ -185,6 +185,27 @@ def get_tax_rate(session: Session, ctx: TenantContext, product_id: UUID) -> Deci
 def is_stock_tracked(session: Session, ctx: TenantContext, product_id: UUID) -> bool:
     """Le produit suit-il un stock ? Inventory s'y réfère avant tout mouvement."""
     return get_product(session, ctx, product_id).is_stock_tracked
+
+
+def assert_quantity_fits(
+    session: Session,
+    ctx: TenantContext,
+    product_id: UUID,
+    qty: Decimal,
+    *,
+    settles: bool = False,
+) -> None:
+    """Refuse « 2,5 seaux » : une unité qui se compte exige un entier (ADR 0150).
+
+    Pour les autres modules, qui saisissent une quantité. Un article supprimé depuis
+    garde son unité (un retour sur une vente ancienne la lit encore) ; `settles` laisse
+    passer la quantité qui solde un ancien reste décimal.
+    """
+    products = ProductRepository(session, ctx).by_ids_including_deleted([product_id])
+    product = products.get(product_id)
+    if product is None:
+        return
+    units.assert_fits(product.unit, qty, product_id=product_id, settles=settles)
 
 
 def assert_sellable(session: Session, ctx: TenantContext, product_id: UUID) -> CurrentPrice:
@@ -517,9 +538,20 @@ class ProductHasStockError(BusinessRuleError):
     )
 
 
+class UnitNeedsWholeStockError(BusinessRuleError):
+    """`CG073` (révision 0060, ADR 0150) : l'unité nouvelle se compte, le stock non."""
+
+    code = "unit_needs_whole_stock"
+    default_message = (
+        "Le stock de cet article n'est pas un nombre entier : corrigez-le avant de le "
+        "vendre à l'unité."
+    )
+
+
 _GUARD_ERRORS: dict[str, type[BusinessRuleError]] = {
     "CG003": StockTrackingLockedError,
     "CG004": ProductHasStockError,
+    "CG073": UnitNeedsWholeStockError,
 }
 
 

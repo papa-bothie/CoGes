@@ -191,6 +191,8 @@ class SaleItemRead(BaseModel):
     product_name: str | None
     #: Sous le nom sur le ticket, pour distinguer deux articles de même nom (ADR 0108).
     product_description: str | None = None
+    #: Pavé du téléphone et accord de l'unité sur les écrans (ADR 0150).
+    product_unit: ProductUnit | None = None
     sku: str | None
     price_id: UUID | None
     qty: Quantity

@@ -22241,9 +22241,12 @@
           "litre",
           "carton",
           "metre",
+          "m2",
+          "m3",
           "paquet",
           "sac",
-          "bouteille"
+          "bouteille",
+          "seau"
         ]
       },
       "ProductUpdate": {
@@ -25393,6 +25396,16 @@
               }
             ],
             "title": "Product Description"
+          },
+          "product_unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sku": {
             "anyOf": [

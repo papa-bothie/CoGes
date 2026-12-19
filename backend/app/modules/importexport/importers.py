@@ -84,6 +84,14 @@ _UNITS = {
     "bouteille": "bouteille",
     "bouteilles": "bouteille",
     "btl": "bouteille",
+    "m2": "m2",
+    "metre carre": "m2",
+    "metres carres": "m2",
+    "m3": "m3",
+    "metre cube": "m3",
+    "metres cubes": "m3",
+    "seau": "seau",
+    "seaux": "seau",
 }
 
 

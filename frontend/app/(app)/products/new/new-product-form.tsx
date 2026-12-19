@@ -38,13 +38,13 @@ import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatAmount } from "@/lib/format/money";
 import { labels } from "@/lib/labels";
 import { typedAmount } from "@/lib/payment-amount";
-import { qtyWithUnit } from "@/lib/units";
+import { qtyWithUnit, UNIT_ORDER } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 type Unit = Schemas["ProductUnit"];
 
-/** « Vendu par » de la maquette 09, dans son ordre. Le mètre reste sur la fiche. */
-const UNITS: readonly Unit[] = ["piece", "sac", "kg", "litre", "carton", "paquet", "bouteille"];
+/** « Vendu par » de la maquette 09, dans son ordre, puis le seau et les mesures (ADR 0150). */
+const UNITS: readonly Unit[] = UNIT_ORDER;
 
 /** Brouillon de « Nouvel article » (ADR 0101). Le rayon est revérifié par le serveur à l'envoi. */
 const DRAFT = {
@@ -566,6 +566,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
             inputLabel={intake ? t.receivingField : t.howManyField}
             rubrique="stock"
             size="grand"
+            unit={unit}
           />
         </div>
         <div className="flex-[1_1_260px]" hidden={Boolean(intake)}>
@@ -577,6 +578,7 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
             inputLabel={t.warnAtField}
             rubrique="stock"
             size="grand"
+            unit={unit}
           />
         </div>
       </div>

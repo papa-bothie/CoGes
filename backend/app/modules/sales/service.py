@@ -31,7 +31,7 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import money, vat
+from app.core import money, units, vat
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import DOCUMENT_PREFIXES, DOCUMENT_WIDTH, next_document_number
 from app.core.errors import (
@@ -632,6 +632,7 @@ def add_item(
     sale = _locked_draft(session, ctx, sale_id)
 
     price = products_service.assert_sellable(session, ctx, payload.product_id)
+    products_service.assert_quantity_fits(session, ctx, payload.product_id, payload.qty)
     _assert_in_stock(session, ctx, sale, payload.product_id, payload.qty)
     tax_rate, whole_franc = _line_tax(session, ctx, sale, payload.product_id)
 
@@ -678,6 +679,8 @@ def update_item(
     sale = _locked_draft(session, ctx, sale_id)
     item = _get_item(session, ctx, sale, item_id)
 
+    if payload.qty is not None:
+        products_service.assert_quantity_fits(session, ctx, item.product_id, payload.qty)
     if payload.qty is not None and payload.qty > item.qty:
         # Baisser reste toujours permis : seul un surplus est confronté au stock.
         _assert_in_stock(session, ctx, sale, item.product_id, payload.qty, replacing=item.id)
@@ -1568,6 +1571,7 @@ def build_item_reads(
                 product_id=item.product_id,
                 product_name=None if summary is None else summary.name,
                 product_description=None if summary is None else summary.description,
+                product_unit=None if summary is None else summary.unit,
                 sku=None if summary is None else summary.sku,
                 price_id=item.price_id,
                 qty=item.qty,
@@ -1879,6 +1883,18 @@ def create_return(
     summaries = products_service.get_summaries(
         session, ctx, [item.product_id for item in returned_items], include_deleted=True
     )
+    # Entiers pour ce qui se compte (ADR 0150) ; rendre tout le reste d'une ancienne
+    # ligne décimale reste permis. `sri_check` garde l'autorité sur le plafond.
+    already = SaleReturnItemRepository(session, ctx).returned_qty_by_item(list(requested))
+    for item in returned_items:
+        summary = summaries.get(item.product_id)
+        if summary is not None:
+            units.assert_fits(
+                summary.unit,
+                requested[item.id],
+                product_id=item.product_id,
+                settles=requested[item.id] == item.qty - already.get(item.id, Decimal("0")),
+            )
 
     # 4. En-tête. `total_refund`, `refunded_total` et `refund_status` ne sont pas
     #    fournis : les triggers `sri_totals` et `sr_status` les écrivent, et le

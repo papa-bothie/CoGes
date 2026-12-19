@@ -22,7 +22,7 @@ from uuid import UUID
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import clock, pdf_a4
+from app.core import clock, pdf_a4, units
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import DOCUMENT_PREFIXES, DOCUMENT_WIDTH, next_document_number
 from app.core.errors import BusinessRuleError, NotFoundError, constraint_name, sqlstate
@@ -355,6 +355,7 @@ def _write_lines(
     for position, line in enumerate(inputs, start=1):
         price = products_service.assert_sellable(session, ctx, line.product_id)
         summary = summaries[line.product_id]
+        units.assert_fits(summary.unit, line.qty, product_id=line.product_id)
         tax_rate, whole_franc = sales_service.quote_line_tax(
             session, ctx, line.product_id, with_vat=quote.with_vat
         )

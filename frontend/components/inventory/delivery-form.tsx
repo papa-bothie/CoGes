@@ -53,7 +53,7 @@ import { lastDeliveryPlace, placeIn, rememberDeliveryPlace, type Place } from "@
 import { typedAmount, wholeUnits } from "@/lib/payment-amount";
 import { addDays, todayIn } from "@/lib/period";
 import { productHints } from "@/lib/product-hint";
-import { qtyWithUnit } from "@/lib/units";
+import { qtyWithUnit, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 type StockLine = Schemas["StockLine"];
@@ -653,7 +653,7 @@ export function DeliveryForm({
                       onFocus={(event) => {
                         if (focusId === line.product.product_id) event.target.select();
                       }}
-                      inputMode="decimal"
+                      inputMode={quantityInputMode(line.product.unit)}
                       autoComplete="off"
                       aria-label={`${t.qty} : ${name}`}
                       value={line.qty}
