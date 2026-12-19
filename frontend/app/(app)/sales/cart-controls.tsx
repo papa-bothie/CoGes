@@ -11,13 +11,7 @@ const t = labels.sales.editor;
  * Corbeille du panier : l'icône seule, son nom pour le lecteur d'écran et la bulle au
  * survol, 48 px de côté (retouches du 19 décembre 2026, ADR 0150).
  */
-export function CartClearButton({
-  onClear,
-  disabled,
-}: {
-  onClear: () => void;
-  disabled: boolean;
-}) {
+export function CartClearButton({ onClear, disabled }: { onClear: () => void; disabled: boolean }) {
   return (
     <button
       type="button"

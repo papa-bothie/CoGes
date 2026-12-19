@@ -319,10 +319,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
           </div>
         )}
         {vatMode && (
-          <WithVatToggle
-            checked={vatChecked}
-            onCheckedChange={(value) => setWithVat(value)}
-          />
+          <WithVatToggle checked={vatChecked} onCheckedChange={(value) => setWithVat(value)} />
         )}
       </section>
 

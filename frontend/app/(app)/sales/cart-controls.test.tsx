@@ -26,9 +26,7 @@ describe("corbeille « Vider le panier »", () => {
 
 describe("case « Avec TVA »", () => {
   it("dit seulement « Avec TVA », sans explication", () => {
-    const { container } = render(
-      <WithVatToggle checked={false} onCheckedChange={vi.fn()} />,
-    );
+    const { container } = render(<WithVatToggle checked={false} onCheckedChange={vi.fn()} />);
     expect(screen.getByRole("switch", { name: "Avec TVA" })).toBeInTheDocument();
     expect(container.textContent).toBe("Avec TVA");
   });
