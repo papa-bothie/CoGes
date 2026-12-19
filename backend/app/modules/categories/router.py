@@ -92,3 +92,16 @@ def delete_category(
         tenant.session, tenant.ctx, category_id, ip_address=client_ip(request)
     )
     return CategoryRead.model_validate(category)
+
+
+@router.post("/{category_id}/restore", response_model=CategoryRead)
+def restore_category(
+    category_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("categories:delete"))],
+) -> CategoryRead:
+    """« Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante."""
+    category = service.restore_category(
+        tenant.session, tenant.ctx, category_id, ip_address=client_ip(request)
+    )
+    return CategoryRead.model_validate(category)

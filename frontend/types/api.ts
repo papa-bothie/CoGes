@@ -655,6 +655,26 @@ export interface paths {
     patch: operations["update_category_api_v1_categories__category_id__patch"];
     trace?: never;
   };
+  "/api/v1/categories/{category_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Category
+     * @description « Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.
+     */
+    post: operations["restore_category_api_v1_categories__category_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/products": {
     parameters: {
       query?: never;
@@ -854,6 +874,26 @@ export interface paths {
     patch: operations["update_customer_api_v1_customers__customer_id__patch"];
     trace?: never;
   };
+  "/api/v1/customers/{customer_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Customer
+     * @description « Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.
+     */
+    post: operations["restore_customer_api_v1_customers__customer_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/customers/{customer_id}/reminders": {
     parameters: {
       query?: never;
@@ -924,6 +964,26 @@ export interface paths {
      * @description Modifie la fiche fournisseur.
      */
     patch: operations["update_supplier_api_v1_suppliers__supplier_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/suppliers/{supplier_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Supplier
+     * @description « Annuler » juste après la suppression (ADR 0150) : la fiche redevient vivante.
+     */
+    post: operations["restore_supplier_api_v1_suppliers__supplier_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/inventory/stock": {
@@ -12220,6 +12280,37 @@ export interface operations {
       };
     };
   };
+  restore_category_api_v1_categories__category_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        category_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CategoryRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   list_products_api_v1_products_get: {
     parameters: {
       query?: {
@@ -12723,6 +12814,37 @@ export interface operations {
       };
     };
   };
+  restore_customer_api_v1_customers__customer_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        customer_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CustomerRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   record_reminder_api_v1_customers__customer_id__reminders_post: {
     parameters: {
       query?: never;
@@ -12896,6 +13018,37 @@ export interface operations {
         "application/json": components["schemas"]["SupplierUpdate"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupplierRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_supplier_api_v1_suppliers__supplier_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        supplier_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

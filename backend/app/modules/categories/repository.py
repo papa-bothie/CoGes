@@ -40,6 +40,12 @@ class CategoryRepository(TenantRepository[Category]):
             conditions.append(Category.parent_id == parent_id)
         return conditions
 
+    def get_for_restore(self, category_id: UUID) -> Category | None:
+        """La ligne du tenant, supprimée ou non, verrouillée (« Annuler », ADR 0150)."""
+        return self.session.execute(
+            self._select().where(Category.id == category_id).with_for_update()
+        ).scalar_one_or_none()
+
     def get_live(self, category_id: UUID) -> Category | None:
         """Catégorie non supprimée du tenant courant."""
         stmt = self._live().where(Category.id == category_id)

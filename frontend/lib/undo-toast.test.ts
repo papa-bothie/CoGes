@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => ({ success: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(calls.success, { dismiss: calls.dismiss }) }));
 
-import { showUndo, UNDO_DURATION_MS, UNDO_TOAST_ID } from "./undo-toast";
+import { insertAt, showUndo, UNDO_DURATION_MS, UNDO_TOAST_ID } from "./undo-toast";
 
 beforeEach(() => {
   calls.success.mockClear();
@@ -23,5 +23,13 @@ describe("showUndo", () => {
     options.action.onClick();
     options.action.onClick();
     expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("insertAt", () => {
+  it("remet l'élément à sa place, même si la liste a changé entre-temps", () => {
+    expect(insertAt(["a", "c"], 1, "b")).toEqual(["a", "b", "c"]);
+    expect(insertAt(["a"], 5, "z")).toEqual(["a", "z"]);
+    expect(insertAt([], 0, "a")).toEqual(["a"]);
   });
 });

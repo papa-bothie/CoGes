@@ -428,6 +428,10 @@ def sentence(names: _Names, log: AuditLogRead) -> str:
     built = special[table]() if table in special else None
     if built:
         return built
+    if log.action == "update" and _side(log, "after").get("restored"):
+        # « Annuler » juste après une suppression (ADR 0150).
+        name = str(_side(log, "after").get("name") or "").strip()
+        return f"{who} a remis {THINGS.get(table, 'une donnée')}" + (f" « {name} »" if name else "")
     verb = GENERIC_VERBS.get(log.action, "a modifié")
     return f"{who} {verb} {THINGS.get(table, 'une donnée')}"
 

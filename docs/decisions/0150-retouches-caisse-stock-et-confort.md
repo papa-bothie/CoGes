@@ -234,3 +234,46 @@ d'articles ni le total en choisissant.
 - Tests : `search-list.test.tsx` (accents, aucun résultat, clavier, Échap, choix marqué,
   serveur), e2e `recherche-listes.spec.ts` (fournisseur de la livraison et catégorie de
   « Nouvel article » au-delà de 10, 360 px, axe).
+
+## E — « Annuler » après une suppression
+
+### Inventaire des suppressions (18 décembre 2026)
+
+| Écran | Geste | Confirmation avant | Après ce lot |
+|---|---|---|---|
+| Vendre | retirer une ligne, vider le panier | aucune | « Annuler » 6 s (bloc P, `items/restore`) |
+| Livraison en cours | retirer une ligne (croix) | aucune | « Annuler » 6 s, ligne remise à sa place avec quantité et prix (état de l'écran) |
+| Devis en cours | retirer une ligne (corbeille) | aucune | « Annuler » 6 s, ligne remise à sa place (état de l'écran) |
+| Retour en cours | — | — | aucune ligne ne se retire : la quantité rendue se met à 0 ; inchangé |
+| Catégories | supprimer une catégorie vide | fenêtre « Supprimer la catégorie ? » | **sans fenêtre**, « Annuler » 6 s (`POST /categories/{id}/restore`) ; une catégorie avec des articles ou des sous-catégories reste non supprimable (bouton inactif) |
+| Clients, fournisseurs | — | — | aucun écran ne les supprime ; `DELETE` existe côté serveur, et `POST /{customers,suppliers}/{id}/restore` l'accompagne pour un écran futur |
+| Fiche article | supprimer l'article | fenêtre, refus si du stock reste (`CG004`) | inchangé : l'article porte un historique de ventes et de stock |
+| Fiche article, Réglages | retirer la photo, le logo | aucune | inchangé (le fichier est effacé chez l'hébergeur, rien à remettre exactement) |
+| Personnes | retirer un rôle, couper l'accès | fenêtre | inchangé (droits, ADR 0099) |
+| Caisse | annuler un encaissement | fenêtre + raison | inchangé (argent) |
+| Ventes | annuler, corriger une vente | fenêtre + motif | inchangé (argent, historique) |
+| Dettes | abandonner une dette | fenêtre + motif | inchangé (argent) |
+| Stock | annuler un mouvement manuel | fenêtre | inchangé (historique) |
+
+### Décision
+- Un seul message : `lib/undo-toast.ts` (`showUndo`, identifiant `coges-undo`, 6 s, joué
+  une fois), pour le panier et pour ces écrans ; un nouveau message remplace le précédent,
+  la suppression d'avant reste faite. `insertAt` remet une ligne tenue à l'écran à sa place.
+- Serveur : `POST /api/v1/{categories,customers,suppliers}/{id}/restore`, même droit que
+  la suppression (`*:delete`), `deleted_at` remis à `NULL` sous verrou, audit critique
+  (`update` avec `restored: true`, phrase « a remis une catégorie « Épices » » dans
+  l'historique). Déjà vivante : rendue telle quelle (second appui, sans audit). Plus de
+  10 minutes après la suppression (`app/core/restore.py`, heure réelle comme la
+  suppression) : 409 `restore_window_closed`. Nom (catégorie) ou code (client,
+  fournisseur) repris entre-temps : l'index unique des lignes vivantes refuse, 409
+  `restore_conflict`, rien n'est remis. Sous-catégorie dont la catégorie au-dessus a été
+  supprimée : 409 `category_parent_deleted`. Autre entreprise : 404.
+- Ce qui touche l'argent ou l'historique garde sa fenêtre et son motif ; aucune règle ne
+  change.
+
+### Conséquences
+- Tests : `test_restore_deleted.py` (remise et phrase du journal, second appui, 10 minutes,
+  nom et code repris, catégorie au-dessus, même droit, autre entreprise), registres
+  (échec au COMMIT, routes croisées), Vitest (`categories-view`, `delivery-form`,
+  `undo-toast`), e2e `annuler-suppression.spec.ts` (catégorie annulée puis supprimée pour
+  de bon après rechargement, ligne de livraison, 360 px, axe).

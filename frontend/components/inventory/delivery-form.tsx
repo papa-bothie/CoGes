@@ -50,6 +50,7 @@ import {
 import { draftOneOf, draftString } from "@/lib/drafts";
 import { formatAmount } from "@/lib/format";
 import { labels } from "@/lib/labels";
+import { insertAt, showUndo } from "@/lib/undo-toast";
 import { lastDeliveryPlace, placeIn, rememberDeliveryPlace, type Place } from "@/lib/locations";
 import { typedAmount, wholeUnits } from "@/lib/payment-amount";
 import { addDays, todayIn } from "@/lib/period";
@@ -717,7 +718,14 @@ export function DeliveryForm({
                   <button
                     type="button"
                     aria-label={t.remove(name)}
-                    onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                    onClick={() => {
+                      const removed = line;
+                      setLines((current) => current.filter((_, i) => i !== index));
+                      showUndo({
+                        message: labels.kit.lineRemoved,
+                        onUndo: () => setLines((current) => insertAt(current, index, removed)),
+                      });
+                    }}
                     className="flex size-12 items-center justify-center rounded-touche border-2 border-input bg-card text-depenses-encre outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     <X className="size-[22px]" aria-hidden />
