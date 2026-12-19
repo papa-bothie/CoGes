@@ -109,3 +109,15 @@ facture passent par trois jetons, `facture-accent`, `facture-accent-clair` et
 Règle testée : aucune surface remplie sous une luminance de 0,80 (hors logo et texte), dans
 la vue comme dans le PDF. La disposition de l'amendement du 2026-11-05 ne change pas ; le
 ticket et le bon de retour non plus. Détails, tests et captures : ADR 0130.
+
+## Amendement du 2026-12-19 : l'unité sur le ticket, la facture et le devis (prompt 50)
+Avec les m², m³ et seaux (ADR 0150), « 12,5 x 1 000 » ne dit plus ce qui est vendu. Le
+ticket, la facture A4 et le devis écrivent la quantité **avec son unité accordée** :
+« 12,5 m² x 1 000 », « 3 seaux x 2 500 », « 2 kg x 1 200 » sur le ticket, « 12,5 m² » dans
+la colonne Qté de la facture et du devis. **La pièce garde la quantité seule** (« 4 x
+1 500 », « 4 ») : c'est le cas courant, le mot n'apprend rien. Une seule règle, à l'écran
+(`documentQty`, `frontend/lib/units.ts`) et dans les PDF (`document_qty`,
+`app/core/display.py`, colonne Qté de `pdf_a4`). Le bon de livraison et le bon de retour ne
+changent pas. Tests : Vitest (`units.test.ts`, `receipt-view.test.tsx`,
+`print-and-discount.test.tsx`), pypdf (`test_receipt_pdf.py` ticket et A4,
+`test_quotes.py`, `test_whole_units.py`).

@@ -18,7 +18,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Flowable, KeepTogether, Spacer, Table, TableStyle
 
 from app.core import pdf
-from app.core.display import amount, qty_with_unit
+from app.core.display import amount, document_qty, qty_with_unit
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,11 +500,11 @@ def _lines_table(
         if document.show_prices:
             row += [
                 pdf.para(pdf.text(amount(line.unit_price or Decimal(0), cur)), right),
-                pdf.para(pdf.text(qty_with_unit(line.qty, line.unit)), right),
+                pdf.para(pdf.text(document_qty(line.qty, line.unit)), right),
                 pdf.para(pdf.text(amount(line.line_total or Decimal(0), cur)), right),
             ]
         else:
-            row.append(pdf.para(pdf.text(qty_with_unit(line.qty, line.unit)), right))
+            row.append(pdf.para(pdf.text(document_qty(line.qty, line.unit)), right))
         rows.append(row)
     return Table(
         rows,

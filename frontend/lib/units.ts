@@ -56,6 +56,15 @@ export function qtyWithUnit(value: string, unit: string): string {
 }
 
 /**
+ * Quantité d'une ligne de ticket, de facture ou de devis (ADR 0112, prompt 50) : « 12,5 m² »,
+ * « 3 seaux », « 2 kg » ; la pièce garde la quantité seule (« 4 »). Même règle que les PDF
+ * du serveur (`document_qty` de `backend/app/core/display.py`).
+ */
+export function documentQty(value: string, unit: string): string {
+  return !unit || unit === "piece" ? formatQty(value) : qtyWithUnit(value, unit);
+}
+
+/**
  * Numéro d'une pièce tel que la maquette v2 le montre : « Vente n° 1044 » pour V-001044. Le
  * numéro complet reste celui de l'API, des exports et de la recherche (qui accepte les deux).
  */

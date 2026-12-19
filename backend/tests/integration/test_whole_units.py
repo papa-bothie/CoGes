@@ -118,7 +118,7 @@ def test_tiles_sell_by_the_square_metre_with_decimals(
         return _pdf_text(pdf.content)
 
     assert "12,5 m²" in receipt("a4")
-    assert "12,5 x 1 000" in receipt("ticket")
+    assert "12,5 m² x 1 000" in receipt("ticket")
 
 
 def test_a_cubic_metre_also_takes_decimals(

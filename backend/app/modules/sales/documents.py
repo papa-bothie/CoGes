@@ -23,7 +23,14 @@ from reportlab.platypus import (
 )
 
 from app.core import pdf, pdf_a4, vat
-from app.core.display import PAYMENT_METHODS, amount, amount_in_words, figure, qty
+from app.core.display import (
+    PAYMENT_METHODS,
+    amount,
+    amount_in_words,
+    document_qty,
+    figure,
+    qty,
+)
 from app.modules.sales.schemas import ReceiptCompany, ReceiptRead, SaleReturnDetail
 
 MONTHS = [
@@ -348,7 +355,7 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
         story.append(pdf.para(pdf.text(line.name), plain))
         story.append(
             ticket_row(
-                f"{qty(line.qty)} x {figure(line.unit_price)}",
+                f"{document_qty(line.qty, line.unit)} x {figure(line.unit_price)}",
                 figure(line.line_total),
                 indent=True,
             )

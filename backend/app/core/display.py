@@ -62,6 +62,12 @@ def qty_with_unit(value: Decimal, unit: str) -> str:
     return f"{qty(value)} {word}".rstrip()
 
 
+def document_qty(value: Decimal, unit: str) -> str:
+    """Quantité d'une ligne de ticket, de facture ou de devis (ADR 0112, prompt 50) :
+    « 12,5 m² », « 3 seaux », « 2 kg » ; la pièce garde la quantité seule (« 4 »)."""
+    return qty(value) if unit in ("", "piece") else qty_with_unit(value, unit)
+
+
 # --------------------------------------------------------------- pièces imprimées
 # Formats du reçu à l'écran (`frontend/lib/format/money.ts`), repris par les PDF du
 # serveur (ADR 0113) : « 87 500 F », espace insécable pleine entre les milliers.

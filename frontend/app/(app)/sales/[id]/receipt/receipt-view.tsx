@@ -17,12 +17,11 @@ import {
   formatDateLong,
   formatDateTime,
   formatFigure,
-  formatQty,
 } from "@/lib/format";
 import { customerNumbers, minus, vatRecap } from "@/lib/vat";
 import { labels } from "@/lib/labels";
 import { amountInWords } from "@/lib/number-words";
-import { displayNumber, qtyWithUnit } from "@/lib/units";
+import { displayNumber, documentQty } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { pdfFromResponse } from "@/lib/pdf-share";
 import { receiptText, whatsappLink } from "@/lib/whatsapp";
@@ -217,7 +216,7 @@ function Ticket({
         <div key={line.product_id} data-testid="ticket-line">
           <div>{line.name}</div>
           <ReceiptRow
-            left={`  ${formatQty(line.qty)} x ${formatFigure(line.unit_price, currency)}`}
+            left={`  ${documentQty(line.qty, line.unit)} x ${formatFigure(line.unit_price, currency)}`}
             right={formatFigure(line.line_total, currency)}
           />
           {positive(line.discount) && (
@@ -472,7 +471,7 @@ function Invoice({
                   )}
                 </td>
                 <td className={amount}>{formatAmount(line.unit_price, currency)}</td>
-                <td className={amount}>{qtyWithUnit(line.qty, line.unit)}</td>
+                <td className={amount}>{documentQty(line.qty, line.unit)}</td>
                 <td className={amount}>
                   {formatAmount(
                     // « Avec TVA » : la colonne est hors taxe, la TVA vient au récapitulatif.

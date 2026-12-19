@@ -978,3 +978,20 @@ def test_new_sale_does_not_resume_a_quote_draft(api_client: TestClient, token: s
 
     assert sale_id in drafts("true")
     assert sale_id not in drafts("false")
+
+
+def test_the_quote_pdf_prints_the_unit_except_for_the_piece(
+    api_client: TestClient, token: str
+) -> None:
+    """« 12,5 m² », « 3 seaux », « 2 kg » sur le devis ; la pièce : la quantité seule."""
+    lines = [
+        {"product_id": _make_product(api_client, token, unit=unit), "qty": qty}
+        for unit, qty in (("m2", "12.5"), ("seau", "3"), ("kg", "2"), ("piece", "4"))
+    ]
+    quote = _quote(api_client, token, lines)
+    response = api_client.get(f"/api/v1/quotes/{quote['id']}/pdf", headers=auth_headers(token))
+    assert response.status_code == 200
+    text_content = _pdf_text(response.content).replace(" ", " ").replace(" ", " ")
+    for printed in ("12,5 m²", "3 seaux", "2 kg"):
+        assert printed in text_content, (printed, text_content)
+    assert "pièce" not in text_content

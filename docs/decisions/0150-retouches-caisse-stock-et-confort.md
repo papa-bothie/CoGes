@@ -113,7 +113,10 @@ des accents (« cafe » ne trouvait pas « Café Touba »).
 
 ### Décision
 - **Révision 0061** : fonction SQL `fold_text(text)` IMMUTABLE STRICT (minuscules et
-  `translate` des 53 lettres accentuées du français et de ses voisines), et trois index
+  `translate` des 53 lettres accentuées du français et de ses voisines ; œ, Œ, æ et Æ
+  écrits en deux lettres par `replace`, car `translate` ne rend qu'une lettre pour une :
+  « coeur » trouve « Cœur », ajouté le 19 décembre 2026 dans la 0061, déployée nulle part),
+  et trois index
   trigramme `*_name_fold_trgm` sur `fold_text(name)` (articles, clients, fournisseurs). Pas
   d'extension `unaccent` : rien à créer sur Neon ni sur le sur-site. Ajouts seuls : les
   index sur `name` restent pour la version d'avant pendant le déploiement.
@@ -320,6 +323,22 @@ son cache, ni ses tests. Ordre de fusion : N → F → S → P → R → E → Z
   recherche du serveur est approchée (trigrammes) : « Aucun résultat » se vérifie avec un
   mot sans rien en commun, et « Chargement… » (option inactive) n'est jamais compté comme
   un résultat.
+
+### Compléments du 19 décembre 2026 (avant la fusion)
+- **L'unité sur le ticket, la facture et le devis**, sauf la pièce : « 12,5 m² », « 3
+  seaux », « 2 kg », à l'écran et dans les PDF (amendement de l'ADR 0112).
+- **Test TVA instable : la cause.** `tva-client-entreprise` ouvrait « Nouvelle vente » sans
+  vider le panier : le brouillon du jour que `panier` laissait (trois lignes) s'ajoutait à
+  la vente, et le total HT valait 26 700 F au lieu de 10 000 F. Seul, le test passait
+  toujours. Chaque parcours prépare et rend maintenant ses données : `startWithEmptyCart`
+  vide les brouillons **par l'API** puis attend le panier vide à l'écran (plus de
+  `networkidle` ni de `isVisible()` qui courait avec le chargement du brouillon), le
+  parcours TVA s'en sert, `panier` et `tva-client-entreprise` vident leurs brouillons après
+  eux (`afterEach`). Le mode TVA reste posé puis remis par le parcours TVA seul.
+- **Barre du panier.** Le parcours `panier` comptait sur la rangée « Les plus vendus » pour
+  pousser le panier sous l'écran ; sans elle, le panier était visible et la barre cachée,
+  comme voulu. Le parcours crée ses propres articles (13 au même marqueur) pour que la
+  grille pousse le panier sous l'écran, quel que soit le catalogue.
 
 ### Vérifications
 - Suite backend complète sur le haut de la pile : seuls les 5 échecs connus dus au `.env`
