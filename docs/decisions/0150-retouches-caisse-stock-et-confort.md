@@ -350,6 +350,12 @@ son cache, ni ses tests. Ordre de fusion : N → F → S → P → R → E → Z
   une sous-chaîne ; sur une base neuve, les « Premiers pas » disent « suivre ce qu'on vous
   doit » : le parcours échouait tant qu'aucun autre n'avait créé d'article. Libellés
   exacts.
+- **Vente reprise au retour par « Vendre ».** Après un premier article (brouillon créé),
+  aller ailleurs puis revenir par « Vendre » remontait l'écran avec la liste des
+  brouillons gardée en cache, qui disait encore « aucun » : panier neuf, vente en cours
+  perdue de vue (vu une fois sur cinq par le parcours `drafts`). `useTodayDraft`
+  (`hooks/use-today-draft.ts`) ne décide que sur une réponse lue après l'ouverture de
+  l'écran.
 
 ### Vérifications
 - Suite backend complète sur le haut de la pile : seuls les 5 échecs connus dus au `.env`

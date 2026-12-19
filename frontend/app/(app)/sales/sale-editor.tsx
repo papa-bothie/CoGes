@@ -24,6 +24,7 @@ import { useDraft } from "@/hooks/use-draft";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
+import { useTodayDraft } from "@/hooks/use-today-draft";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
 import { useIdempotencyKey } from "@/lib/api/idempotency";
@@ -33,7 +34,7 @@ import { useStockFor } from "@/lib/api/queries/stock";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, toInputDecimal } from "@/lib/decimal";
 import { formatAmount, formatFigure, formatQty } from "@/lib/format";
-import { dayEndIso, dayStartIso } from "@/lib/format/zoned";
+import { dayEndIso } from "@/lib/format/zoned";
 import { showUndo } from "@/lib/undo-toast";
 import { labels } from "@/lib/labels";
 import { placeQty, reserveOfferFrom, type ReserveOffer } from "@/lib/locations";
@@ -55,7 +56,6 @@ import {
   splitTotal,
   type SplitLine,
 } from "@/lib/payment-split";
-import { todayIn } from "@/lib/period";
 import { displayNumber } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -158,36 +158,15 @@ export function SaleEditor({
   // « Nouvelle vente » reprend le brouillon du jour de la même personne : un panier
   // interrompu (coupure, mauvais clic) n'est pas perdu. Une seule fois, à l'ouverture.
   const [resuming, setResuming] = useState(!initialId);
-  const resume = useQuery({
-    queryKey: queryKeys.sales.list({ resume: true, timeZone }),
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/v1/sales", {
-          params: {
-            query: {
-              status: "draft",
-              mine: true,
-              // Le brouillon d'un devis se rouvre depuis le devis, jamais par « Nouvelle vente ».
-              from_quote: false,
-              date_from: dayStartIso(todayIn(timeZone), timeZone) ?? undefined,
-              page_size: 1,
-            },
-          },
-        }),
-      ),
-    enabled: resuming && Boolean(me),
-    staleTime: 0,
-  });
+  const today = useTodayDraft({ enabled: resuming && Boolean(me), timeZone });
   const [resumedId, setResumedId] = useState<string | null>(null);
-  if (resuming && resume.data) {
+  if (resuming && today.settled) {
     setResuming(false);
-    const draft = resume.data.items[0];
-    if (draft && !saleId) {
-      setSaleId(draft.id);
-      setResumedId(draft.id);
+    if (today.draftId && !saleId) {
+      setSaleId(today.draftId);
+      setResumedId(today.draftId);
     }
   }
-  if (resuming && resume.isError) setResuming(false);
   // L'URL suit le brouillon repris, hors du rendu : le routeur de Next écoute l'historique.
   useEffect(() => {
     if (resumedId) window.history.replaceState(null, "", `/sales/${resumedId}/edit`);
