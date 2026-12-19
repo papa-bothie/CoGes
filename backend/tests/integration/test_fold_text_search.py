@@ -37,9 +37,26 @@ def _names(client: TestClient, token: str, path: str, search: str) -> list[str]:
 def test_fold_text_in_database(owner_engine: Engine) -> None:
     with owner_engine.connect() as connection:
         folded = connection.execute(
-            text("SELECT fold_text('Café ÉPICÉ Noël Ça Où'), fold_text(NULL)")
+            text(
+                "SELECT fold_text('Café ÉPICÉ Noël Ça Où'), fold_text(NULL), "
+                "fold_text('Cœur ŒUF Ætna ex æquo')"
+            )
         ).one()
-    assert folded == ("cafe epice noel ca ou", None)
+    assert folded == ("cafe epice noel ca ou", None, "coeur oeuf aetna ex aequo")
+
+
+def test_coeur_finds_coeur_with_ligature(api_client: TestClient, token: str) -> None:
+    """« coeur » trouve « Cœur » : œ et æ s'écrivent en deux lettres (ADR 0150)."""
+    marker = uuid4().hex[:6]
+    name = f"Cœur de palmier {marker}"
+    created = api_client.post(
+        "/api/v1/products",
+        headers=auth_headers(token),
+        json={"name": name, "unit_price": "900", "unit": "piece"},
+    )
+    assert created.status_code == 201, created.text
+    for typed in (f"coeur {marker}", f"COEUR de palmier {marker}", f"cœur {marker}"):
+        assert name in _names(api_client, token, "/api/v1/products", typed), typed
 
 
 def test_product_found_without_accent(api_client: TestClient, token: str) -> None:

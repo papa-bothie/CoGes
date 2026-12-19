@@ -53,9 +53,16 @@ def _escape_like(term: str) -> str:
     return escaped
 
 
+#: Les ligatures de la révision 0061, en deux lettres.
+_LIGATURES = (("œ", "oe"), ("Œ", "OE"), ("æ", "ae"), ("Æ", "AE"))
+
+
 def fold_text(value: str) -> str:
     """Le même pliage que la fonction SQL `fold_text()` (révision 0061), en Python :
-    accents ôtés, minuscules, espaces réduits. Sert aux tris faits en mémoire."""
+    accents ôtés, œ et æ en deux lettres, minuscules, espaces réduits. Sert aux tris faits
+    en mémoire."""
+    for ligature, letters in _LIGATURES:
+        value = value.replace(ligature, letters)
     decomposed = unicodedata.normalize("NFD", value)
     plain = "".join(char for char in decomposed if not unicodedata.combining(char))
     return " ".join(plain.lower().split())

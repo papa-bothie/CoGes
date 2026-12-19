@@ -74,4 +74,7 @@ def test_python_fold_text_matches_sql_translation() -> None:
     spec.loader.exec_module(revision)
     for accented, bare in zip(revision._ACCENTED, revision._PLAIN, strict=True):
         assert fold_text(accented) == bare.lower(), accented
+    for ligature, letters in revision._LIGATURES:
+        assert fold_text(ligature) == letters.lower(), ligature
     assert fold_text("  Café   ÉPICÉ ") == "cafe epice"
+    assert fold_text("Cœur de bœuf ÆTHER") == "coeur de boeuf aether"

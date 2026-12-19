@@ -1,10 +1,15 @@
 /**
- * Texte ramené à ce qu'on cherche : sans accent, sans majuscule, espaces réduits. « Café »,
- * « CAFE » et « cafe » se valent (ADR 0150). Pour les listes courtes filtrées à l'écran ;
+ * Texte ramené à ce qu'on cherche : sans accent, œ et æ en deux lettres, sans majuscule,
+ * espaces réduits. « Café », « CAFE » et « cafe » se valent, « coeur » trouve « Cœur »
+ * (ADR 0150). Pour les listes courtes filtrées à l'écran ;
  * les listes paginées cherchent sur le serveur.
  */
 export function foldText(value: string): string {
   return value
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "OE")
+    .replace(/æ/g, "ae")
+    .replace(/Æ/g, "AE")
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
