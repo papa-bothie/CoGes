@@ -13,7 +13,6 @@ import { CustomerPicker, type PickedCustomer } from "@/components/sales/customer
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { ToggleSwitch } from "@/components/kit/toggle-switch";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
@@ -24,6 +23,8 @@ import { labels } from "@/lib/labels";
 import { insertAt, showUndo } from "@/lib/undo-toast";
 import { displayNumber, quantityInputMode } from "@/lib/units";
 import { cn } from "@/lib/utils";
+
+import { WithVatToggle } from "../cart-controls";
 
 type QuoteDetail = Schemas["QuoteDetail"];
 type Product = Schemas["ProductRead"];
@@ -318,9 +319,7 @@ export function QuoteEditor({ quoteId }: { quoteId?: string }) {
           </div>
         )}
         {vatMode && (
-          <ToggleSwitch
-            label={labels.vat.withVat}
-            description={labels.vat.quoteWithVatHint}
+          <WithVatToggle
             checked={vatChecked}
             onCheckedChange={(value) => setWithVat(value)}
           />

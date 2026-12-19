@@ -1,7 +1,7 @@
 "use client";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Trash2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +14,6 @@ import { PaymentMethodChips } from "@/components/kit/payment-method-chips";
 import { PaymentSplit } from "@/components/kit/payment-split";
 import { CustomerPicker, type PickedCustomer } from "@/components/sales/customer-picker";
 import { VatRecap } from "@/components/sales/vat-recap";
-import { ToggleSwitch } from "@/components/kit/toggle-switch";
 import { RecentSales } from "@/components/sales/recent-sales";
 import { DraftBanner } from "@/components/draft-banner";
 import { Button } from "@/components/ui/button";
@@ -64,6 +63,7 @@ import { SaleSuccess } from "./sale-success";
 import { capText, ProductGrid } from "./product-grid";
 import { ReserveOfferAction } from "./reserve-offer";
 import { CartBar } from "./cart-bar";
+import { CartClearButton, WithVatToggle } from "./cart-controls";
 import { TicketLine, type LineChange } from "./ticket-line";
 
 type SaleDetail = Schemas["SaleDetail"];
@@ -762,15 +762,10 @@ export function SaleEditor({
             <div className="mb-1 flex items-center justify-between gap-2">
               <p className="text-libelle">{t.cart}</p>
               {items.length > 0 && saleId && (
-                <button
-                  type="button"
-                  onClick={() => clearCart.mutate(saleId)}
+                <CartClearButton
+                  onClear={() => clearCart.mutate(saleId)}
                   disabled={clearCart.isPending || confirm.isPending}
-                  className="inline-flex min-h-cible items-center gap-2 rounded-touche px-3 font-bold text-danger-ink outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Trash2 className="size-5" aria-hidden />
-                  {t.clearCart}
-                </button>
+                />
               )}
             </div>
             {loadingDraft ? (
@@ -841,9 +836,7 @@ export function SaleEditor({
           </div>
 
           {vatMode && (
-            <ToggleSwitch
-              label={labels.vat.withVat}
-              description={labels.vat.withVatHint}
+            <WithVatToggle
               checked={Boolean(data?.with_vat)}
               disabled={setWithVat.isPending || loadingDraft}
               onCheckedChange={(value) => setWithVat.mutate(value)}

@@ -61,7 +61,7 @@ test("retirer, vider, « Annuler » : tout revient, dans le même ordre", async 
   await page.getByRole("button", { name: "Client fidèle" }).click();
   await page.getByRole("button", { name: "Appliquer ce prix" }).click();
   await expect(page.getByText("Client fidèle")).toBeVisible();
-  await page.getByRole("button", { name: "Faire une remise" }).last().click();
+  await page.getByRole("button", { name: "Remise", exact: true }).last().click();
   const discount = page.getByLabel(`Remise sur ${soap!.name} en francs`);
   await discount.fill("300");
   await discount.press("Enter");

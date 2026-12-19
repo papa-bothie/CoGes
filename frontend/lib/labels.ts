@@ -9,8 +9,6 @@ export const labels = {
   /** TVA par client entreprise (ADR 0147). */
   vat: {
     withVat: "Avec TVA",
-    withVatHint: "Prix affichés hors taxe : la TVA s'ajoute pour cette vente.",
-    quoteWithVatHint: "Prix affichés hors taxe : la TVA s'ajoute sur ce devis.",
     totalTtc: "Total TTC",
     customerBox: "Facturer avec TVA (client entreprise)",
     customerBoxHint: "Ses ventes sont hors taxe, la TVA s'ajoute au prix affiché.",
@@ -565,7 +563,6 @@ export const labels = {
       cart: "Panier",
       emptyCart: "Touchez un article pour l'ajouter",
       // Retirer, vider, « Annuler » et barre du téléphone (prompt 50, bloc P, ADR 0150).
-      remove: "Retirer",
       removeLine: (name: string) => `Retirer ${name}`,
       clearCart: "Vider le panier",
       lineRemoved: "Article retiré",
@@ -577,7 +574,7 @@ export const labels = {
       unitPrice: (price: string) => `${price} l'unité`,
       decrease: (name: string) => `Enlever un ${name}`,
       increase: (name: string) => `Ajouter un ${name}`,
-      discountOpen: "Faire une remise",
+      discountOpen: "Remise",
       discountSet: (amount: string) => `Remise de ${amount}`,
       discount: "Remise",
       discountAria: (name: string) => `Remise sur ${name} en francs`,
