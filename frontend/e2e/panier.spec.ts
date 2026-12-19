@@ -1,7 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { E2E, loginThroughUi, managerApi, startWithEmptyCart, stockedProduct } from "./fixtures";
+import {
+  E2E,
+  emptyMyDrafts,
+  loginThroughUi,
+  managerApi,
+  startWithEmptyCart,
+  stockedProduct,
+} from "./fixtures";
 
 /**
  * Panier : croix, corbeille, « Annuler », barre du téléphone (prompt 50, bloc P, ADR 0150).
@@ -9,6 +16,11 @@ import { E2E, loginThroughUi, managerApi, startWithEmptyCart, stockedProduct } f
  * son motif, remise, même ordre) ; la barre ne cache jamais « Encaisser ».
  */
 test.describe.configure({ timeout: 150_000 });
+
+// Le panier laissé rempli serait repris par la vente suivante (ADR 0070) : il est rendu vide.
+test.afterEach(async ({ request }) => {
+  await emptyMyDrafts(request);
+});
 
 async function login(page: Page) {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -46,9 +58,16 @@ test("retirer, vider, « Annuler » : tout revient, dans le même ordre", async 
     ),
   );
   const names = [rice!.name, oil!.name, soap!.name];
+  // Assez d'articles du même marqueur pour que la grille pousse le panier sous l'écran de
+  // 800 px : la barre a alors une raison d'être, quel que soit le reste du catalogue.
+  await Promise.all(
+    Array.from({ length: 10 }, (_, index) =>
+      stockedProduct(client, { stock: "5", price: "500", name: `Sucre panier ${marker} ${index}` }),
+    ),
+  );
 
   await login(page);
-  await startWithEmptyCart(page);
+  await startWithEmptyCart(page, request);
   for (const name of names) await add(page, name);
 
   // Riz à 5, huile au prix changé avec un motif, savon avec une remise.
@@ -61,13 +80,16 @@ test("retirer, vider, « Annuler » : tout revient, dans le même ordre", async 
   await page.getByRole("button", { name: "Client fidèle" }).click();
   await page.getByRole("button", { name: "Appliquer ce prix" }).click();
   await expect(page.getByText("Client fidèle")).toBeVisible();
-  await page.getByRole("button", { name: "Faire une remise" }).last().click();
+  await page.getByRole("button", { name: "Remise", exact: true }).last().click();
   const discount = page.getByLabel(`Remise sur ${soap!.name} en francs`);
   await discount.fill("300");
   await discount.press("Enter");
   await expect(page.getByRole("button", { name: /Remise de 300/ })).toBeVisible();
 
-  // La barre du téléphone : visible tant que le panier n'est pas à l'écran.
+  // La barre du téléphone : visible tant que le panier n'est pas à l'écran. La recherche du
+  // marqueur montre les 13 articles du parcours, le panier passe sous la grille.
+  await page.getByRole("searchbox", { name: "Chercher un article" }).fill(`panier ${marker}`);
+  await expect(page.getByRole("button", { name: /^Ajouter Sucre panier/ })).toHaveCount(10);
   await page.evaluate(() => window.scrollTo(0, 0));
   const bar = page.getByRole("region", { name: "Panier" });
   await expect(bar).toContainText("3 articles");

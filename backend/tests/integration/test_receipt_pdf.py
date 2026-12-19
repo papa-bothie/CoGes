@@ -654,3 +654,35 @@ def test_the_invoice_structure_survives_grey_printing(api_client: TestClient, ma
     # et du total : cinq au moins.
     assert strokes >= 5, strokes
     assert _luminance(rule) < 0.25, "un filet qui reste visible en gris"  # type: ignore[arg-type]
+
+
+def _mixed_units_sale(client: TestClient, token: str) -> str:
+    """12,5 m² de carreaux, 3 seaux de peinture, 2 kg de clous, 4 pièces : confirmée."""
+    sale_id = _post(client, token, "/api/v1/sales", {})["id"]
+    for name, unit, qty_ in (
+        ("Carreau gris", "m2", "12.5"),
+        ("Peinture blanche", "seau", "3"),
+        ("Clous", "kg", "2"),
+        ("Robinet", "piece", "4"),
+    ):
+        product = _product(client, token, name=f"{name} {uuid4().hex[:4]}", unit=unit)
+        _post(client, token, f"/api/v1/sales/{sale_id}/items", {"product_id": product, "qty": qty_})
+    total = client.get(f"/api/v1/sales/{sale_id}", headers=auth_headers(token)).json()["total"]
+    _post(
+        client, token, f"/api/v1/sales/{sale_id}/confirm", {"paid_amount": total, "method": "cash"}
+    )
+    return sale_id
+
+
+@pytest.mark.parametrize("paper", ["ticket", "a4"])
+def test_the_unit_is_printed_except_for_the_piece(
+    api_client: TestClient, manager: str, paper: str
+) -> None:
+    """« 12,5 m² », « 3 seaux », « 2 kg » ; la pièce garde la quantité seule (ADR 0112)."""
+    sale_id = _mixed_units_sale(api_client, manager)
+    response = _pdf(api_client, manager, f"/api/v1/sales/{sale_id}/receipt/pdf", format=paper)
+    assert response.status_code == 200, response.text
+    _, text = _read(response.content)
+    for printed in ("12,5 m²", "3 seaux", "2 kg"):
+        assert printed in text, (paper, printed, text)
+    assert "pièce" not in text, (paper, text)

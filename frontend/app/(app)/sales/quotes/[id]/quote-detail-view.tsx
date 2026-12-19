@@ -32,11 +32,11 @@ import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal } from "@/lib/decimal";
 import { saveBlob } from "@/lib/files";
-import { formatAmount, formatDate, formatQty } from "@/lib/format";
+import { formatAmount, formatDate } from "@/lib/format";
 import { VatRecap } from "@/components/sales/vat-recap";
 import { labels } from "@/lib/labels";
 import { canSharePdf, pdfFromResponse, printPdf, sharePdf } from "@/lib/pdf-share";
-import { displayNumber } from "@/lib/units";
+import { displayNumber, documentQty } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { whatsappLink } from "@/lib/whatsapp";
 
@@ -311,7 +311,10 @@ export function QuoteDetailView({ quoteId }: { quoteId: string }) {
               <div className="min-w-0 flex-1">
                 <p className="font-bold">{line.label}</p>
                 <p className="numeric text-muted-foreground">
-                  {t.lineQty(formatQty(line.qty), formatAmount(line.unit_price, currency))}
+                  {t.lineQty(
+                    documentQty(line.qty, line.unit),
+                    formatAmount(line.unit_price, currency),
+                  )}
                 </p>
                 {compareDecimal(line.discount, "0") === 1 && (
                   <p className="text-sm font-bold text-ventes-encre">

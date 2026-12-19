@@ -122,6 +122,44 @@ beforeEach(() => {
   vi.mocked(api.GET).mockReset();
 });
 
+describe("unité sur le ticket et la facture, sauf la pièce (prompt 50, ADR 0112)", () => {
+  const units = () =>
+    receipt({
+      lines: [
+        line(1, { unit: "m2", qty: "12.500" }),
+        line(2, { unit: "seau", qty: "3.000" }),
+        line(3, { unit: "kg", qty: "2.000" }),
+        line(4, { unit: "piece", qty: "4.000" }),
+      ],
+    });
+
+  it("ticket : « 12,5 m² x », « 3 seaux x », « 2 kg x », la pièce seule", async () => {
+    format = "ticket";
+    serve(units());
+    renderWithClient(<ReceiptView saleId="s1" />);
+    const lines = await screen.findAllByTestId("ticket-line");
+    expect(lines.map((element) => element.textContent)).toEqual([
+      expect.stringContaining("12,5 m² x"),
+      expect.stringContaining("3 seaux x"),
+      expect.stringContaining("2 kg x"),
+      expect.stringMatching(/Article 4\s+4 x/),
+    ]);
+    expect(lines[3]).not.toHaveTextContent("pièce");
+  });
+
+  it("facture A4 : la colonne Qté porte l'unité, sauf la pièce", async () => {
+    serve(units());
+    renderWithClient(<ReceiptView saleId="s1" />);
+    const invoice = await screen.findByRole("article", { name: t.title("1044") });
+    const rows = within(invoice).getAllByRole("row").slice(1, 5);
+    expect(within(rows[0]!).getByText("12,5 m²")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("3 seaux")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("2 kg")).toBeInTheDocument();
+    expect(within(rows[3]!).getByText("4")).toBeInTheDocument();
+    expect(rows[3]).not.toHaveTextContent("pièce");
+  });
+});
+
 describe("Facture A4 claire (modèle docs/design/references/modele-facture.jpg ; lot A, ADR 0130)", () => {
   it("papier : jetons clairs même en sombre, couleurs gardées à l'impression", async () => {
     serve(receipt());
@@ -320,7 +358,7 @@ describe("Petit ticket refait (prompt 35, bloc F)", () => {
     expect(within(lines[1]!).getByText(/^\s*2 x /)).toBeInTheDocument();
     expect(screen.queryByText("Riz parfumé de la vallée")).toBeNull();
     // Lignes courtes de la maquette 05 : la quantité seule ; l'unité est sur la facture.
-    expect(screen.getByText(/^\s*2,5 x /)).toBeInTheDocument();
+    expect(screen.getByText(/^\s*2,5 kg x /)).toBeInTheDocument();
     expect(screen.getByText(t.lineDiscount)).toBeInTheDocument();
     expect(screen.getByText(t.subtotal)).toBeInTheDocument();
     expect(screen.getByText(t.remaining)).toBeInTheDocument();

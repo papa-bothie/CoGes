@@ -70,7 +70,7 @@ test("12,5 m² se vendent ; 2,5 seaux sont refusés", async ({ page, request }) 
   const tiles = await article(client, `Carreaux ${marker}`, "m2", "40");
   const paint = await article(client, `Peinture ${marker}`, "seau", "10");
   await login(page);
-  await startWithEmptyCart(page);
+  await startWithEmptyCart(page, request);
 
   const tilesQty = await addArticle(page, tiles.name);
   await expect(tilesQty).toHaveAttribute("inputmode", "decimal");

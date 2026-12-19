@@ -184,4 +184,18 @@ describe("retirer une ligne d'un geste (prompt 50, bloc P)", () => {
     );
     expect(screen.getByRole("button", { name: "Retirer Riz 5 kg" })).toBeDisabled();
   });
+
+  it("la croix n'a pas de texte, mais un nom, une bulle et 48 px", () => {
+    setup();
+    const button = screen.getByRole("button", { name: "Retirer Riz 5 kg" });
+    expect(button.textContent).toBe("");
+    expect(button).toHaveAttribute("title", "Retirer Riz 5 kg");
+    expect(button.className).toMatch(/min-w-cible/);
+  });
+
+  it("le bouton de remise s'appelle « Remise »", () => {
+    setup();
+    expect(screen.getByRole("button", { name: "Remise" })).toBeInTheDocument();
+    expect(screen.queryByText("Faire une remise")).toBeNull();
+  });
 });

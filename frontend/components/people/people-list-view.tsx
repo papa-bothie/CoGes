@@ -3,16 +3,16 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Loader2, MessageCircle, Plus, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
+import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -47,12 +47,7 @@ export function PeopleListView({ kind }: { kind: PersonKind }) {
   const money = usePermission("debts:read");
   const rubrique = PERSON_RUBRIQUE[kind];
   const owing = money && table.get("filter") === "owing";
-  const [text, setText] = useState(table.search);
-  const term = useDebouncedValue(text.trim());
-  const { setSearch } = table;
-  useEffect(() => {
-    if (term !== table.search) setSearch(term);
-  }, [term, table.search, setSearch]);
+  const [text, setText] = useSearchText(table);
 
   const filters = { owing: owing || undefined, search: table.search || undefined };
   const people = useInfiniteQuery({

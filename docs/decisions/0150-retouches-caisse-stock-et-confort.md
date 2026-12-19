@@ -1,7 +1,7 @@
 # 0150 — Retouches de la caisse, du stock et du confort d'usage
 
 - **Date** : 2026-12-18
-- **Phase** : prompt 50 (blocs N, F, S, P, B, R, E, Z)
+- **Phase** : prompt 50 (blocs N, F, S, P, R, E, Z ; bloc B retiré le 19 décembre 2026)
 - **Statut** : acceptée
 - **Décideur** : utilisateur (via AskUserQuestion, 18 décembre 2026) ; le reste est tranché par le prompt
 
@@ -14,7 +14,7 @@ Une seule décision pour tout le lot : chaque bloc complète sa section à sa PR
 | « Annuler » dans le panier | Suppression tout de suite, puis `POST /sales/{id}/items/restore` qui recrée les lignes (rang d'origine, stock revérifié) | Suppression différée à l'écran (un onglet fermé pendant les 6 s laissait la ligne) |
 | Ancien stock décimal sur une unité qui se compte | Ce qui **solde** le reste passe ; changer vers une unité entière est refusé tant que le stock n'est pas entier | Refus strict partout (le reste resterait à jamais) ; corrections libres |
 | « Annuler » après la suppression d'une catégorie, d'un client, d'un fournisseur | Route `POST /<ressource>/{id}/restore`, 10 min, audit critique | Suppression différée à l'écran |
-| Les plus vendus | `GET /sales/top-products`, droit `sales:create`, cache 5 min | `GET /analytics/top-sellers` (exception aux droits de Restitution) |
+| Les plus vendus (bloc B, retiré le 19 décembre 2026) | `GET /sales/top-products`, droit `sales:create`, cache 5 min | `GET /analytics/top-sellers` (exception aux droits de Restitution) |
 | Recherche sans accent | Fonction SQL maison `fold_text()` (IMMUTABLE) et index trigramme | Extension `unaccent` (à créer sur chaque base avant la révision) |
 
 ## N — Unités, pavé numérique et mot « Catégorie »
@@ -113,7 +113,10 @@ des accents (« cafe » ne trouvait pas « Café Touba »).
 
 ### Décision
 - **Révision 0061** : fonction SQL `fold_text(text)` IMMUTABLE STRICT (minuscules et
-  `translate` des 53 lettres accentuées du français et de ses voisines), et trois index
+  `translate` des 53 lettres accentuées du français et de ses voisines ; œ, Œ, æ et Æ
+  écrits en deux lettres par `replace`, car `translate` ne rend qu'une lettre pour une :
+  « coeur » trouve « Cœur », ajouté le 19 décembre 2026 dans la 0061, déployée nulle part),
+  et trois index
   trigramme `*_name_fold_trgm` sur `fold_text(name)` (articles, clients, fournisseurs). Pas
   d'extension `unaccent` : rien à créer sur Neon ni sur le sur-site. Ajouts seuls : les
   index sur `name` restent pour la version d'avant pendant le déploiement.
@@ -192,6 +195,26 @@ d'articles ni le total en choisissant.
   une ligne revient à sa place, rupture entre-temps, idempotence, double « Annuler »,
   brouillon et clé exigés, date forgée, comptable refusé, autre entreprise en 404),
   Vitest (`ticket-line`, `cart-bar`, `undo-toast`), e2e `panier.spec.ts` (360 px, axe).
+
+### Retouches du 19 décembre 2026 (demande du propriétaire, avant la fusion)
+- La croix de chaque ligne et la corbeille du panier n'ont plus de texte : l'icône seule,
+  48 × 48 px, nom accessible (« Retirer <article> », « Vider le panier ») et bulle au
+  survol (`title`) du même texte. Le message « Panier vidé · Annuler » ne change pas.
+- « Faire une remise » devient « Remise » (le seul endroit de la caisse qui le disait) ;
+  le champ ouvert, « Remise de … » et les autres textes de la remise ne changent pas.
+- Case de la vente et du devis : « Avec TVA » seul, sans la phrase d'explication
+  (`WithVatToggle`, `app/(app)/sales/cart-controls.tsx`, partagé par les deux écrans) ; le
+  récapitulatif HT, TVA, TTC reste affiché, le nom accessible reste « Avec TVA ».
+- Tests : `cart-controls.test.tsx` (corbeille, case), `ticket-line.test.tsx` (croix sans
+  texte, « Remise »), e2e `panier.spec.ts`.
+
+## B — « Les plus vendus » : retiré
+
+Bloc B retiré à la demande du propriétaire le 19 décembre 2026. Les PR n'étaient pas
+poussées : la branche `feat/retouches-b-plus-vendus` est supprimée, R, E et Z sont
+rebasées sur P. Rien n'en reste : ni la rangée de « Vendre » (la grille redevient celle
+d'avant), ni `GET /sales/top-products`, ni le `product_id` répété sur `/products`, ni
+son cache, ni ses tests. Ordre de fusion : N → F → S → P → R → E → Z.
 
 ## R — Une recherche dans chaque longue liste
 
@@ -277,3 +300,70 @@ d'articles ni le total en choisissant.
   (échec au COMMIT, routes croisées), Vitest (`categories-view`, `delivery-form`,
   `undo-toast`), e2e `annuler-suppression.spec.ts` (catégorie annulée puis supprimée pour
   de bon après rechargement, ligne de livraison, 360 px, axe).
+
+## Z — Fin du lot
+
+### Corrections trouvées par les parcours de bout en bout
+- **Rangée de puces gardée entière (R).** Au-delà de 10 fournisseurs ou catégories, la
+  première version ne gardait que la puce choisie sous la recherche : un appui de plus pour
+  le cas courant. Le prompt demande une recherche « en haut » de la liste : la rangée reste
+  entière, et `SearchList` (`resultsWhileTyping`) n'affiche ses résultats que pendant la
+  frappe (livraison, « Nouvel article »). Fiche article et historique gardent la liste en
+  ligne, à la place du menu déroulant.
+- **« Épuisés » puis une catégorie (F).** Deux changements de filtre rapprochés se
+  perdaient : `router.replace` n'est rendu qu'au rendu suivant. `useTableParams` part de
+  l'adresse déjà demandée (`pending`), et la liste du stock n'envoie que le filtre changé
+  (l'ancien `?filter=<catégorie>` passe encore dans `category`).
+- **Message « Annuler » lisible (P, E).** Le vert de `richColors` (« succès ») n'atteint
+  pas 4,5:1 sur « Panier vidé » (axe) : `showUndo` passe au style neutre de sonner (fond et
+  texte du thème). Les autres messages de succès sont inchangés (constat déjà connu,
+  hors de ce lot).
+- **Parcours indépendants de l'ordre.** « Nouvelle vente » reprend le brouillon du jour :
+  `startWithEmptyCart` (fixtures e2e) vide le panier avant `panier` et `unites`. La
+  recherche du serveur est approchée (trigrammes) : « Aucun résultat » se vérifie avec un
+  mot sans rien en commun, et « Chargement… » (option inactive) n'est jamais compté comme
+  un résultat.
+
+### Compléments du 19 décembre 2026 (avant la fusion)
+- **L'unité sur le ticket, la facture et le devis**, sauf la pièce : « 12,5 m² », « 3
+  seaux », « 2 kg », à l'écran et dans les PDF (amendement de l'ADR 0112).
+- **Test TVA instable : la cause.** `tva-client-entreprise` ouvrait « Nouvelle vente » sans
+  vider le panier : le brouillon du jour que `panier` laissait (trois lignes) s'ajoutait à
+  la vente, et le total HT valait 26 700 F au lieu de 10 000 F. Seul, le test passait
+  toujours. Chaque parcours prépare et rend maintenant ses données : `startWithEmptyCart`
+  vide les brouillons **par l'API** puis attend le panier vide à l'écran (plus de
+  `networkidle` ni de `isVisible()` qui courait avec le chargement du brouillon), le
+  parcours TVA s'en sert, `panier` et `tva-client-entreprise` vident leurs brouillons après
+  eux (`afterEach`). Le mode TVA reste posé puis remis par le parcours TVA seul.
+- **Barre du panier.** Le parcours `panier` comptait sur la rangée « Les plus vendus » pour
+  pousser le panier sous l'écran ; sans elle, le panier était visible et la barre cachée,
+  comme voulu. Le parcours crée ses propres articles (13 au même marqueur) pour que la
+  grille pousse le panier sous l'écran, quel que soit le catalogue.
+- **Fiche client ouverte juste après une recherche.** Les listes (clients et fournisseurs,
+  articles, ventes, devis, dépôt) recopiaient la recherche dans l'adresse dès que
+  l'adresse et le champ différaient. En touchant un résultat juste après la frappe,
+  l'adresse perdait `search` avant que la liste ne disparaisse, et la liste la remettait :
+  retour à la liste au lieu de la fiche (vu par le parcours `customers`, défaut antérieur
+  au lot). `useSearchText` (`hooks/use-search-text.ts`), commun aux cinq listes, ne recopie
+  que quand le texte tapé change.
+- **Accueil par rôle sur une boutique neuve.** Le parcours cherchait « On vous doit » comme
+  une sous-chaîne ; sur une base neuve, les « Premiers pas » disent « suivre ce qu'on vous
+  doit » : le parcours échouait tant qu'aucun autre n'avait créé d'article. Libellés
+  exacts.
+- **Vente reprise au retour par « Vendre ».** Après un premier article (brouillon créé),
+  aller ailleurs puis revenir par « Vendre » remontait l'écran avec la liste des
+  brouillons gardée en cache, qui disait encore « aucun » : panier neuf, vente en cours
+  perdue de vue (vu une fois sur cinq par le parcours `drafts`). `useTodayDraft`
+  (`hooks/use-today-draft.ts`) ne décide que sur une réponse lue après l'ouverture de
+  l'écran.
+
+### Vérifications
+- Suite backend complète sur le haut de la pile : seuls les 5 échecs connus dus au `.env`
+  du poste (mailer, photos, notifications, deux tâches planifiées), aussi sur `main`.
+- `make lint`, `make front-check` (882 Vitest et plus), `make admin-check` (112 Vitest).
+- E2e des écrans touchés (`unites`, `filtres-stock`, `correction-recherche`, `panier`,
+  `recherche-listes`, `annuler-suppression`, `products`), 360 px et axe.
+- `make maquette-check` : 41/41 ; écarts de l'écran 02 (catégorie, panier)
+  notés dans `docs/design/maquette-v2/ecarts.md`.
+- Axe sur les écrans de référence, en clair et en sombre (`e2e/a11y.spec.ts`) : aucune
+  violation.

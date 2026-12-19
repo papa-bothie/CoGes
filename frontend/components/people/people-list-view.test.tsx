@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,11 +8,12 @@ import { renderWithClient } from "@/test/render";
 import { PeopleListView } from "./people-list-view";
 
 const state = vi.hoisted(() => ({ money: true }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn(), push: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace, push: nav.push }),
   usePathname: () => "/customers",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.query),
 }));
 vi.mock("@/hooks/use-me", () => ({
   useCompanyLocale: () => ({ currency: "XOF", timeZone: "Africa/Dakar" }),
@@ -58,6 +60,32 @@ vi.mock("@/lib/api/client", () => ({
 
 beforeEach(() => {
   state.money = true;
+  nav.query = "";
+  nav.replace.mockClear();
+});
+
+describe("recherche gardée dans l'adresse", { timeout: 15_000 }, () => {
+  it("un client touché juste après la frappe : l'écran ne ramène pas à la liste", async () => {
+    // La recherche est déjà dans l'adresse ; on ouvre une fiche, l'adresse perd `search`
+    // pendant que la liste est encore là : rien ne doit la remettre (constat du 19/12/2026).
+    nav.query = "search=77+000+00";
+    const view = renderWithClient(<PeopleListView kind="customer" />);
+    await screen.findByRole("link", { name: /Moussa Fall/ });
+    nav.query = "";
+    view.rerender(<PeopleListView kind="customer" />);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("taper une recherche l'écrit une fois dans l'adresse", async () => {
+    const user = userEvent.setup();
+    renderWithClient(<PeopleListView kind="customer" />);
+    await user.type(await screen.findByRole("searchbox"), "Moussa");
+    await vi.waitFor(() =>
+      expect(nav.replace).toHaveBeenCalledWith("/customers?search=Moussa", { scroll: false }),
+    );
+    expect(nav.replace).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("Clients et fournisseurs", { timeout: 15_000 }, () => {

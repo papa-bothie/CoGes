@@ -125,6 +125,11 @@ describe("devis : imprimer et remise globale", () => {
     expect(await screen.findByText("Remise globale (10 %)")).toBeInTheDocument();
     expect(screen.getByText(/-1\s020\sF/)).toBeInTheDocument();
   });
+
+  it("écrit l'unité de la ligne : « 2 sacs × 5 150 F » (prompt 50, ADR 0112)", async () => {
+    renderWithClient(<QuoteDetailView quoteId="q-1" />);
+    expect(await screen.findByText(/^2 sacs × 5\s150\sF$/)).toBeInTheDocument();
+  });
 });
 
 describe("bon de livraison : imprimer et point de repère", () => {

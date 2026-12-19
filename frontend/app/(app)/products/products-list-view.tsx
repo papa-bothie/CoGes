@@ -25,10 +25,10 @@ import { SecondaryLink } from "@/components/kit/secondary-action";
 import { PLACE_TONE, StoreTag } from "@/components/inventory/place-tone";
 import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
+import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { useCategories } from "@/lib/api/queries/categories";
@@ -100,12 +100,7 @@ export function ProductsListView() {
   const table = useTableParams();
   const { currency } = useCompanyLocale();
   const filter = table.get("filter") ?? "all";
-  const [text, setText] = useState(table.search);
-  const term = useDebouncedValue(text.trim());
-  const { setSearch } = table;
-  useEffect(() => {
-    if (term !== table.search) setSearch(term);
-  }, [term, table.search, setSearch]);
+  const [text, setText] = useSearchText(table);
 
   const places = useStockPlaces();
   const canTransfer = usePermission("inventory:transfer");

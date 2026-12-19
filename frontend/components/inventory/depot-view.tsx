@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowLeftRight, Check, Loader2, Package, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { PLACE_TONE } from "@/components/inventory/place-tone";
@@ -14,10 +14,10 @@ import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { StockExports } from "@/components/pdf-export";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
+import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { TRANSFER_EXPORTS } from "@/lib/access";
@@ -53,12 +53,7 @@ export function DepotView() {
   const canTransfer = usePermission("inventory:transfer");
   const sort: Sort = table.get("sort") === "status" ? "status" : "qty";
   const transferred = table.get("transfert") === "ok";
-  const [text, setText] = useState(table.search);
-  const term = useDebouncedValue(text.trim());
-  const { setSearch } = table;
-  useEffect(() => {
-    if (term !== table.search) setSearch(term);
-  }, [term, table.search, setSearch]);
+  const [text, setText] = useSearchText(table);
 
   const summary = useQuery({
     queryKey: [...queryKeys.stock.all, "summary", "reserve"],

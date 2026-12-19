@@ -7,6 +7,7 @@ import { labels } from "./labels";
 import {
   DECIMAL_UNITS,
   displayNumber,
+  documentQty,
   fitsUnit,
   isCountedUnit,
   qtyWithUnit,
@@ -20,6 +21,16 @@ describe("qtyWithUnit", () => {
     expect(qtyWithUnit("1.000", "bouteille")).toBe("1 bouteille");
     expect(qtyWithUnit("40.000", "kg")).toBe("40 kg");
     expect(qtyWithUnit("3", "inconnue")).toBe("3 inconnue");
+  });
+});
+
+describe("documentQty (ticket, facture, devis ; ADR 0112)", () => {
+  it("écrit l'unité, sauf pour la pièce", () => {
+    expect(documentQty("12.500", "m2")).toBe("12,5 m²");
+    expect(documentQty("3.000", "seau")).toBe("3 seaux");
+    expect(documentQty("2.000", "kg")).toBe("2 kg");
+    expect(documentQty("4.000", "piece")).toBe("4");
+    expect(documentQty("1.000", "")).toBe("1");
   });
 });
 

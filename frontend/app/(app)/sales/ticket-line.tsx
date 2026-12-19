@@ -30,7 +30,7 @@ export type LineChange = {
 const t = labels.sales.editor;
 
 const REMOVE = cn(
-  "inline-flex min-h-cible items-center gap-1.5 rounded-touche border-2 border-input bg-card px-3 font-bold text-danger-ink",
+  "inline-flex min-h-cible min-w-cible items-center justify-center rounded-touche border-2 border-input bg-card font-bold text-danger-ink",
   "outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
 );
 
@@ -41,7 +41,7 @@ const STEP = cn(
 
 /**
  * Une ligne du ticket (maquette 02) : nom et prix unitaire, − quantité +, total de la ligne,
- * puis « Faire une remise » qui ouvre un champ en francs (`discount` de la ligne). La
+ * puis « Remise » qui ouvre un champ en francs (`discount` de la ligne). La
  * quantité se tape librement ; elle part au serveur quand on quitte le champ. Retirer le
  * dernier article enlève la ligne. Le prix unitaire est un bouton bordé, crayon et
  * « Changer le prix » écrits, à côté de la remise (ADR 0107) : montant libre, motif
@@ -222,9 +222,9 @@ export function TicketLine({
           disabled={disabled}
           onClick={onRemove}
           aria-label={t.removeLine(name)}
+          title={t.removeLine(name)}
         >
           <X className="size-5" strokeWidth={2.5} aria-hidden />
-          <span>{t.remove}</span>
         </button>
       </div>
       {capped && !error && (
