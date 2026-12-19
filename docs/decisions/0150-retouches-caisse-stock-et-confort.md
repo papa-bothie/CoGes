@@ -339,6 +339,17 @@ son cache, ni ses tests. Ordre de fusion : N → F → S → P → R → E → Z
   pousser le panier sous l'écran ; sans elle, le panier était visible et la barre cachée,
   comme voulu. Le parcours crée ses propres articles (13 au même marqueur) pour que la
   grille pousse le panier sous l'écran, quel que soit le catalogue.
+- **Fiche client ouverte juste après une recherche.** Les listes (clients et fournisseurs,
+  articles, ventes, devis, dépôt) recopiaient la recherche dans l'adresse dès que
+  l'adresse et le champ différaient. En touchant un résultat juste après la frappe,
+  l'adresse perdait `search` avant que la liste ne disparaisse, et la liste la remettait :
+  retour à la liste au lieu de la fiche (vu par le parcours `customers`, défaut antérieur
+  au lot). `useSearchText` (`hooks/use-search-text.ts`), commun aux cinq listes, ne recopie
+  que quand le texte tapé change.
+- **Accueil par rôle sur une boutique neuve.** Le parcours cherchait « On vous doit » comme
+  une sous-chaîne ; sur une base neuve, les « Premiers pas » disent « suivre ce qu'on vous
+  doit » : le parcours échouait tant qu'aucun autre n'avait créé d'article. Libellés
+  exacts.
 
 ### Vérifications
 - Suite backend complète sur le haut de la pile : seuls les 5 échecs connus dus au `.env`

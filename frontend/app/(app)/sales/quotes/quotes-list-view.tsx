@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { LockedFeatureCard } from "@/components/locked-feature";
@@ -12,9 +11,9 @@ import { fieldClasses } from "@/components/kit/rubrique";
 import { QuoteStatusPill } from "@/components/sales/quote-status";
 import { SalesTabs } from "@/components/sales/sales-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { Can } from "@/hooks/use-permission";
+import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -79,12 +78,7 @@ function QuoteList() {
   const { currency } = useCompanyLocale();
   const filterParam = table.get("status");
   const filter: Filter = isFilter(filterParam) ? filterParam : "all";
-  const [text, setText] = useState(table.search);
-  const term = useDebouncedValue(text.trim());
-  const { setSearch } = table;
-  useEffect(() => {
-    if (term !== table.search) setSearch(term);
-  }, [term, table.search, setSearch]);
+  const [text, setText] = useSearchText(table);
 
   const query = {
     status: [...QUOTE_FILTERS[filter]] as Status[],

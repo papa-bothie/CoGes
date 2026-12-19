@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Loader2, Plus, Search, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { SalesTabs } from "@/components/sales/sales-tabs";
 import { ErrorState } from "@/components/error-state";
@@ -13,9 +13,9 @@ import { fieldClasses } from "@/components/kit/rubrique";
 import { StatusPill } from "@/components/kit/status-pill";
 import { SaleDeliveryPill } from "@/components/sales/delivery-status";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can } from "@/hooks/use-permission";
+import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -137,12 +137,7 @@ export function SalesListView() {
   const period = isSalesPeriod(table.get("period")) ? table.get("period")! : "week";
   const stateParam = table.get("state");
   const state = isState(stateParam) ? stateParam : "all";
-  const [text, setText] = useState(table.search);
-  const term = useDebouncedValue(text.trim());
-  const { setSearch } = table;
-  useEffect(() => {
-    if (term !== table.search) setSearch(term);
-  }, [term, table.search, setSearch]);
+  const [text, setText] = useSearchText(table);
 
   const days = salesPeriodDays(isSalesPeriod(period) ? period : "week", today);
   const filters = {

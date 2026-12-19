@@ -12,6 +12,8 @@ import { createSalesperson, E2E, loginThroughUi, managerApi, type Credentials } 
 test.describe.configure({ timeout: 180_000, mode: "serial" });
 
 const SELLER_ROLE = "vendeur";
+// Libellés exacts des tuiles : sur une boutique neuve, les « Premiers pas » disent « suivre
+// ce qu'on vous doit », qu'une recherche par sous-chaîne prenait pour la tuile.
 const LINES = [
   { label: "Voir la caisse du jour", tile: "Dans la caisse", key: "home_cash" },
   { label: "Voir le total des dettes clients", tile: "On vous doit", key: "home_receivables" },
@@ -82,12 +84,14 @@ test("le gérant coche, le vendeur voit ; il décoche, le vendeur ne voit plus",
     phone.getByText("Vendu aujourd'hui").filter({ visible: true }).first(),
   ).toBeVisible();
   for (const line of LINES)
-    await expect(phone.getByText(line.tile).filter({ visible: true })).toHaveCount(0);
+    await expect(phone.getByText(line.tile, { exact: true }).filter({ visible: true })).toHaveCount(
+      0,
+    );
 
   for (const line of LINES) {
     await toggle(manager, line.label, true);
     await phone.reload();
-    const tile = phone.getByText(line.tile).filter({ visible: true }).first();
+    const tile = phone.getByText(line.tile, { exact: true }).filter({ visible: true }).first();
     await expect(tile).toBeVisible();
     // Le chiffre seul : la tuile n'est pas un lien vers « Argent » ou « Encaisser ».
     expect(await tile.evaluate((node) => node.closest("a") === null)).toBe(true);
@@ -111,7 +115,9 @@ test("le gérant coche, le vendeur voit ; il décoche, le vendeur ne voit plus",
     await expect(
       phone.getByText("Vendu aujourd'hui").filter({ visible: true }).first(),
     ).toBeVisible();
-    await expect(phone.getByText(line.tile).filter({ visible: true })).toHaveCount(0);
+    await expect(phone.getByText(line.tile, { exact: true }).filter({ visible: true })).toHaveCount(
+      0,
+    );
   }
 
   await managerContext.close();
