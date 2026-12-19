@@ -1,7 +1,7 @@
 "use client";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +35,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, toInputDecimal } from "@/lib/decimal";
 import { formatAmount, formatFigure, formatQty } from "@/lib/format";
 import { dayEndIso, dayStartIso } from "@/lib/format/zoned";
+import { showUndo } from "@/lib/undo-toast";
 import { labels } from "@/lib/labels";
 import { placeQty, reserveOfferFrom, type ReserveOffer } from "@/lib/locations";
 import { productHints } from "@/lib/product-hint";
@@ -62,9 +63,11 @@ import { cn } from "@/lib/utils";
 import { SaleSuccess } from "./sale-success";
 import { capText, ProductGrid } from "./product-grid";
 import { ReserveOfferAction } from "./reserve-offer";
+import { CartBar } from "./cart-bar";
 import { TicketLine, type LineChange } from "./ticket-line";
 
 type SaleDetail = Schemas["SaleDetail"];
+type SaleItem = Schemas["SaleItemRead"];
 type Product = Schemas["ProductRead"];
 type PaymentMethod = Schemas["PaymentMethod"];
 type Mode = "full" | "partial" | "credit";
@@ -149,6 +152,8 @@ export function SaleEditor({
   const [dueDate, setDueDate] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const idempotency = useIdempotencyKey();
+  // Le panier, pour la barre du téléphone (ADR 0150).
+  const cartRef = useRef<HTMLElement>(null);
 
   // « Nouvelle vente » reprend le brouillon du jour de la même personne : un panier
   // interrompu (coupure, mauvais clic) n'est pas perdu. Une seule fois, à l'ouverture.
@@ -334,16 +339,73 @@ export function SaleEditor({
     onSettled: () => saleId && refresh(saleId),
   });
 
-  const removeItem = useMutation({
-    mutationKey: ["sale-editor", "remove"],
-    mutationFn: (itemId: string) =>
+  // Retirer une ligne, vider le panier, puis « Annuler » (prompt 50, bloc P, ADR 0150) :
+  // suppression tout de suite côté serveur, puis recréation à l'identique. « Encaisser »
+  // attend la fin d'une annulation en cours (même famille de mutations, `busy`).
+  const restoreItems = useMutation({
+    mutationKey: ["sale-editor", "restore"],
+    meta: { toastError: false },
+    mutationFn: ({ id, lines, key }: { id: string; lines: SaleItem[]; key: string }) =>
       unwrap(
-        api.DELETE("/api/v1/sales/{sale_id}/items/{item_id}", {
-          params: { path: { sale_id: saleId!, item_id: itemId } },
+        api.POST("/api/v1/sales/{sale_id}/items/restore", {
+          params: { path: { sale_id: id } },
+          body: { items: lines.map(restorable) },
+          headers: { "Idempotency-Key": key },
         }),
       ),
-    onSuccess: (_, itemId) => setLineErrors((current) => without(current, itemId)),
+    onMutate: () => setArticleError(null),
+    onSuccess: (restored, { lines }) => {
+      if (restored.refused.length === 0) return;
+      // Le stock a changé entre-temps : le message habituel, ligne par ligne.
+      setArticleError(
+        restored.refused
+          .map((refusal) => {
+            const name =
+              lines.find((line) => line.product_id === refusal.product_id)?.product_name ?? "";
+            return t.restoreRefused(name, refusal.message);
+          })
+          .join(" "),
+      );
+    },
+    onError: (error) => setArticleError(errorMessage(error)),
+    onSettled: (_, __, { id }) => refresh(id),
+  });
+
+  const offerUndo = (message: string, id: string, lines: SaleItem[]) => {
+    const key = crypto.randomUUID();
+    showUndo({ message, onUndo: () => restoreItems.mutate({ id, lines, key }) });
+  };
+
+  const removeItem = useMutation({
+    mutationKey: ["sale-editor", "remove"],
+    mutationFn: (item: SaleItem) =>
+      unwrap(
+        api.DELETE("/api/v1/sales/{sale_id}/items/{item_id}", {
+          params: { path: { sale_id: saleId!, item_id: item.id } },
+        }),
+      ),
+    onSuccess: (_, item) => {
+      setLineErrors((current) => without(current, item.id));
+      if (saleId) offerUndo(t.lineRemoved, saleId, [item]);
+    },
     onSettled: () => saleId && refresh(saleId),
+  });
+
+  const clearCart = useMutation({
+    mutationKey: ["sale-editor", "clear"],
+    mutationFn: (id: string) =>
+      unwrap(
+        api.DELETE("/api/v1/sales/{sale_id}/items", {
+          params: { path: { sale_id: id } },
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+        }),
+      ),
+    onSuccess: (cleared, id) => {
+      setLineErrors({});
+      setOffer(null);
+      if (cleared.items.length > 0) offerUndo(t.cartCleared, id, cleared.items);
+    },
+    onSettled: (_, __, id) => refresh(id),
   });
 
   const setCustomer = useMutation({
@@ -632,8 +694,10 @@ export function SaleEditor({
           dernières ventes ensuite, pour ne jamais éloigner le bouton d'encaissement. */}
       <div className="flex min-w-0 flex-[2_1_360px] flex-col gap-5">
         <aside
+          ref={cartRef}
+          tabIndex={-1}
           aria-label={labels.sales.receipt}
-          className="flex min-w-0 flex-col gap-[18px] rounded-carte border border-border bg-card p-5"
+          className="flex min-w-0 flex-col gap-[18px] rounded-carte border border-border bg-card p-5 outline-none"
         >
           {data?.corrects_sale && (
             <p className="rounded-champ bg-voile px-4 py-3 text-libelle">
@@ -695,7 +759,20 @@ export function SaleEditor({
 
           {data?.quote_id && <QuoteOrigin quoteId={data.quote_id} />}
           <div>
-            <p className="mb-1 text-libelle">{t.cart}</p>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-libelle">{t.cart}</p>
+              {items.length > 0 && saleId && (
+                <button
+                  type="button"
+                  onClick={() => clearCart.mutate(saleId)}
+                  disabled={clearCart.isPending || confirm.isPending}
+                  className="inline-flex min-h-cible items-center gap-2 rounded-touche px-3 font-bold text-danger-ink outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Trash2 className="size-5" aria-hidden />
+                  {t.clearCart}
+                </button>
+              )}
+            </div>
             {loadingDraft ? (
               <Skeleton className="h-24 w-full" />
             ) : items.length === 0 ? (
@@ -726,7 +803,7 @@ export function SaleEditor({
                       onChange={(lineChange) =>
                         updateItem.mutate({ itemId: item.id, change: lineChange })
                       }
-                      onRemove={() => removeItem.mutate(item.id)}
+                      onRemove={() => removeItem.mutate(item)}
                     />
                     {offer?.target === item.id && (
                       <ReserveOfferAction
@@ -997,6 +1074,11 @@ export function SaleEditor({
         </aside>
         {showRecent && <RecentSales currency={currency} timeZone={timeZone} />}
       </div>
+      <CartBar
+        count={items.length}
+        total={formatAmount(data?.total ?? "0", currency)}
+        cart={cartRef}
+      />
     </div>
   );
 }
@@ -1075,6 +1157,18 @@ function InitialsOf({ name }: { name: string }) {
         .join("")}
     </>
   );
+}
+
+/** Une ligne retirée, telle que « Annuler » la renvoie (ADR 0150). */
+function restorable(item: SaleItem): Schemas["SaleItemRestore"] {
+  return {
+    product_id: item.product_id,
+    qty: item.qty,
+    unit_price: item.unit_price,
+    price_reason: item.price_changed ? item.price_reason : null,
+    discount: item.discount,
+    created_at: item.created_at!,
+  };
 }
 
 function without(record: Record<string, string>, key: string): Record<string, string> {

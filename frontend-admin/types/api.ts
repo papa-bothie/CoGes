@@ -1367,7 +1367,14 @@ export interface paths {
      * @description Ajoute une ligne à un brouillon, au prix et au taux du moment.
      */
     post: operations["add_item_api_v1_sales__sale_id__items_post"];
-    delete?: never;
+    /**
+     * Clear Items
+     * @description « Vider le panier » : toutes les lignes d'un brouillon en une requête (ADR 0150).
+     *
+     *     Le client, « Avec TVA » et la date restent. Les lignes retirées sont rendues telles
+     *     qu'elles étaient, pour « Annuler ».
+     */
+    delete: operations["clear_items_api_v1_sales__sale_id__items_delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1395,6 +1402,28 @@ export interface paths {
      * @description Corrige la quantité ou la remise d'une ligne de brouillon.
      */
     patch: operations["update_item_api_v1_sales__sale_id__items__item_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/sales/{sale_id}/items/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Items
+     * @description « Annuler » : remet des lignes retirées, à leur rang (ADR 0150).
+     *
+     *     Une ligne que le stock ne permet plus revient dans `refused`, avec le message habituel.
+     */
+    post: operations["restore_items_api_v1_sales__sale_id__items_restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/sales/{sale_id}/confirm": {
@@ -8717,6 +8746,21 @@ export interface components {
     "ReorderPoint-Input": components["schemas"]["Quantity-Input"];
     "ReorderPoint-Output": components["schemas"]["Quantity-Output"];
     Reservations: string;
+    /**
+     * RestoreRefusal
+     * @description Une ligne qui ne revient pas : le stock a changé entre-temps (ADR 0109).
+     */
+    RestoreRefusal: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Code */
+      code: string;
+      /** Message */
+      message: string;
+    };
     ReturnReason: string;
     /**
      * RevenuePoint
@@ -9041,6 +9085,31 @@ export interface components {
       tax_amount: components["schemas"]["Amount-Output"];
       line_total: components["schemas"]["Amount-Output"];
       returned_qty: components["schemas"]["Quantity-Output"];
+      /** Created At */
+      created_at?: string | null;
+    };
+    /**
+     * SaleItemRestore
+     * @description Une ligne retirée, telle qu'elle était, pour « Annuler » (prompt 50, bloc P, ADR 0150).
+     *
+     *     Le prix de la fiche n'est pas repris du client : le serveur le relit, comme à l'ajout.
+     */
+    SaleItemRestore: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      qty: components["schemas"]["SaleQty"];
+      unit_price: components["schemas"]["LinePrice"];
+      price_reason?: components["schemas"]["PriceReason"] | null;
+      /** @default 0 */
+      discount: components["schemas"]["LineDiscount"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /**
      * SaleItemUpdate
@@ -9051,6 +9120,32 @@ export interface components {
       discount?: components["schemas"]["LineDiscount"] | null;
       unit_price?: components["schemas"]["LinePrice"] | null;
       price_reason?: components["schemas"]["PriceReason"] | null;
+    };
+    /**
+     * SaleItemsCleared
+     * @description Les lignes retirées par « Vider le panier », telles qu'elles étaient.
+     */
+    SaleItemsCleared: {
+      /** Items */
+      items: components["schemas"]["SaleItemRead"][];
+    };
+    /**
+     * SaleItemsRestore
+     * @description « Annuler » : une ligne retirée, ou tout le panier vidé.
+     */
+    SaleItemsRestore: {
+      /** Items */
+      items: components["schemas"]["SaleItemRestore"][];
+    };
+    /**
+     * SaleItemsRestored
+     * @description Ce qui est revenu, et ce qui ne tient plus.
+     */
+    SaleItemsRestored: {
+      /** Items */
+      items: components["schemas"]["SaleItemRead"][];
+      /** Refused */
+      refused: components["schemas"]["RestoreRefusal"][];
     };
     /**
      * SaleLink
@@ -13579,6 +13674,37 @@ export interface operations {
       };
     };
   };
+  clear_items_api_v1_sales__sale_id__items_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        sale_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SaleItemsCleared"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   remove_item_api_v1_sales__sale_id__items__item_id__delete: {
     parameters: {
       query?: never;
@@ -13632,6 +13758,41 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SaleItemRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_items_api_v1_sales__sale_id__items_restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        sale_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SaleItemsRestore"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SaleItemsRestored"];
         };
       };
       /** @description Validation Error */

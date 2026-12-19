@@ -159,3 +159,29 @@ describe("plafond du stock (ADR 0109)", () => {
     );
   });
 });
+
+describe("retirer une ligne d'un geste (prompt 50, bloc P)", () => {
+  it("la croix « Retirer Riz 5 kg » retire la ligne entière, même à 5", async () => {
+    const onRemove = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <TicketLine
+        item={line({ qty: "5.000", line_total: "12500.00" })}
+        currency="XOF"
+        disabled={false}
+        onChange={onChange}
+        onRemove={onRemove}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Retirer Riz 5 kg" }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("la croix est inactive pendant l'encaissement", () => {
+    render(
+      <TicketLine item={line()} currency="XOF" disabled onChange={vi.fn()} onRemove={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Retirer Riz 5 kg" })).toBeDisabled();
+  });
+});

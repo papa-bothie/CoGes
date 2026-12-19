@@ -134,6 +134,31 @@ class SaleItemUpdate(BaseModel):
     price_reason: PriceReason | None = None
 
 
+class SaleItemRestore(BaseModel):
+    """Une ligne retirée, telle qu'elle était, pour « Annuler » (prompt 50, bloc P, ADR 0150).
+
+    Le prix de la fiche n'est pas repris du client : le serveur le relit, comme à l'ajout.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    qty: SaleQty
+    unit_price: LinePrice
+    price_reason: PriceReason | None = None
+    discount: LineDiscount = Decimal("0")
+    #: Rang d'origine : entre la création du brouillon et maintenant, sinon 422.
+    created_at: datetime
+
+
+class SaleItemsRestore(BaseModel):
+    """« Annuler » : une ligne retirée, ou tout le panier vidé."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: Annotated[list[SaleItemRestore], Field(min_length=1, max_length=200)]
+
+
 class SaleConfirm(BaseModel):
     """Règlement présenté à la confirmation.
 
@@ -215,6 +240,35 @@ class SaleItemRead(BaseModel):
     #: Quantité déjà revenue par des retours : le reste retournable est `qty - returned_qty`,
     #: borne que `sri_check` impose de toute façon en base (ADR 0050).
     returned_qty: Quantity
+    #: Rang de la ligne dans le panier ; « Annuler » le rend tel quel (ADR 0150).
+    created_at: datetime | None = None
+
+
+class RestoreRefusal(BaseModel):
+    """Une ligne qui ne revient pas : le stock a changé entre-temps (ADR 0109)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: UUID
+    code: str
+    message: str
+
+
+class SaleItemsRestored(BaseModel):
+    """Ce qui est revenu, et ce qui ne tient plus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SaleItemRead]
+    refused: list[RestoreRefusal]
+
+
+class SaleItemsCleared(BaseModel):
+    """Les lignes retirées par « Vider le panier », telles qu'elles étaient."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SaleItemRead]
 
 
 class SaleCorrect(BaseModel):

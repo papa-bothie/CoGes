@@ -140,3 +140,55 @@ des accents (« cafe » ne trouvait pas « Café Touba »).
   fournisseurs, nom exact en tête), `test_units.py` (pliage Python = table SQL),
   `stock-correction.test.tsx` (recherche du serveur, douchette, code-barres exact, aucun
   résultat, `?product=`, dépôt), e2e `correction-recherche.spec.ts` (360 px, axe).
+
+## P — Panier : croix, corbeille, « Annuler », barre du téléphone
+
+### Contexte
+Une ligne ne se retirait qu'en descendant sa quantité à zéro, et le panier ne se vidait
+pas d'un geste. Sur téléphone, le panier est sous la grille : on ne voyait ni le nombre
+d'articles ni le total en choisissant.
+
+### Décision
+- **Croix « Retirer »** au bout de la rangée du prix de chaque ligne (nom accessible
+  « Retirer <article> ») : la première rangée (moins, quantité, plus, total) est pleine à
+  360 px. Elle appelle `DELETE /sales/{id}/items/{item_id}` (inchangé).
+- **« Vider le panier »** en haut du panier dès qu'il y a une ligne :
+  `DELETE /api/v1/sales/{id}/items` (`sales:update`, brouillon seulement, clé
+  d'idempotence obligatoire), une requête, une transaction. Le client, « Avec TVA » et la
+  date restent. La réponse rend les lignes retirées telles qu'elles étaient
+  (`SaleItemsCleared`).
+- **« Annuler » : suppression tout de suite, puis recréation.**
+  `POST /api/v1/sales/{id}/items/restore` (`sales:update`, clé d'idempotence) reçoit les
+  lignes retirées : article, quantité, prix appliqué, motif, remise et `created_at`
+  d'origine (rendu désormais par `SaleItemRead`, champ ajouté). Le serveur relit le prix
+  de la fiche, le taux et « Avec TVA », comme à l'ajout ; le motif n'est gardé que si le
+  prix diffère de la fiche ; `created_at` est repris, borné entre la création du
+  brouillon et maintenant (422 sinon) : la ligne revient **à son rang**. Les règles de
+  l'ajout s'appliquent : article vendable, unité (bloc N), stock de la boutique
+  (ADR 0109). Une ligne que le stock ne permet plus est rendue dans `refused` avec le
+  message habituel (« Il n'en reste que 1 sac. ») ; les autres reviennent. Une ligne déjà
+  revenue (même article, même rang) ⇒ 409 `restore_already_done` : un second « Annuler »
+  ne double rien, et la même clé rejoue la même réponse.
+  - Écarté : la suppression différée à l'écran (un onglet fermé pendant les 6 s laissait
+    la ligne en base sans le dire) et une colonne « retirée » sur `sale_items` (la table
+    n'en a pas, ADR 0020).
+  - Les lignes de vente n'ont pas de lieu : la vente part toujours de la boutique
+    (ADR 0148). « Annuler » n'a donc pas de lieu à remettre.
+- **Message** : un seul composant, `lib/undo-toast.ts` (sonner, 6 s, identifiant commun :
+  un nouveau message remplace le précédent, dont la suppression reste faite). Pas de
+  fenêtre « Êtes-vous sûr ? ». « Annuler » ne joue qu'une fois.
+- « Encaisser » attend : la restauration est une mutation de la famille `sale-editor`,
+  qui rend le bouton inactif (`busy`) jusqu'à la fin.
+- **Barre du téléphone** (`app/(app)/sales/cart-bar.tsx`) sous 768 px, dès le premier
+  article : « 3 articles · 12 500 F · Voir le panier » (nombre de lignes, total du
+  serveur), au-dessus de la barre basse et de sa zone sûre ; masquée dès que le panier est
+  à l'écran (IntersectionObserver), donc jamais sur « Encaisser » ; un espace réservé au
+  bas de la page garde la grille dégagée. Région « Panier » sans `aria-live`. Un toucher
+  fait défiler jusqu'au panier et y met le focus.
+- « Corriger une vente » et les ventes mixtes : inchangées.
+
+### Conséquences
+- Tests : `test_cart_clear_restore.py` (vider garde la vente, tout revient dans l'ordre,
+  une ligne revient à sa place, rupture entre-temps, idempotence, double « Annuler »,
+  brouillon et clé exigés, date forgée, comptable refusé, autre entreprise en 404),
+  Vitest (`ticket-line`, `cart-bar`, `undo-toast`), e2e `panier.spec.ts` (360 px, axe).

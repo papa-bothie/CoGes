@@ -30,6 +30,9 @@ from app.modules.sales.schemas import (
     SaleDetail,
     SaleItemCreate,
     SaleItemRead,
+    SaleItemsCleared,
+    SaleItemsRestore,
+    SaleItemsRestored,
     SaleItemUpdate,
     SalePage,
     SalePaymentState,
@@ -55,6 +58,9 @@ returns_router = APIRouter(prefix="/sale-returns", tags=["sale_returns"])
 #: Deux ventes au même corps partageraient sinon l'empreinte, et la même clé
 #: présentée pour la seconde rejouerait la réponse de la première (ADR 0039).
 CONFIRM_SALE_ENDPOINT = "POST /api/v1/sales/{sale_id}/confirm"
+#: « Vider le panier » et « Annuler » (ADR 0150) : idempotents par brouillon.
+CLEAR_ITEMS_ENDPOINT = "DELETE /api/v1/sales/{sale_id}/items"
+RESTORE_ITEMS_ENDPOINT = "POST /api/v1/sales/{sale_id}/items/restore"
 REFUND_RETURN_ENDPOINT = "POST /api/v1/sale-returns/{return_id}/refunds"
 #: La correction contre-passe des encaissements et ouvre un brouillon : un double appui
 #: n'en ouvre qu'un (ADR 0119).
@@ -210,6 +216,68 @@ def update_item(
     """Corrige la quantité ou la remise d'une ligne de brouillon."""
     item = service.update_item(tenant.session, tenant.ctx, sale_id, item_id, payload)
     return costs.mask(service.build_item_reads(tenant.session, tenant.ctx, [item])[0], tenant.ctx)
+
+
+@router.delete("/{sale_id}/items", response_model=SaleItemsCleared)
+def clear_items(
+    sale_id: UUID,
+    tenant: Annotated[TenantSession, Depends(require_permission("sales:update"))],
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """« Vider le panier » : toutes les lignes d'un brouillon en une requête (ADR 0150).
+
+    Le client, « Avec TVA » et la date restent. Les lignes retirées sont rendues telles
+    qu'elles étaient, pour « Annuler ».
+    """
+    replay = idempotency.reserve(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        endpoint=CLEAR_ITEMS_ENDPOINT.format(sale_id=sale_id),
+        payload=None,
+    )
+    if replay is not None:
+        return idempotency.replay_response(replay)
+    removed = service.clear_items(tenant.session, tenant.ctx, sale_id)
+    reads = service.build_item_reads(tenant.session, tenant.ctx, removed)
+    return idempotency.completed(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        status_code=status.HTTP_200_OK,
+        model=costs.mask(SaleItemsCleared(items=reads), tenant.ctx),
+    )
+
+
+@router.post("/{sale_id}/items/restore", response_model=SaleItemsRestored)
+def restore_items(
+    sale_id: UUID,
+    payload: SaleItemsRestore,
+    tenant: Annotated[TenantSession, Depends(require_permission("sales:update"))],
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """« Annuler » : remet des lignes retirées, à leur rang (ADR 0150).
+
+    Une ligne que le stock ne permet plus revient dans `refused`, avec le message habituel.
+    """
+    replay = idempotency.reserve(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        endpoint=RESTORE_ITEMS_ENDPOINT.format(sale_id=sale_id),
+        payload=payload,
+    )
+    if replay is not None:
+        return idempotency.replay_response(replay)
+    restored, refused = service.restore_items(tenant.session, tenant.ctx, sale_id, payload)
+    reads = service.build_item_reads(tenant.session, tenant.ctx, restored)
+    return idempotency.completed(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        status_code=status.HTTP_200_OK,
+        model=costs.mask(SaleItemsRestored(items=reads, refused=refused), tenant.ctx),
+    )
 
 
 @router.delete("/{sale_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

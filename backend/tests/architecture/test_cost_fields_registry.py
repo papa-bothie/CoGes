@@ -79,6 +79,9 @@ COST_ROUTES: frozenset[str] = frozenset(
         "PATCH /api/v1/sales/{sale_id}",
         "POST /api/v1/sales/{sale_id}/items",
         "PATCH /api/v1/sales/{sale_id}/items/{item_id}",
+        # Vider le panier et « Annuler » (ADR 0150) : les lignes rendues, coûts masqués.
+        "DELETE /api/v1/sales/{sale_id}/items",
+        "POST /api/v1/sales/{sale_id}/items/restore",
         "POST /api/v1/sales/{sale_id}/confirm",
         "POST /api/v1/sales/{sale_id}/cancel",
         "POST /api/v1/sales/{sale_id}/correct",

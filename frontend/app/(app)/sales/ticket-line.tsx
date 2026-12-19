@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useState } from "react";
 
 import { AmountField, cleanAmount, NumericPad } from "@/components/kit/amount-field";
@@ -28,6 +28,11 @@ export type LineChange = {
 };
 
 const t = labels.sales.editor;
+
+const REMOVE = cn(
+  "inline-flex min-h-cible items-center gap-1.5 rounded-touche border-2 border-input bg-card px-3 font-bold text-danger-ink",
+  "outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+);
 
 const STEP = cn(
   "flex size-12 shrink-0 items-center justify-center rounded-touche border-2 border-input bg-card text-[22px] font-bold text-foreground",
@@ -209,6 +214,18 @@ export function TicketLine({
             {labels.kit.currencyShort}
           </label>
         )}
+        {/* La ligne entière d'un geste, quelle que soit sa quantité (ADR 0150). Au bout de
+            la rangée du prix : la première rangée est pleine à 360 px. */}
+        <button
+          type="button"
+          className={cn(REMOVE, "ml-auto")}
+          disabled={disabled}
+          onClick={onRemove}
+          aria-label={t.removeLine(name)}
+        >
+          <X className="size-5" strokeWidth={2.5} aria-hidden />
+          <span>{t.remove}</span>
+        </button>
       </div>
       {capped && !error && (
         <p className="pb-2 text-sm font-bold text-stock-encre">{capText(left, unit)}</p>

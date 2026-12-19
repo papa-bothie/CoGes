@@ -4199,6 +4199,48 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Clear Items",
+        "description": "« Vider le panier » : toutes les lignes d'un brouillon en une requête (ADR 0150).\n\nLe client, « Avec TVA » et la date restent. Les lignes retirées sont rendues telles\nqu'elles étaient, pour « Annuler ».",
+        "operationId": "clear_items_api_v1_sales__sale_id__items_delete",
+        "parameters": [
+          {
+            "name": "sale_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sale Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleItemsCleared"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/sales/{sale_id}/items/{item_id}": {
@@ -4296,6 +4338,60 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{sale_id}/items/restore": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Restore Items",
+        "description": "« Annuler » : remet des lignes retirées, à leur rang (ADR 0150).\n\nUne ligne que le stock ne permet plus revient dans `refused`, avec le message habituel.",
+        "operationId": "restore_items_api_v1_sales__sale_id__items_restore_post",
+        "parameters": [
+          {
+            "name": "sale_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sale Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleItemsRestore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleItemsRestored"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -24591,6 +24687,32 @@
         "type": "string",
         "maxLength": 500
       },
+      "RestoreRefusal": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "code",
+          "message"
+        ],
+        "title": "RestoreRefusal",
+        "description": "Une ligne qui ne revient pas : le stock a changé entre-temps (ADR 0109)."
+      },
       "ReturnReason": {
         "type": "string",
         "maxLength": 500,
@@ -25494,6 +25616,18 @@
           },
           "returned_qty": {
             "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           }
         },
         "additionalProperties": false,
@@ -25519,6 +25653,50 @@
         ],
         "title": "SaleItemRead",
         "description": "Ligne de vente, avec ses montants calculés par la base."
+      },
+      "SaleItemRestore": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "qty": {
+            "$ref": "#/components/schemas/SaleQty"
+          },
+          "unit_price": {
+            "$ref": "#/components/schemas/LinePrice"
+          },
+          "price_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discount": {
+            "$ref": "#/components/schemas/LineDiscount",
+            "default": "0"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty",
+          "unit_price",
+          "created_at"
+        ],
+        "title": "SaleItemRestore",
+        "description": "Une ligne retirée, telle qu'elle était, pour « Annuler » (prompt 50, bloc P, ADR 0150).\n\nLe prix de la fiche n'est pas repris du client : le serveur le relit, comme à l'ajout."
       },
       "SaleItemUpdate": {
         "properties": {
@@ -25567,6 +25745,70 @@
         "type": "object",
         "title": "SaleItemUpdate",
         "description": "Correction d'une ligne de brouillon."
+      },
+      "SaleItemsCleared": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SaleItemsCleared",
+        "description": "Les lignes retirées par « Vider le panier », telles qu'elles étaient."
+      },
+      "SaleItemsRestore": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleItemRestore"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SaleItemsRestore",
+        "description": "« Annuler » : une ligne retirée, ou tout le panier vidé."
+      },
+      "SaleItemsRestored": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RestoreRefusal"
+            },
+            "type": "array",
+            "title": "Refused"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "refused"
+        ],
+        "title": "SaleItemsRestored",
+        "description": "Ce qui est revenu, et ce qui ne tient plus."
       },
       "SaleLink": {
         "properties": {

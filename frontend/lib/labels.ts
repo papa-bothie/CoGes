@@ -564,6 +564,16 @@ export const labels = {
       change: "Changer",
       cart: "Panier",
       emptyCart: "Touchez un article pour l'ajouter",
+      // Retirer, vider, « Annuler » et barre du téléphone (prompt 50, bloc P, ADR 0150).
+      remove: "Retirer",
+      removeLine: (name: string) => `Retirer ${name}`,
+      clearCart: "Vider le panier",
+      lineRemoved: "Article retiré",
+      cartCleared: "Panier vidé",
+      restoreRefused: (name: string, message: string) => `${name} : ${message}`,
+      cartBar: (count: number, total: string) =>
+        `${count} ${count > 1 ? "articles" : "article"} · ${total}`,
+      seeCart: "Voir le panier",
       unitPrice: (price: string) => `${price} l'unité`,
       decrease: (name: string) => `Enlever un ${name}`,
       increase: (name: string) => `Ajouter un ${name}`,
@@ -2853,6 +2863,8 @@ export const labels = {
     suppliers: "Fournisseurs",
   },
   kit: {
+    /** Message d'une suppression qu'on peut défaire (prompt 50, ADR 0150). */
+    undo: "Annuler",
     /** « Catégorie ▾ » des listes d'articles (prompt 50, bloc F, ADR 0150). */
     categoryFilter: {
       button: "Catégorie",

@@ -210,6 +210,20 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/sales/{sale_id}/items": CrossTenantCase(
         parameters={"sale_id": "sale"}, body={"product_id": "product", "qty": "1"}
     ),
+    # « Annuler » (ADR 0150) : le brouillon d'un autre est introuvable avant toute ligne.
+    "/api/v1/sales/{sale_id}/items/restore": CrossTenantCase(
+        parameters={"sale_id": "sale"},
+        body={
+            "items": [
+                {
+                    "product_id": "00000000-0000-0000-0000-000000000001",
+                    "qty": "1",
+                    "unit_price": "1000",
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                }
+            ]
+        },
+    ),
     "/api/v1/sales/{sale_id}/items/{item_id}": CrossTenantCase(
         parameters={"sale_id": "sale", "item_id": "sale_item"}
     ),
