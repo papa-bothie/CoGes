@@ -16,7 +16,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ErrorState } from "@/components/error-state";
+import { CategoryFilter } from "@/components/kit/category-filter";
 import { Chip } from "@/components/kit/chip";
+import { ChipRow } from "@/components/kit/chip-row";
 import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
@@ -144,9 +146,14 @@ export function ProductsListView() {
       ),
   });
   const byStatus = STATUS_FILTERS.find((value) => value === filter);
+  // `?category=` porte la catégorie ; l'ancien `?filter=<catégorie>` (favoris, liens
+  // d'avant le bloc F) se lit encore comme une catégorie.
+  const legacyCategory = !table.get("category") && filter !== "all" && !byStatus ? filter : null;
+  const categoryId = table.get("category") ?? legacyCategory;
+  const status = byStatus ?? "all";
   const filters = {
     status: byStatus,
-    category_id: filter !== "all" && !byStatus ? filter : undefined,
+    category_id: categoryId ?? undefined,
     search: table.search || undefined,
     location: atStore ? ("store" as const) : undefined,
   };
@@ -200,7 +207,9 @@ export function ProductsListView() {
   const resting = grouped ? lines.filter((line) => !line.to_move) : lines;
   // Le nombre total tant que rien ne restreint la liste ; sinon ce qui est listé.
   const toMoveTotal =
-    !table.search && filter === "all" ? (counts?.to_move_count ?? moving.length) : moving.length;
+    !table.search && status === "all" && !categoryId
+      ? (counts?.to_move_count ?? moving.length)
+      : moving.length;
 
   const renderRow = (line: StockLine) => (
     <div className="flex flex-col">
@@ -450,31 +459,51 @@ export function ProductsListView() {
         />
       </div>
 
-      <div role="group" aria-label={t.filters} className="flex flex-wrap gap-2">
-        {[
-          { value: "all", label: t.all },
-          // La carte « À surveiller » de l'accueil ouvre ce filtre (ADR 0110).
-          {
-            value: "watch",
-            label: t.watch((chipCounts?.low_count ?? 0) + (chipCounts?.out_count ?? 0)),
-          },
-          { value: "low", label: t.low(chipCounts?.low_count ?? 0) },
-          { value: "out", label: t.out(chipCounts?.out_count ?? 0) },
-          ...(categories.data ?? [])
-            .filter((category) => category.parent_id === null)
-            .map((category) => ({ value: category.id, label: category.name })),
-        ].map((chip) => (
-          <Chip
-            key={chip.value}
-            rubrique="stock"
-            tone="plein"
-            className="font-semibold"
-            selected={filter === chip.value}
-            onClick={() => table.setFilter("filter", chip.value === "all" ? null : chip.value)}
-          >
-            {chip.label}
-          </Chip>
-        ))}
+      <div className="flex flex-col gap-2">
+        <ChipRow label={t.filters} selected={status}>
+          {[
+            { value: "all", label: t.all },
+            // La carte « À surveiller » de l'accueil ouvre ce filtre (ADR 0110).
+            {
+              value: "watch",
+              label: t.watch((chipCounts?.low_count ?? 0) + (chipCounts?.out_count ?? 0)),
+            },
+            { value: "low", label: t.low(chipCounts?.low_count ?? 0) },
+            { value: "out", label: t.out(chipCounts?.out_count ?? 0) },
+          ].map((chip) => (
+            <Chip
+              key={chip.value}
+              rubrique="stock"
+              tone="plein"
+              className="font-semibold"
+              selected={status === chip.value}
+              onClick={() =>
+                table.update({
+                  filter: chip.value === "all" ? null : chip.value,
+                  // Un ancien `?filter=<catégorie>` passe dans `category` ; sinon on n'y
+                  // touche pas (un autre changement peut être en route).
+                  ...(legacyCategory ? { category: legacyCategory } : {}),
+                  page: null,
+                })
+              }
+            >
+              {chip.label}
+            </Chip>
+          ))}
+        </ChipRow>
+        {(categories.data?.length ?? 0) > 0 && (
+          <CategoryFilter
+            categories={categories.data ?? []}
+            value={categoryId}
+            onChange={(next) =>
+              table.update({
+                category: next,
+                ...(legacyCategory ? { filter: null } : {}),
+                page: null,
+              })
+            }
+          />
+        )}
       </div>
 
       {stock.isError ? (

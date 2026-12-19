@@ -70,3 +70,36 @@ Une seule décision pour tout le lot : chaque bloc complète sa section à sa PR
 - Tests : `test_whole_units.py` (vente au m², seau entier, refus de 2,5 seaux sur chaque
   saisie, anciens restes, garde en base attaquée directement, PDF relus), `lib/units.test.ts`,
   `e2e/unites.spec.ts` (360 px, axe).
+
+## F — Filtres du stock qui ne débordent plus
+
+### Contexte
+Chaque catégorie de premier niveau ajoutait une puce à la suite des quatre états : avec
+beaucoup de catégories, la ligne passait sur trois ou quatre lignes, et les sous-catégories
+n'étaient pas filtrables.
+
+### Décision
+- **Une ligne d'états** (`ChipRow`, `components/kit/chip-row.tsx`) : « Tous », « À
+  surveiller », « Bientôt épuisés », « Épuisés » ne passent jamais à la ligne ; sur
+  téléphone la ligne défile de côté. La puce choisie est ramenée dans la vue au chargement
+  et quand elle change (par `scrollLeft`, jamais en faisant défiler la page).
+- **« Catégorie ▾ »** (`CategoryFilter`, `components/kit/category-filter.tsx`) : une liste
+  dans un Popover, « Toutes les catégories » en tête, chaque parent suivi de ses
+  sous-catégories en retrait, une recherche sans accent ni majuscule dès 8 catégories
+  (`lib/fold-text.ts`). Choisie : « Catégorie : Jus » (le chemin complet, « Boissons › Jus »)
+  et une croix « Retirer le filtre Catégorie : … ».
+- **Adresse** : `?filter=<état>&category=<id>`, combinables (« Épuisés » dans « Boissons »).
+  L'ancien `?filter=<id de catégorie>` se lit encore comme une catégorie ; le premier
+  changement l'écrit sous la forme nouvelle. `?filter=watch` (carte de l'accueil, ADR 0110)
+  inchangé.
+- Le serveur filtre toujours sur la catégorie **exacte** (`category_id`), comme avant : une
+  catégorie parente ne montre pas les articles de ses sous-catégories. Rien ne change dans
+  l'API.
+- La grille de « Vendre » remplace ses puces de catégories par le même bouton. La page
+  Dépôt (prompt 49) n'a pas de filtre de catégorie : rien à y changer.
+
+### Conséquences
+- Tests : `products-list-filters.test.tsx` (ligne de quatre, liste et recherche, sous-catégorie
+  sous son parent, combinaison, croix, ancien lien, « À surveiller »), e2e
+  `filtres-stock.spec.ts` (vingt catégories à 360 px, une seule ligne, combinaison, ancien
+  lien, axe).
