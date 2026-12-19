@@ -206,13 +206,17 @@ export async function customerWithCredit(client: ManagerApi) {
 
 /**
  * « Nouvelle vente » reprend le brouillon du jour (ADR 0070) : un parcours qui a besoin
- * d'un panier vide le vide d'abord, sans dépendre de l'ordre des fichiers (ADR 0150).
+ * d'un panier vide vide d'abord ses brouillons **par l'API**, puis attend le panier vide à
+ * l'écran. Ni attente fixe ni course avec le chargement du brouillon (ADR 0150).
  */
-export async function startWithEmptyCart(page: Page) {
-  await page.goto("/sales/new");
+export async function startWithEmptyCart(
+  page: Page,
+  request: APIRequestContext,
+  path = "/sales/new",
+) {
+  await emptyMyDrafts(request);
+  await page.goto(path);
   await expect(page.getByRole("searchbox", { name: "Chercher un article" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  const clear = page.getByRole("button", { name: "Vider le panier" });
-  if (await clear.isVisible()) await clear.click();
-  await expect(clear).toHaveCount(0);
+  await expect(page.getByText("Touchez un article pour l'ajouter").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vider le panier" })).toHaveCount(0);
 }

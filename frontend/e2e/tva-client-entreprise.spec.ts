@@ -1,7 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { E2E, loginThroughUi, managerApi, type ManagerApi } from "./fixtures";
+import {
+  E2E,
+  emptyMyDrafts,
+  loginThroughUi,
+  managerApi,
+  startWithEmptyCart,
+  type ManagerApi,
+} from "./fixtures";
 
 /**
  * TVA ajoutée pour les clients entreprises (prompt 48, bloc V, ADR 0147). Mode « clients
@@ -42,6 +49,12 @@ test.afterAll(async ({ request }) => {
   await setMode(await managerApi(request, E2E), null);
 });
 
+// « Nouvelle vente » reprend le brouillon du jour (ADR 0070) : celui qu'un autre parcours
+// a laissé ajoutait ses lignes au total. Le panier est vidé avant, et rendu vide après.
+test.afterEach(async ({ request }) => {
+  await emptyMyDrafts(request);
+});
+
 test("vente à un client entreprise : HT, TVA, TTC, et facture A4 avec son NINEA", async ({
   browser,
   request,
@@ -74,7 +87,7 @@ test("vente à un client entreprise : HT, TVA, TTC, et facture A4 avec son NINEA
   await loginThroughUi(page, E2E);
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
 
-  await page.goto(`/sales/new?customer=${customer.id}`);
+  await startWithEmptyCart(page, request, `/sales/new?customer=${customer.id}`);
   await expect(page.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("searchbox", { name: "Chercher un article" }).fill(product.name);
   await page.getByRole("button", { name: `Ajouter ${product.name}` }).click();
