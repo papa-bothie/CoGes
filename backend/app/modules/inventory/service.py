@@ -46,6 +46,7 @@ from app.core.errors import (
 from app.core.events.outbox import emit
 from app.core.events.types import EventType
 from app.core.repository import MAX_PAGE_SIZE
+from app.core.search import fold_text
 from app.core.tenancy import TenantContext
 from app.core.units import is_whole
 from app.modules.categories import service as categories_service
@@ -535,12 +536,12 @@ def get_stock(
         selected.append((row, summary, state))
     # Une recherche met d'abord le nom exact, puis ceux qui commencent par le terme
     # (ADR 0050) : parmi trente « Riz … », « Riz brisé 25 kg » tapé en entier vient en tête.
-    wanted = (search or "").strip().casefold()
+    wanted = fold_text(search or "")
 
     def closeness(name: str) -> int:
         if not wanted:
             return 0
-        folded = name.casefold()
+        folded = fold_text(name)
         return 0 if folded == wanted else 1 if folded.startswith(wanted) else 2
 
     # En boutique, « À sortir du dépôt » d'abord : l'écran les groupe sous ce titre.

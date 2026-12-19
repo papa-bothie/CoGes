@@ -19,6 +19,7 @@ caisse.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
@@ -52,11 +53,36 @@ def _escape_like(term: str) -> str:
     return escaped
 
 
+#: Les ligatures de la révision 0061, en deux lettres.
+_LIGATURES = (("œ", "oe"), ("Œ", "OE"), ("æ", "ae"), ("Æ", "AE"))
+
+
+def fold_text(value: str) -> str:
+    """Le même pliage que la fonction SQL `fold_text()` (révision 0061), en Python :
+    accents ôtés, œ et æ en deux lettres, minuscules, espaces réduits. Sert aux tris faits
+    en mémoire."""
+    for ligature, letters in _LIGATURES:
+        value = value.replace(ligature, letters)
+    decomposed = unicodedata.normalize("NFD", value)
+    plain = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(plain.lower().split())
+
+
+def _folded(value: Any) -> ColumnElement[str]:
+    """`fold_text()` (révision 0061) : sans accent ni majuscule, « Café » vaut « cafe »."""
+    return func.fold_text(value)
+
+
 def name_matches(column: InstrumentedAttribute[str], term: str) -> ColumnElement[bool]:
-    """Similarité trigramme **ou** sous-chaîne, sur le nom."""
+    """Similarité trigramme **ou** sous-chaîne, sur le nom, accents et majuscules ignorés.
+
+    Les deux côtés passent par `fold_text()` : « cafe » trouve « Café Touba » (ADR 0150).
+    Les index `*_name_fold_trgm` servent l'un et l'autre.
+    """
+    folded = _folded(column)
     return or_(
-        column.op("%", is_comparison=True)(term),
-        column.ilike(f"%{_escape_like(term)}%", escape=_LIKE_ESCAPE),
+        folded.op("%", is_comparison=True)(_folded(term)),
+        folded.like(func.concat("%", _folded(_escape_like(term)), "%"), escape=_LIKE_ESCAPE),
     )
 
 
@@ -64,9 +90,12 @@ def text_contains(column: InstrumentedAttribute[str | None], term: str) -> Colum
     """Sous-chaîne seule, jokers neutralisés : la description d'un article (ADR 0108).
 
     Pas d'approximation ici : une description est un texte libre, et la similarité
-    ferait remonter dans la grille de vente des articles qui n'ont rien à voir.
+    ferait remonter dans la grille de vente des articles qui n'ont rien à voir. Accents et
+    majuscules ignorés, comme le nom (ADR 0150).
     """
-    return column.ilike(f"%{_escape_like(term)}%", escape=_LIKE_ESCAPE)
+    return _folded(column).like(
+        func.concat("%", _folded(_escape_like(term)), "%"), escape=_LIKE_ESCAPE
+    )
 
 
 #: Assez de chiffres pour désigner un téléphone (« 77 655 » : 5 chiffres).
@@ -109,12 +138,13 @@ def relevance_order(
     """
     if term is None:
         return [name.asc()]
-    escaped = _escape_like(term)
+    folded, wanted = _folded(name), _folded(term)
+    escaped = _folded(_escape_like(term))
     rank = case(
         (or_(*(column == term for column in codes)), 0),
-        (func.lower(name) == term.lower(), 1),
-        (name.ilike(f"{escaped}%", escape=_LIKE_ESCAPE), 2),
-        (name.ilike(f"%{escaped}%", escape=_LIKE_ESCAPE), 3),
+        (folded == wanted, 1),
+        (folded.like(func.concat(escaped, "%"), escape=_LIKE_ESCAPE), 2),
+        (folded.like(func.concat("%", escaped, "%"), escape=_LIKE_ESCAPE), 3),
         else_=4,
     )
-    return [rank.asc(), func.similarity(name, term).desc(), name.asc()]
+    return [rank.asc(), func.similarity(folded, wanted).desc(), name.asc()]

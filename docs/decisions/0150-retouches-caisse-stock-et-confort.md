@@ -103,3 +103,40 @@ n'étaient pas filtrables.
   sous son parent, combinaison, croix, ancien lien, « À surveiller »), e2e
   `filtres-stock.spec.ts` (vingt catégories à 360 px, une seule ligne, combinaison, ancien
   lien, axe).
+
+## S — « Corriger le stock » : trouver l'article tout de suite
+
+### Contexte
+L'écran listait les 100 premiers articles en boutons radio, sans recherche : au-delà, un
+article ne se corrigeait qu'en venant de sa fiche. La recherche du serveur tenait compte
+des accents (« cafe » ne trouvait pas « Café Touba »).
+
+### Décision
+- **Révision 0061** : fonction SQL `fold_text(text)` IMMUTABLE STRICT (minuscules et
+  `translate` des 53 lettres accentuées du français et de ses voisines), et trois index
+  trigramme `*_name_fold_trgm` sur `fold_text(name)` (articles, clients, fournisseurs). Pas
+  d'extension `unaccent` : rien à créer sur Neon ni sur le sur-site. Ajouts seuls : les
+  index sur `name` restent pour la version d'avant pendant le déploiement.
+- `name_matches`, `text_contains` et `relevance_order` (`app/core/search.py`) comparent
+  les deux côtés pliés : toute recherche de nom (articles, stock, clients, fournisseurs,
+  devis, bons de livraison, catégories) ignore accents et majuscules. Le code-barres et la
+  référence restent à l'égalité stricte. Le tri en mémoire de `/inventory/stock` plie de
+  même (`search.fold_text`, testé lettre à lettre contre la table de la révision).
+- **Écran** : barre « Chercher un article » (nom, référence ou code-barres) au-dessus de la
+  liste, recherche du serveur par pages de 50 (« Voir plus »), liste précédente gardée
+  pendant le chargement ; bouton « Scanner » (le composant du prompt 33). Un code scanné ou
+  tapé à la douchette (Entrée) passe d'abord par la recherche exacte
+  `/inventory/products/by-barcode/{code}` ; sinon la recherche ordinaire, et un seul
+  résultat est choisi. L'article choisi garde sa place à droite et le curseur va sur la
+  quantité. Aucun résultat : « Aucun article ne correspond » et « Créer l'article »
+  (droit de création seulement).
+- `?product=` et `?place=reserve` inchangés ; l'article choisi reste affiché même s'il sort
+  de la liste filtrée. Le brouillon (ADR 0101) garde la recherche.
+- La livraison (`/inventory/receive`) avait déjà sa recherche, son scan et la douchette :
+  elle gagne seulement la recherche sans accent du serveur.
+
+### Conséquences
+- Tests : `test_fold_text_search.py` (fonction en base, articles et stock, clients,
+  fournisseurs, nom exact en tête), `test_units.py` (pliage Python = table SQL),
+  `stock-correction.test.tsx` (recherche du serveur, douchette, code-barres exact, aucun
+  résultat, `?product=`, dépôt), e2e `correction-recherche.spec.ts` (360 px, axe).
