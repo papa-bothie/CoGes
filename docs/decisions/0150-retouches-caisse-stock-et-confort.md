@@ -1,7 +1,7 @@
 # 0150 — Retouches de la caisse, du stock et du confort d'usage
 
 - **Date** : 2026-12-18
-- **Phase** : prompt 50 (blocs N, F, S, P, B, R, E, Z)
+- **Phase** : prompt 50 (blocs N, F, S, P, R, E, Z ; bloc B retiré le 19 décembre 2026)
 - **Statut** : acceptée
 - **Décideur** : utilisateur (via AskUserQuestion, 18 décembre 2026) ; le reste est tranché par le prompt
 
@@ -14,7 +14,7 @@ Une seule décision pour tout le lot : chaque bloc complète sa section à sa PR
 | « Annuler » dans le panier | Suppression tout de suite, puis `POST /sales/{id}/items/restore` qui recrée les lignes (rang d'origine, stock revérifié) | Suppression différée à l'écran (un onglet fermé pendant les 6 s laissait la ligne) |
 | Ancien stock décimal sur une unité qui se compte | Ce qui **solde** le reste passe ; changer vers une unité entière est refusé tant que le stock n'est pas entier | Refus strict partout (le reste resterait à jamais) ; corrections libres |
 | « Annuler » après la suppression d'une catégorie, d'un client, d'un fournisseur | Route `POST /<ressource>/{id}/restore`, 10 min, audit critique | Suppression différée à l'écran |
-| Les plus vendus | `GET /sales/top-products`, droit `sales:create`, cache 5 min | `GET /analytics/top-sellers` (exception aux droits de Restitution) |
+| Les plus vendus (bloc B, retiré le 19 décembre 2026) | `GET /sales/top-products`, droit `sales:create`, cache 5 min | `GET /analytics/top-sellers` (exception aux droits de Restitution) |
 | Recherche sans accent | Fonction SQL maison `fold_text()` (IMMUTABLE) et index trigramme | Extension `unaccent` (à créer sur chaque base avant la révision) |
 
 ## N — Unités, pavé numérique et mot « Catégorie »
@@ -193,6 +193,26 @@ d'articles ni le total en choisissant.
   brouillon et clé exigés, date forgée, comptable refusé, autre entreprise en 404),
   Vitest (`ticket-line`, `cart-bar`, `undo-toast`), e2e `panier.spec.ts` (360 px, axe).
 
+### Retouches du 19 décembre 2026 (demande du propriétaire, avant la fusion)
+- La croix de chaque ligne et la corbeille du panier n'ont plus de texte : l'icône seule,
+  48 × 48 px, nom accessible (« Retirer <article> », « Vider le panier ») et bulle au
+  survol (`title`) du même texte. Le message « Panier vidé · Annuler » ne change pas.
+- « Faire une remise » devient « Remise » (le seul endroit de la caisse qui le disait) ;
+  le champ ouvert, « Remise de … » et les autres textes de la remise ne changent pas.
+- Case de la vente et du devis : « Avec TVA » seul, sans la phrase d'explication
+  (`WithVatToggle`, `app/(app)/sales/cart-controls.tsx`, partagé par les deux écrans) ; le
+  récapitulatif HT, TVA, TTC reste affiché, le nom accessible reste « Avec TVA ».
+- Tests : `cart-controls.test.tsx` (corbeille, case), `ticket-line.test.tsx` (croix sans
+  texte, « Remise »), e2e `panier.spec.ts`.
+
+## B — « Les plus vendus » : retiré
+
+Bloc B retiré à la demande du propriétaire le 19 décembre 2026. Les PR n'étaient pas
+poussées : la branche `feat/retouches-b-plus-vendus` est supprimée, R, E et Z sont
+rebasées sur P. Rien n'en reste : ni la rangée de « Vendre » (la grille redevient celle
+d'avant), ni `GET /sales/top-products`, ni le `product_id` répété sur `/products`, ni
+son cache, ni ses tests. Ordre de fusion : N → F → S → P → R → E → Z.
+
 ## R — Une recherche dans chaque longue liste
 
 ### Inventaire des listes de choix (18 décembre 2026)
@@ -306,8 +326,8 @@ d'articles ni le total en choisissant.
   du poste (mailer, photos, notifications, deux tâches planifiées), aussi sur `main`.
 - `make lint`, `make front-check` (882 Vitest et plus), `make admin-check` (112 Vitest).
 - E2e des écrans touchés (`unites`, `filtres-stock`, `correction-recherche`, `panier`,
-  `plus-vendus`, `recherche-listes`, `annuler-suppression`, `products`), 360 px et axe.
-- `make maquette-check` : 41/41 ; écarts de l'écran 02 (catégorie, plus vendus, panier)
+  `recherche-listes`, `annuler-suppression`, `products`), 360 px et axe.
+- `make maquette-check` : 41/41 ; écarts de l'écran 02 (catégorie, panier)
   notés dans `docs/design/maquette-v2/ecarts.md`.
 - Axe sur les écrans de référence, en clair et en sombre (`e2e/a11y.spec.ts`) : aucune
   violation.
