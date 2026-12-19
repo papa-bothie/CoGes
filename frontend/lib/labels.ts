@@ -1507,6 +1507,7 @@ export const labels = {
       title: "Recevoir une livraison",
       who: "Qui livre ?",
       newSupplier: "+ Nouveau fournisseur",
+      supplierSearch: "Chercher un fournisseur",
       what: "Qu'est-ce qui arrive ?",
       inStock: (qty: string) => `En stock : ${qty}`,
       outOfStock: "épuisé",

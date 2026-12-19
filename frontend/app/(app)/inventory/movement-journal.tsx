@@ -10,7 +10,7 @@ import { FieldError } from "@/components/field-error";
 import { FilterChips, MoreButton, OUTLINE_ACTION } from "@/components/kit/filter-chips";
 import { ListRow, ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
-import { SearchCombobox } from "@/components/search-combobox";
+import { SearchList } from "@/components/kit/search-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -137,7 +137,7 @@ export function MovementJournal() {
               </Button>
             </span>
           ) : (
-            <SearchCombobox
+            <SearchList
               className="w-72"
               label={j.productFilter}
               queryKey={[...queryKeys.products.search, "journal"]}

@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { ErrorState } from "@/components/error-state";
+import { LONG_LIST, SearchList } from "@/components/kit/search-list";
 import { PeriodPicker } from "@/components/period/period-picker";
 import {
   Select,
@@ -11,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePeriod } from "@/hooks/use-period";
@@ -61,27 +63,51 @@ export function HistoryView() {
   });
   const lines = feed.data?.pages.flatMap((page) => page.items) ?? [];
 
+  const people = users.data?.items ?? [];
+  const chosen = people.find((user) => user.id === actor);
+
   return (
     <div className="flex flex-col gap-1.5">
       <h2 className="text-titre-carte">{t.title}</h2>
       <div className="flex flex-wrap items-center gap-2 pb-2">
-        {canListUsers && (
-          <Select
-            value={actor ?? EVERYONE}
-            onValueChange={(value) => table.setFilter("actor", value === EVERYONE ? null : value)}
-          >
-            <SelectTrigger aria-label={t.who} className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={EVERYONE}>{t.everyone}</SelectItem>
-              {(users.data?.items ?? []).map((user) => (
-                <SelectItem key={user.id} value={user.id}>
-                  {user.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {canListUsers && people.length > LONG_LIST ? (
+          // Plus de 10 personnes : une recherche, sans accent (ADR 0150).
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchList
+              className="w-64"
+              label={t.who}
+              placeholder={chosen ? chosen.full_name : t.everyone}
+              items={people}
+              itemText={(user) => user.full_name}
+              itemKey={(user) => user.id}
+              renderItem={(user) => user.full_name}
+              onSelect={(user) => table.setFilter("actor", user.id)}
+            />
+            {chosen && (
+              <Button variant="outline" onClick={() => table.setFilter("actor", null)}>
+                {t.everyone}
+              </Button>
+            )}
+          </div>
+        ) : (
+          canListUsers && (
+            <Select
+              value={actor ?? EVERYONE}
+              onValueChange={(value) => table.setFilter("actor", value === EVERYONE ? null : value)}
+            >
+              <SelectTrigger aria-label={t.who} className="w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={EVERYONE}>{t.everyone}</SelectItem>
+                {(users.data?.items ?? []).map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.full_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
         )}
         <PeriodPicker />
       </div>
