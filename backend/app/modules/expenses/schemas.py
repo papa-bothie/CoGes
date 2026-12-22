@@ -12,7 +12,14 @@ from decimal import Decimal
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.core.clock import ZonedDatetime
 from app.core.money import Amount
@@ -22,6 +29,40 @@ from app.modules.finance.schemas import REFERENCE_MAX_LENGTH, PaymentMethod
 #: règle de saisie, elle appartient au schéma.
 NAME_MAX_LENGTH = 120
 LABEL_MAX_LENGTH = 200
+#: Note d'une dépense (prompt 51, bloc D, ADR 0151) : « Facture Senelec novembre ».
+NOTE_MAX_LENGTH = 120
+#: Plus grand montant que tient `numeric(14,2)` : au-delà, un 422 qui nomme le champ.
+AMOUNT_MAX = Decimal("999999999999.99")
+
+#: Icônes d'un type de dépense (catalogue fermé, ADR 0151) ; le front les dessine.
+type ExpenseIcon = Literal[
+    "house",
+    "zap",
+    "droplet",
+    "truck",
+    "user",
+    "smartphone",
+    "wrench",
+    "receipt",
+    "shopping_bag",
+    "utensils",
+    "megaphone",
+    "shield",
+    "ellipsis",
+]
+
+
+def _blank_to_none(value: object) -> object:
+    """Une note faite de blancs n'est pas une note."""
+    if isinstance(value, str):
+        value = value.strip()
+        return value or None
+    return value
+
+
+type ExpenseNote = Annotated[
+    Annotated[str, Field(max_length=NOTE_MAX_LENGTH)] | None, BeforeValidator(_blank_to_none)
+]
 
 #: Nature d'une famille de charges : ENUM `expense_kind` du § 8.1.
 type ExpenseKind = Literal["fixed", "variable"]
@@ -37,7 +78,7 @@ type ExpenseLabel = Annotated[
 
 #: `CHECK (amount > 0)` du § 8.6 : jamais de montant négatif ni nul. Une dépense
 #: qui s'annule est supprimée logiquement, elle ne devient pas zéro.
-type ExpenseAmount = Annotated[Amount, Field(gt=Decimal("0"))]
+type ExpenseAmount = Annotated[Amount, Field(gt=Decimal("0"), le=AMOUNT_MAX)]
 
 
 def _check_spent_at(value: date | None) -> date | None:
@@ -56,12 +97,20 @@ def _check_spent_at(value: date | None) -> date | None:
 
 
 class ExpenseCategoryRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="forbid")
+    model_config = ConfigDict(extra="forbid")
 
     id: UUID
     name: str
     kind: ExpenseKind
     created_at: datetime
+    #: Icône choisie ; `null` : tirée du nom (ADR 0073).
+    icon: ExpenseIcon | None = None
+    #: Caché du formulaire (il porte des dépenses), toujours dans les filtres.
+    hidden: bool = False
+    #: Dépenses vivantes rangées ici sur les 90 derniers jours : les 4 tuiles du formulaire.
+    uses_90d: int = 0
+    #: A porté au moins une dépense (supprimées comprises) : se cache, ne se retire pas.
+    has_expenses: bool = False
 
 
 class ExpenseCategoryCreate(BaseModel):
@@ -69,6 +118,7 @@ class ExpenseCategoryCreate(BaseModel):
 
     name: CategoryName
     kind: ExpenseKind
+    icon: ExpenseIcon | None = None
 
 
 class ExpenseCategoryUpdate(BaseModel):
@@ -78,6 +128,9 @@ class ExpenseCategoryUpdate(BaseModel):
 
     name: CategoryName | None = None
     kind: ExpenseKind | None = None
+    #: `null` explicite : revenir à l'icône tirée du nom.
+    icon: ExpenseIcon | None = None
+    hidden: bool | None = None
 
 
 class ExpenseCategoryPage(BaseModel):
@@ -105,6 +158,7 @@ class ExpenseRead(BaseModel):
     kind: ExpenseKind
     supplier_id: UUID | None
     label: str
+    note: str | None = None
     amount: Amount
     spent_at: date
     created_at: datetime
@@ -134,6 +188,7 @@ class ExpenseCreate(BaseModel):
 
     category_id: UUID
     label: ExpenseLabel
+    note: ExpenseNote = None
     amount: ExpenseAmount
     spent_at: date
     supplier_id: UUID | None = None
@@ -159,6 +214,7 @@ class ExpenseUpdate(BaseModel):
 
     category_id: UUID | None = None
     label: ExpenseLabel | None = None
+    note: ExpenseNote = None
     amount: ExpenseAmount | None = None
     spent_at: date | None = None
     supplier_id: UUID | None = None

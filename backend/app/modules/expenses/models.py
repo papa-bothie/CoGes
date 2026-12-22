@@ -31,6 +31,12 @@ class ExpenseCategory(IdentifiedTenantBase):
     name: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(EXPENSE_KIND)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=NOW)
+    #: Icône choisie (révision 0062, ADR 0151) ; absente, elle se tire du nom.
+    icon: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Caché du formulaire : un type qui porte des dépenses ne se retire pas.
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Retiré (suppression logique), seulement sans dépense ; « Annuler » 10 min.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Expense(IdentifiedTenantBase):
@@ -42,6 +48,8 @@ class Expense(IdentifiedTenantBase):
     category_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     label: Mapped[str] = mapped_column(Text)
+    #: Note facultative, 120 caractères (révision 0062, ADR 0151).
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     spent_at: Mapped[date] = mapped_column(Date)
     created_by: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True))

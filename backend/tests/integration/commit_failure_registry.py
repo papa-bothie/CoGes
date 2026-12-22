@@ -730,6 +730,16 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
             {"name": f"Renommée {w.marker()}"},
         )
     ),
+    ("DELETE", "/api/v1/expense-categories/{category_id}"): Critical(
+        lambda w: Call("DELETE", f"/api/v1/expense-categories/{w.expense_category()}")
+    ),
+    ("POST", "/api/v1/expense-categories/{category_id}/restore"): Critical(
+        lambda w: Call(
+            "POST",
+            f"/api/v1/expense-categories/{w.deleted('expense-categories', w.expense_category())}"
+            "/restore",
+        )
+    ),
     ("POST", "/api/v1/expenses"): Critical(
         lambda w: Call(
             "POST",

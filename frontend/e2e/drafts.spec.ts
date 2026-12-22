@@ -9,6 +9,8 @@ import {
   managerApi,
   stockedProduct,
   type Credentials,
+  pickExpenseType,
+  pickedExpenseType,
 } from "./fixtures";
 
 /**
@@ -60,7 +62,7 @@ test("dépense : retrouvée après un autre onglet et un rechargement, effacée 
   await login(page);
 
   await page.goto("/finance/expenses");
-  await page.getByRole("radio", { name: category.name }).click();
+  await pickExpenseType(page, category.name);
   await typeAmount(page, ["4", "5", "0", "0"]);
   // Autre onglet de l'application, puis retour.
   await page
@@ -70,16 +72,16 @@ test("dépense : retrouvée après un autre onglet et un rechargement, effacée 
   await expect(page).toHaveURL(/\/sales\/new$/);
   await page.goto("/finance/expenses");
   await expect(page.getByText(RESTORED)).toBeVisible();
-  await expect(page.getByRole("radio", { name: category.name })).toBeChecked();
+  await expect(pickedExpenseType(page, category.name)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Combien ?" })).toHaveValue("4500");
 
   // Rechargement : toujours là.
   await page.reload();
   await expect(page.getByText(RESTORED)).toBeVisible();
 
-  await page.getByRole("button", { name: "Enregistrer la dépense" }).click();
+  await page.getByRole("button", { name: /^Enregistrer 4\s500\sF$/ }).click();
   await expect(
-    page.getByText(new RegExp(`^${category.name} : 4\\s500\\sF enregistrés\\.$`)),
+    page.getByText(new RegExp(`^Dépense de 4\\s500\\sF enregistrée \\(${category.name}\\)$`)),
   ).toBeVisible();
   await expect.poll(() => drafts(page)).toEqual([]);
   await page.reload();
@@ -100,7 +102,7 @@ test("déconnexion : les brouillons disparaissent ; une autre personne ne voit r
 
   // Une saisie laissée, puis la session perdue sans se déconnecter (navigateur partagé).
   await page.goto("/finance/expenses");
-  await page.getByRole("radio", { name: category.name }).click();
+  await pickExpenseType(page, category.name);
   await typeAmount(page, ["7", "0", "0"]);
   await page.goto("/customers/new");
   await page.getByLabel(NAME, { exact: true }).fill("Brouillon du gérant");
@@ -245,7 +247,7 @@ test("session refusée à la réouverture : les brouillons disparaissent", async
   });
   await login(page);
   await page.goto("/finance/expenses");
-  await page.getByRole("radio", { name: category.name }).click();
+  await pickExpenseType(page, category.name);
   await typeAmount(page, ["3", "0", "0"]);
   await expect.poll(async () => (await drafts(page)).length).toBe(1);
 
@@ -278,7 +280,7 @@ test("déconnexion depuis un autre onglet : le brouillon n'est pas réécrit", a
   await login(page);
   const other = await page.context().newPage();
   await other.goto("/finance/expenses");
-  await other.getByRole("radio", { name: category.name }).click();
+  await pickExpenseType(other, category.name);
   await typeAmount(other, ["9", "0", "0"]);
   await expect.poll(async () => (await drafts(other)).length).toBe(1);
 

@@ -290,6 +290,9 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/expense-categories/{category_id}": CrossTenantCase(
         parameters={"category_id": "expense_category"}
     ),
+    "/api/v1/expense-categories/{category_id}/restore": CrossTenantCase(
+        parameters={"category_id": "expense_category"}
+    ),
     "/api/v1/expenses/{expense_id}": CrossTenantCase(parameters={"expense_id": "expense"}),
     "/api/v1/insights/{insight_id}": CrossTenantCase(
         parameters={"insight_id": "insight"}, body={"status": "read"}
