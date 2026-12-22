@@ -134,6 +134,13 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/categories": (TENANT, {}),
     "/api/v1/companies/me": (TENANT, {}),
     "/api/v1/companies/me/logo": (IMAGE, {}),
+    # QR code du ticket (ADR 0151) : chacune le sien, `test_receipt_qr.py`.
+    "/api/v1/companies/me/receipt-qr": (IMAGE, {}),
+    # Aperçu d'un réglage envoyé dans la requête : rien n'est lu en base.
+    "/api/v1/companies/me/receipt-qr/preview": (
+        IMAGE,
+        {"kind": "link", "url": "https://exemple.sn"},
+    ),
     # Le bandeau d'accès support (ADR 0092) : début et fin, de sa seule entreprise.
     "/api/v1/companies/me/support-access": (TENANT, {}),
     # « Mon abonnement » (ADR 0132) : `current_plan()`, l'entreprise du contexte seule.

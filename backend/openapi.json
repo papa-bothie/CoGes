@@ -579,6 +579,102 @@
         }
       }
     },
+    "/api/v1/companies/me/receipt-qr": {
+      "get": {
+        "tags": [
+          "companies"
+        ],
+        "summary": "Read Receipt Qr",
+        "description": "Le QR code imprimé en bas du ticket (ADR 0151), ou 404 `receipt_qr_not_set`.\n\nSans permission : tout utilisateur de l'entreprise imprime des tickets qui le portent.\nGardé par le navigateur et revérifié à chaque fois (`ETag` du lien) : un réglage changé\nse voit tout de suite.",
+        "operationId": "read_receipt_qr_api_v1_companies_me_receipt_qr_get",
+        "responses": {
+          "200": {
+            "description": "Le QR code, en PNG",
+            "content": {
+              "image/png": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/me/receipt-qr/preview": {
+      "get": {
+        "tags": [
+          "companies"
+        ],
+        "summary": "Preview Receipt Qr",
+        "description": "L'aperçu d'un QR code pas encore enregistré, pour l'essayer avec son téléphone.\n\nRien n'est écrit, rien n'est appelé sur Internet ; mêmes règles que l'enregistrement.",
+        "operationId": "preview_receipt_qr_api_v1_companies_me_receipt_qr_preview_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "whatsapp",
+                "google_review",
+                "link"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Number"
+            }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "L'aperçu, en PNG",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/subscription": {
       "get": {
         "tags": [
@@ -24278,6 +24374,28 @@
               }
             ],
             "title": "Logo Updated At"
+          },
+          "qr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Url"
+          },
+          "qr_caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qr Caption"
           }
         },
         "additionalProperties": false,

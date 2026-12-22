@@ -7,7 +7,7 @@ import { toApiError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/queries/keys";
 
 /** Le PNG reçu en adresse `data:` : rien à libérer, utilisable aussi par l'impression. */
-function dataUrl(blob: Blob): Promise<string> {
+export function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));

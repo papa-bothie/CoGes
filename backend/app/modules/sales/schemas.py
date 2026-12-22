@@ -452,6 +452,9 @@ class ReceiptCompany(BaseModel):
     email: str | None = None
     #: Date du logo présent, ou `None` (ADR 0111) : le front lit l'image s'il y en a une.
     logo_updated_at: datetime | None
+    #: Lien du QR code imprimé en bas du ticket (ADR 0151), et sa phrase ; `None` sans.
+    qr_url: str | None = None
+    qr_caption: str | None = None
 
 
 class ReceiptCustomer(BaseModel):

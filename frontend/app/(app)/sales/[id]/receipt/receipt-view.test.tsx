@@ -106,7 +106,7 @@ function payment(id: string, method: string, amount: string, extra: object = {})
 
 function serve(data: Receipt) {
   vi.mocked(api.GET).mockImplementation((async (path: string) => {
-    if (path.endsWith("/logo"))
+    if (path.endsWith("/logo") || path.endsWith("/receipt-qr"))
       return {
         data: new Blob(["png"], { type: "image/png" }),
         error: undefined,
@@ -372,6 +372,41 @@ describe("Bas du ticket toujours complet (prompt 51, bloc T)", () => {
     expect(
       screen.getAllByTestId("total-row").map((row) => row.firstElementChild?.textContent),
     ).toEqual(["Sous-total", "TVA (10\u00a0%)", "TVA (18\u00a0%)"]);
+  });
+});
+
+describe("QR code sur le ticket (prompt 51, bloc Q)", () => {
+  it("au-dessus du message de bas de ticket, avec sa phrase", async () => {
+    format = "ticket";
+    serve(
+      receipt(
+        {},
+        {
+          qr_url: "https://wa.me/221771234567",
+          qr_caption: "Écrivez-nous",
+          receipt_footer: "Merci et à bientôt",
+        },
+      ),
+    );
+    renderWithClient(<ReceiptView saleId="s1" />);
+    const image = await screen.findByRole("img", {
+      name: labels.receipt.qrAlt("https://wa.me/221771234567"),
+    });
+    const block = screen.getByTestId("ticket-qr");
+    expect(block).toContainElement(image);
+    expect(block).toHaveTextContent("Écrivez-nous");
+    const footer = screen.getByText("Merci et à bientôt");
+    expect(block.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("sans réglage, rien n'est lu ni montré", async () => {
+    format = "ticket";
+    serve(receipt({}, { qr_url: null, qr_caption: null }));
+    renderWithClient(<ReceiptView saleId="s1" />);
+    await screen.findAllByTestId("ticket-line");
+    expect(screen.queryByTestId("ticket-qr")).toBeNull();
+    const calls = vi.mocked(api.GET).mock.calls as unknown as [string][];
+    expect(calls.some(([path]) => path.endsWith("/receipt-qr"))).toBe(false);
   });
 });
 

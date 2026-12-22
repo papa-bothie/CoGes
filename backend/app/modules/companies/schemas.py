@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core import vat
+from app.core import receipt_qr, vat
 
 #: Réglages booléens connus ; absents, ils valent « activé » (ADR 0022, 0036).
 BOOLEAN_SETTINGS = ("tax_enabled", "intelligence_enabled")
@@ -181,6 +181,14 @@ class CompanyUpdate(BaseModel):
             self.settings[DEFAULT_REORDER_POINT] = _checked_reorder_point(
                 self.settings[DEFAULT_REORDER_POINT]
             )
+        if receipt_qr.SETTING in self.settings:
+            # QR code du ticket (ADR 0151) : https seulement, numéro vérifié, phrase bornée.
+            try:
+                self.settings[receipt_qr.SETTING] = receipt_qr.check_setting(
+                    self.settings[receipt_qr.SETTING]
+                )
+            except receipt_qr.QrSettingError as error:
+                raise ValueError(str(error)) from error
         return self
 
 

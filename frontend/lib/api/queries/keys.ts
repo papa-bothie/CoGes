@@ -116,6 +116,9 @@ export const queryKeys = {
   },
   company: ["company"] as const,
   companyLogo: (version: string | null) => ["company", "logo", version] as const,
+  /** QR code du ticket (ADR 0151) : relu quand le lien change. */
+  receiptQr: (url: string | null) => ["company", "receipt-qr", url] as const,
+  receiptQrPreview: (url: string | null) => ["company", "receipt-qr", "preview", url] as const,
   users: { all: ["users"] as const },
   roles: {
     all: ["roles"] as const,

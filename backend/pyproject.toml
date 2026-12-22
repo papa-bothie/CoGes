@@ -56,6 +56,7 @@ dev = [
     # Relit les PDF produits, en test seulement (ADR 0113).
     "pypdf==6.21.4",
     "types-reportlab==5.1.0.20261104",
+    "zxing-cpp>=2.3",
 ]
 # CoGes Intelligence (phase 09, ADR 0035) : réservé à l'image worker. L'API ne lit
 # que `forecasts` et `insights` et n'importe jamais ces bibliothèques.

@@ -26,10 +26,12 @@ import {
   toInputDecimal,
 } from "@/lib/decimal";
 import { labels } from "@/lib/labels";
+import { type QrDraft, qrDraftOf, qrSettingOf } from "@/lib/receipt-qr";
 import { TAX_MODES, type TaxMode, taxModeOf } from "@/lib/vat";
 import { cn } from "@/lib/utils";
 
 import { LogoField } from "./logo-field";
+import { ReceiptQrField } from "./receipt-qr-field";
 
 type Company = Schemas["CompanyRead"];
 type ReceiptFormat = "ticket" | "a4";
@@ -53,6 +55,7 @@ type Draft = Record<FieldKey, string> & {
   intelligenceEnabled: boolean;
   reorderPoint: string;
   taxPercent: string;
+  qr: QrDraft;
 };
 
 function draftOf(company: Company): Draft {
@@ -75,6 +78,7 @@ function draftOf(company: Company): Draft {
     intelligenceEnabled: settings.intelligence_enabled !== false,
     reorderPoint: typeof reorder === "string" ? toInputDecimal(reorder) : "",
     taxPercent: typeof rate === "string" ? rateToPercent(rate) : "",
+    qr: qrDraftOf(settings.receipt_qr),
   };
 }
 
@@ -108,6 +112,7 @@ function ShopForm({ company }: { company: Company }) {
     email?: string;
     reorder?: string;
     tax?: string;
+    qr?: string;
     form?: string;
   }>({});
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -150,6 +155,8 @@ function ShopForm({ company }: { company: Company }) {
         !/^\d+(\.\d{1,4})?$/.test(taxRate))
     )
       next.tax = t.invalidTax;
+    const qr = qrSettingOf(draft.qr);
+    if (qr.error) next.qr = qr.error;
     setErrors(next);
     if (next.reorder || next.tax) setMore(true);
     if (Object.keys(next).length > 0) return;
@@ -171,6 +178,7 @@ function ShopForm({ company }: { company: Company }) {
         intelligence_enabled: draft.intelligenceEnabled,
         default_reorder_point: reorder,
         default_tax_rate: taxRate,
+        receipt_qr: qr.setting,
       },
     });
   };
@@ -254,6 +262,12 @@ function ShopForm({ company }: { company: Company }) {
             ))}
           </div>
         </div>
+        <ReceiptQrField
+          value={draft.qr}
+          onChange={(value) => set("qr", value)}
+          error={errors.qr}
+          canEdit={canEdit}
+        />
         <div>
           <span id={`${id}-tax-mode`} className="mb-1.5 block font-bold">
             {t.tax}

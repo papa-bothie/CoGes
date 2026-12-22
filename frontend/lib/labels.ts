@@ -1044,6 +1044,7 @@ export const labels = {
     payBefore: (day: string) => `À payer avant le ${day}`,
     tax: (amount: string) => `Dont TVA : ${amount}`,
     madeWith: "Reçu édité avec CoGes",
+    qrAlt: (url: string) => `QR code qui mène à ${url}`,
     /** Bon de retour : le gabarit du petit ticket (prompt de phase 15, écran 10). */
     /** Reçu de règlement (prompt 47, bloc R ; ADR 0142). */
     settlement: {
@@ -2286,6 +2287,29 @@ export const labels = {
       upgrade: (name: string) => `Passer à ${name}`,
     },
     shop: {
+      /** QR code sur le ticket (prompt 51, bloc Q, ADR 0151). */
+      qr: {
+        title: "QR code sur le ticket",
+        where: "Où mène le QR code ?",
+        kinds: {
+          none: "Pas de QR code",
+          whatsapp: "WhatsApp",
+          google_review: "Avis Google",
+          link: "Autre lien (site, Facebook, Instagram…)",
+        },
+        number: "Numéro WhatsApp",
+        numberHint: "L'indicatif puis le numéro. CoGes fabrique le lien.",
+        url: "Lien",
+        urlHint: "Collez le lien, qui commence par https://.",
+        caption: "Phrase sous le QR code",
+        captionHint: "Par exemple « Écrivez-nous sur WhatsApp » ou « Donnez votre avis ».",
+        count: (used: number, max: number) => `${used} / ${max}`,
+        preview: "Aperçu",
+        previewAlt: (url: string) => `QR code qui mène à ${url}`,
+        tryIt: "Scannez-le avec votre téléphone pour l'essayer avant d'enregistrer.",
+        leadsTo: (url: string) => `Il mène à ${url}`,
+        loading: "Préparation de l'aperçu…",
+      },
       title: "Ma boutique",
       name: "Nom de la boutique",
       phone: "Téléphone",
