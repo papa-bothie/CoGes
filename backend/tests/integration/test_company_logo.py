@@ -145,6 +145,23 @@ def test_a_body_well_beyond_the_limit_is_cut_by_the_middleware(
     assert huge.status_code == 413
 
 
+@pytest.mark.parametrize("name", ["logo.tiff", "logo.png"], ids=["nom-tiff", "nom-png"])
+def test_a_tiff_logo_is_refused_whatever_its_name(
+    api_client: TestClient, manager: str, name: str
+) -> None:
+    """TIFF à entiers signés de 32 bits portant `INT32_MIN` (la forme d'image de
+    GHSA-rr9w-vmjp-9cg9) : refusé par son contenu, jamais décodé, rien n'est gardé."""
+    image = Image.new("I", (8, 8), -(2**31))
+    buffer = io.BytesIO()
+    image.save(buffer, format="TIFF")
+    tiff = buffer.getvalue()
+    assert tiff[:4] in (b"II*\x00", b"MM\x00*"), "c'est bien un TIFF"
+    refused = _put(api_client, manager, tiff, name=name)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == "logo_unsupported_format"
+    assert api_client.get(LOGO, headers=auth_headers(manager)).status_code == 404
+
+
 def test_a_seller_reads_the_logo_but_never_changes_it(
     api_client: TestClient, manager: str, shop: DemoCompany
 ) -> None:
