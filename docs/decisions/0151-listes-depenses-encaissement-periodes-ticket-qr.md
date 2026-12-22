@@ -15,6 +15,8 @@ Une seule décision pour tout le lot : chaque bloc complète sa section à sa PR
 | « TVA non applicable » sur le devis | Le devis prend le même bloc que la facture (Sous-total, TVA 0 F, Total) | Devis inchangé |
 | Livraison du lot | Une PR par bloc, empilées, poussées au fil ; aucune fusion par Claude | Tout en local jusqu'à la fin |
 | Groupes de 5 choix ou plus hors du prompt | Question restée sans réponse ; plan validé le même jour : **seuls les filtres des listes** passent en liste déroulante | Raisons de correction, raisons de retour, rôles en listes |
+| Sous-total du ticket (bloc T) | **Avant** remise, puis « Remise », TVA et Total : le calcul se lit ligne à ligne | Après remise, sans ligne « Remise » sur une vente |
+| Relire le QR code dans les tests (bloc Q) | `zxing-cpp` dans le groupe `dev` du backend seulement (Apache 2.0) : PNG servi et image du PDF décodés | Lecteur du front (zxing-wasm) ; aucun décodage |
 
 ## L — Listes déroulantes
 
