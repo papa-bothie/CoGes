@@ -40,6 +40,7 @@ from app.modules.analytics.schemas import (
     SERIES_LABELS,
     SUPPLIER_NAMED_PRODUCTS,
     BiggestExpense,
+    CashDayTotal,
     CashJournal,
     CashJournalLine,
     CashLineKind,
@@ -1150,7 +1151,8 @@ def supplier_payments(
 # dépenser et annuler passent par les routes d'écriture existantes.
 
 #: Lignes servies au plus pour un jour de caisse : une boutique en fait quelques dizaines.
-CASH_JOURNAL_LIMIT = 500
+#: Lignes d'« Entrées et sorties » par page (ADR 0151).
+CASH_JOURNAL_PAGE = 50
 #: Clients montrés dans « Les clients vous doivent ».
 TOP_DEBTORS = 3
 #: Dernières dépenses de l'écran 20.
@@ -1371,21 +1373,63 @@ def _line_kind(line: finance_service.CashLine) -> CashLineKind:
     return CashLineKind.OTHER_IN if inflow else CashLineKind.OTHER_OUT
 
 
-def cash_journal(session: Session, ctx: TenantContext, *, day: date | None) -> CashJournal:
-    """Écran 21 : les entrées et sorties d'un jour, annulées et annulations comprises."""
+#: Une période d'« Entrées et sorties » : un mois de 31 jours au plus (ADR 0151).
+CASH_PERIOD_MAX_DAYS = 31
+
+
+class CashPeriodTooLongError(ValidationFailedError):
+    code = "period_too_long"
+    default_message = f"La période ne peut pas dépasser {CASH_PERIOD_MAX_DAYS} jours."
+
+
+def cash_journal(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    day: date | None = None,
+    period_from: date | None = None,
+    period_to: date | None = None,
+    page: int = 1,
+    page_size: int = CASH_JOURNAL_PAGE,
+) -> CashJournal:
+    """Écran 21 : les entrées et sorties d'un jour ou d'une période (ADR 0151).
+
+    Un seul calcul : un jour est une période d'un jour (l'ancien `day`). Totaux, net par
+    moyen et totaux par jour suivent la règle de la caisse (`cash_summary` : ni
+    compensation, ni paiement annulé, ni annulation) ; les lignes, annulées et
+    annulations comprises, viennent par pages, la plus récente d'abord.
+    """
     timezone = companies_service.get_timezone(session, ctx)
-    chosen = day or clock.today_in(timezone)
-    start, end = _bounds(chosen, chosen, timezone)
+    single = day or clock.today_in(timezone)
+    first: date = period_from or period_to or single
+    last: date = period_to or period_from or single
+    if first > last:
+        raise PeriodInvertedError(details={"from": first.isoformat(), "to": last.isoformat()})
+    if (last - first).days + 1 > CASH_PERIOD_MAX_DAYS:
+        raise CashPeriodTooLongError(details={"max_days": CASH_PERIOD_MAX_DAYS})
+    start, end = _bounds(first, last, timezone)
+    total_lines = finance_service.cash_journal_count(session, ctx, period_from=start, period_to=end)
     lines = finance_service.cash_journal(
-        session, ctx, period_from=start, period_to=end, limit=CASH_JOURNAL_LIMIT + 1
+        session,
+        ctx,
+        period_from=start,
+        period_to=end,
+        limit=page_size,
+        offset=(page - 1) * page_size,
     )
-    truncated = len(lines) > CASH_JOURNAL_LIMIT
-    lines = lines[:CASH_JOURNAL_LIMIT]
 
     cash = finance_service.cash_summary(session, ctx, period_from=start, period_to=end)
     by_method = finance_service.cash_by_method(session, ctx, period_from=start, period_to=end)
+    per_day: dict[date, list[Decimal]] = {}
+    for moved, direction, amount in finance_service.daily_cash(
+        session, ctx, period_from=start, period_to=end, timezone=timezone
+    ):
+        pair = per_day.setdefault(moved, [Decimal("0"), Decimal("0")])
+        pair[0 if direction == "inflow" else 1] += amount
     return CashJournal(
-        day=chosen,
+        day=first,
+        period_from=first,
+        period_to=last,
         cash_in=to_amount(cash["inflow"]),
         cash_out=to_amount(cash["outflow"]),
         net_cash=to_amount(cash["inflow"] - cash["outflow"]),
@@ -1393,8 +1437,20 @@ def cash_journal(session: Session, ctx: TenantContext, *, day: date | None) -> C
             CashMethodTotal(method=method, net=to_amount(net))
             for method, net in sorted(by_method.items(), key=lambda item: _method_rank(item[0]))
         ],
+        days=[
+            CashDayTotal(
+                day=moved,
+                cash_in=to_amount(pair[0]),
+                cash_out=to_amount(pair[1]),
+                net_cash=to_amount(pair[0] - pair[1]),
+            )
+            for moved, pair in sorted(per_day.items(), reverse=True)
+        ],
         lines=journal_lines(session, ctx, lines),
-        truncated=truncated,
+        page=page,
+        page_size=page_size,
+        total_lines=total_lines,
+        truncated=page * page_size < total_lines,
     )
 
 

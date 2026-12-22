@@ -178,3 +178,36 @@ avant. Un article jamais reçu n'a pas de ligne de stock : il n'est pas « épui
 
 Écart à la maquette : les écrans 10, 18 et 19 n'ont plus de liste longue ni d'article ou
 de personne choisis d'office (noté dans les écarts de `maquette-check`).
+
+## P — Entrées et sorties par jour, semaine ou mois
+
+- **Un seul calcul.** `GET /api/v1/analytics/cash` accepte `from` et `to` (jours du fuseau
+  de la boutique, 31 jours au plus : `period_too_long` ; inversée : `period_inverted`) à
+  côté de l'ancien `day`, qui devient une période d'un jour et répond à l'identique. Les
+  bornes passent par `_bounds` comme les autres lectures (ADR 0034).
+- **Totaux et jours** : entré, sorti, différence et net par moyen sur toute la période,
+  par `cash_summary` et `cash_by_method` inchangés ; `days[]` (plus récent d'abord) vient
+  de `daily_cash`, même règle (ni compensation, ni annulé, ni annulation). Le total de la
+  période est la somme des jours (testé).
+- **Lignes par pages** (`page`, `page_size` ≤ 100, 50 par défaut), annulées et annulations
+  comprises comme avant ; `total_lines` et `truncated` disent s'il en reste. La limite de
+  500 lignes d'un jour disparaît : la page suivante se demande avec « Voir N lignes de plus ».
+  Écart assumé : la réponse gagne `period_from`, `period_to`, `days`, `page`, `page_size`,
+  `total_lines` ; `day` reste (premier jour de la période).
+- **Écran** : « Jour · Semaine · Mois » (3 choix, en puces), « ‹ » et « › » (jamais après
+  aujourd'hui, le bouton est désactivé), le nom de la période (« Aujourd'hui », « Mardi 15
+  décembre », « Semaine du 14 au 20 décembre » de lundi à dimanche, « Décembre 2026 »),
+  « Choisir une date ». En semaine et en mois, les lignes sont groupées par jour local avec
+  « Entré … · Sorti … » du jour ; en jour, la liste reste celle de la maquette 21.
+  « Annuler » ne change pas.
+- **Adresse** : `?period=week&date=AAAA-MM-JJ` (`date` omise pour la période en cours,
+  rien pour aujourd'hui). `from` est déjà le lien de retour (ADR 0082) et n'est pas pris.
+  L'ancien `?day=` reste lu (`lib/cash-period.ts`).
+- **PDF du comptable** : sur cet écran, le journal de caisse suit la période montrée
+  (« Période : Semaine du … ») au lieu de redemander des dates ; le PDF lui-même (worker,
+  ADR 0114) ne change pas. Les autres écrans gardent leur choix de période.
+- Tests : `test_cash_periods.py` (semaine à Dakar avec 23 h 55 la veille et 00 h 05 le
+  lundi, mois, 31 jours, période inversée, ancien `day` = période d'un jour, ligne annulée,
+  pages) ; Vitest (`lib/cash-period.test.ts`, `cash-view.test.tsx`, PDF à période fixée) ;
+  e2e `entrees-sorties-periodes.spec.ts` à 360 px avec axe ; `back-links` et
+  `accountant-pdf` adaptés.

@@ -94,9 +94,11 @@ test("l'état du stock se télécharge tout de suite", async ({ page }) => {
 test("à 360 px, le bloc du comptable tient sans défilement horizontal", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await login(page);
-  await page.goto("/finance/cash");
+  // « Entrées et sorties » donne sa période au journal de caisse (ADR 0151) : on prend un
+  // écran qui la demande encore, les dépenses.
+  await page.goto("/finance/expenses");
   const section = page.getByRole("region", { name: "Pour votre comptable" });
-  await section.getByRole("button", { name: "Exporter en PDF" }).click();
+  await section.getByRole("button", { name: "Exporter en PDF" }).first().click();
   await section.getByRole("button", { name: "Choisir des dates" }).click();
   await expect(section.getByLabel("Du")).toBeVisible();
   const overflow = await page.evaluate(

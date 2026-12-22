@@ -105,7 +105,7 @@ export const queryKeys = {
     series: (params: Record<string, unknown>) => ["analytics", "series", params] as const,
     /** Écrans 17, 20 et 21 (ADR 0073). */
     money: (params: Record<string, unknown>) => ["analytics", "money", params] as const,
-    cash: (day: string | null) => ["analytics", "cash", day] as const,
+    cash: (from: string, to: string) => ["analytics", "cash", from, to] as const,
     expenses: ["analytics", "expenses-summary"] as const,
   },
   intelligence: {

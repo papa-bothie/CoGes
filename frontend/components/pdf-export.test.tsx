@@ -112,6 +112,26 @@ describe("Exporter en PDF", () => {
     );
   });
 
+  it("le journal de caisse suit la période de l'écran, sans la redemander (ADR 0151)", async () => {
+    permissions = ["analytics:read", "analytics:export"];
+    renderWithClient(
+      <PdfExport
+        kind="cash"
+        period={{ from: "2026-12-14", to: "2026-12-20" }}
+        periodLabel="Semaine du 14 au 20 décembre"
+      />,
+    );
+    expect(screen.getByText("Période : Semaine du 14 au 20 décembre")).toBeVisible();
+    expect(screen.queryByRole("button", { name: t.choices.day })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: t.button }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalled());
+    const [, init] = vi.mocked(api.POST).mock.calls[0] as unknown as [
+      string,
+      { body: { kind: string; date_from: string; date_to: string } },
+    ];
+    expect(init.body).toEqual({ kind: "cash", date_from: "2026-12-14", date_to: "2026-12-20" });
+  });
+
   it("des dates inversées sont refusées sans appel", async () => {
     permissions = ["expenses:read", "analytics:export"];
     renderWithClient(<PdfExport kind="expenses" />);
