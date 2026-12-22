@@ -694,8 +694,9 @@ def test_the_quote_pdf_says_valid_until_and_not_an_invoice(
     assert "Ce document n'est pas une facture" in text_content
     assert "Sac de riz 25 kg" in text_content
     assert "Awa Ndiaye" in text_content
-    # Aucun taux : « TVA non applicable ».
-    assert "TVA non applicable" in text_content
+    # Aucun taux : « TVA » à 0 F, plus « TVA non applicable » (ADR 0151).
+    assert "TVA non applicable" not in text_content
+    assert "Sous-total" in text_content
     assert "-300" in text_content.replace(" ", " ").replace(" ", "")
 
 

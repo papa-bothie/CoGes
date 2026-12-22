@@ -60,10 +60,22 @@ export function ShopLogo({
 }
 
 /** En-tête centré du petit ticket et du bon de retour : logo, nom, adresse, téléphone. */
-export function TicketHeader({ company }: { company: Company }) {
+export function TicketHeader({
+  company,
+  largeLogo = false,
+}: {
+  company: Company;
+  /** Ticket de vente (ADR 0151) : 60 % de la largeur, 25 mm de haut au plus. Le bon de
+   * retour et le reçu de règlement gardent le petit logo. */
+  largeLogo?: boolean;
+}) {
   return (
     <div className="flex flex-col items-center text-center">
-      <ShopLogo company={company} monochrome className="mb-1.5 max-h-14 max-w-[160px]" />
+      <ShopLogo
+        company={company}
+        monochrome
+        className={largeLogo ? "mb-2 max-h-[25mm] max-w-[60%]" : "mb-1.5 max-h-14 max-w-[160px]"}
+      />
       <div className="text-base font-bold uppercase">{company.name}</div>
       {company.address && <div className="font-bold">{company.address}</div>}
       {company.phone && <div>{t.phone(company.phone)}</div>}

@@ -1162,8 +1162,6 @@ export const labels = {
     alreadyPaid: "Déjà payé",
     invoiceRemaining: "Reste à payer",
     inWords: "Arrêtée la présente facture à la somme de : ",
-    noVat: "TVA non applicable.",
-    vatIncluded: (amount: string) => `Dont TVA : ${amount}.`,
     remainingBefore: (day: string) => `Reste à payer avant le ${day}.`,
     thanks: "Merci pour votre confiance",
     invoiceMadeWith: "Facture éditée avec",

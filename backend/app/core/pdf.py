@@ -141,12 +141,23 @@ def para(value: str, paragraph_style: ParagraphStyle) -> Paragraph:
     return Paragraph(value, paragraph_style)
 
 
+#: Résolution d'une imprimante thermique de ticket (8 points par millimètre).
+THERMAL_DPI = 203
+
+
 def logo(
-    png: bytes | None, *, max_width: float, max_height: float, grayscale: bool = False
+    png: bytes | None,
+    *,
+    max_width: float,
+    max_height: float,
+    grayscale: bool = False,
+    min_dpi: float | None = None,
 ) -> Image | None:
     """Le logo, réduit à la boîte donnée sans déformation ; `None` sans logo.
 
     `grayscale` pour le ticket (imprimante thermique), comme le filtre de l'écran.
+    `min_dpi` : jamais agrandi au-delà de cette résolution. Une petite image reste petite
+    plutôt que floue à l'impression (ADR 0151).
     """
     if not png:
         return None
@@ -158,6 +169,8 @@ def logo(
             png = buffer.getvalue()
         width, height = source.size
     ratio = min(max_width / width, max_height / height)
+    if min_dpi is not None:
+        ratio = min(ratio, 72 / min_dpi)
     return Image(io.BytesIO(png), width=width * ratio, height=height * ratio)
 
 

@@ -2,7 +2,7 @@
  * TVA par client entreprise (ADR 0147). Le serveur calcule tout ; l'écran ne fait que
  * nommer les lignes du récapitulatif qu'il reçoit (`tax_breakdown`, `with_vat`).
  */
-import { rateToPercent } from "@/lib/decimal";
+import { compareDecimal, rateToPercent } from "@/lib/decimal";
 
 export type TaxMode = "none" | "all" | "business";
 export const TAX_MODES: readonly TaxMode[] = ["none", "all", "business"];
@@ -70,4 +70,39 @@ export function customerNumbers(
     ...(customer.ninea ? [`NINEA ${customer.ninea}`] : []),
     ...(customer.trade_register ? [`RC ${customer.trade_register}`] : []),
   ];
+}
+
+/**
+ * Le bas d'un ticket ou d'une facture, toujours dans cet ordre (ADR 0151), comme le PDF
+ * du serveur (`sales.documents.total_rows`) : « Sous-total » (hors taxe, avant remise),
+ * « Remise » s'il y en a une, « Total HT » pour une vente « Avec TVA », puis la TVA :
+ * « TVA » à 0 F quand il n'y en a pas, sinon une ligne par taux. Le total suit, à part.
+ */
+export function totalRows(sale: {
+  subtotal: string;
+  discount_total: string;
+  tax_total: string;
+  with_vat?: boolean | null;
+  tax_breakdown?: TaxLine[];
+}): RecapRow[] {
+  const positive = (value: string) => compareDecimal(value, "0") === 1;
+  const rows: RecapRow[] = [{ key: "subtotal", label: "Sous-total", amount: sale.subtotal }];
+  if (positive(sale.discount_total)) {
+    rows.push({ key: "discount", label: "Remise", amount: `-${sale.discount_total}` });
+  }
+  if (sale.with_vat) {
+    rows.push({ key: "ht", label: "Total HT", amount: minus(sale.subtotal, sale.discount_total) });
+  }
+  const breakdown = sale.tax_breakdown ?? [];
+  if (!positive(sale.tax_total)) rows.push({ key: "tva", label: "TVA", amount: "0.00" });
+  else if (breakdown.length > 0) {
+    rows.push(
+      ...breakdown.map((line) => ({
+        key: `tva-${line.rate}`,
+        label: vatLabel(line.rate),
+        amount: line.tax,
+      })),
+    );
+  } else rows.push({ key: "tva", label: "TVA", amount: sale.tax_total });
+  return rows;
 }

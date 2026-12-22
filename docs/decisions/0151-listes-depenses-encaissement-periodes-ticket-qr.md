@@ -211,3 +211,33 @@ de personne choisis d'office (noté dans les écarts de `maquette-check`).
   pages) ; Vitest (`lib/cash-period.test.ts`, `cash-view.test.tsx`, PDF à période fixée) ;
   e2e `entrees-sorties-periodes.spec.ts` à 360 px avec axe ; `back-links` et
   `accountant-pdf` adaptés.
+
+## T — Ticket : logo plus grand, Sous-total, TVA et Total toujours
+
+- **Bas de page commun**, une seule fonction de chaque côté : `sales.documents.total_rows`
+  (PDF du ticket et de la facture A4) et `lib/vat.ts:totalRows` (écran et impression).
+  Toujours, dans cet ordre : « Sous-total » (hors taxe, **avant** remise), « Remise »
+  s'il y en a une, « Total HT » pour une vente « Avec TVA » (ADR 0147), puis la TVA :
+  « TVA » à 0 F quand il n'y en a pas, sinon une ligne par taux (« TVA (18 %) »), puis le
+  total (« TOTAL » sur le ticket, « Total » sur la facture, « Total TTC » avec TVA).
+  **Décision du propriétaire (22 décembre 2026)** : le prompt dit « Sous-total après les
+  remises de ligne » ; comme chaque ligne affiche déjà son montant remisé, le sous-total
+  reste **avant** remise pour que Sous-total − Remise + TVA = Total se lise ligne à ligne
+  (c'était déjà la forme du ticket quand il y avait une remise). « Remises » devient
+  « Remise ».
+- La mention « TVA non applicable. » et la phrase « Dont TVA : … » disparaissent de la
+  facture (écran et PDF) **et du devis** (choix du propriétaire), qui prend le même bloc
+  (sa « Remise globale » reste à sa place). Les ventes avec TVA gardent leur détail par
+  taux, NINEA et RC. Aucun calcul ne change : tout est lu sur les lignes figées.
+- **Logo du ticket de vente** : 60 % de la largeur (48 mm sur 80), 25 mm de haut au plus,
+  proportions gardées, en niveaux de gris ; jamais agrandi au-delà de 203 points par pouce
+  (`pdf.logo(min_dpi=pdf.THERMAL_DPI)`) : un petit logo reste petit plutôt que flou. À
+  l'écran : `max-w-[60%] max-h-[25mm]`, une image n'est jamais agrandie au-delà de sa
+  taille. Le logo enregistré fait 512 px au plus (ADR 0111), soit 64 mm à 203 points par
+  pouce : assez pour les 48 mm. Le bon de retour et le reçu de règlement gardent leur
+  petit logo (`ticket_header(large_logo=False)`, `TicketHeader largeLogo`).
+- Tests : `test_ticket_totals.py` (sans TVA : TVA 0 F ; remise ; TVA pour tous à deux
+  taux ; client entreprise avec Total HT, taux, TTC, NINEA et RC ; devis ; logo large,
+  logo très haut, petit logo jamais agrandi, bon de retour inchangé), PDF relus par pypdf ;
+  Vitest du ticket et de la facture ; e2e du ticket à 360 px (logo mesuré, axe clair et
+  sombre).
