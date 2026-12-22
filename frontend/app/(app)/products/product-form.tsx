@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -15,20 +15,13 @@ import { DescriptionField } from "@/components/products/description-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { LONG_LIST, SearchList } from "@/components/kit/search-list";
+import { Dropdown } from "@/components/kit/dropdown";
+import { CategoryField } from "@/components/products/category-field";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useDraft } from "@/hooks/use-draft";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage, isApiError } from "@/lib/api/errors";
-import { flattenTree, useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import {
@@ -45,6 +38,7 @@ type Product = Schemas["ProductRead"];
 type Unit = Schemas["ProductUnit"];
 
 const UNITS = UNIT_ORDER satisfies readonly Unit[];
+const UNIT_OPTIONS = UNITS.map((value) => ({ value, label: labels.products.unitChips[value] }));
 const NONE = "none";
 
 const decimal = (message: string) =>
@@ -103,8 +97,6 @@ const FIELD_CODES: Record<string, keyof Values> = {
 export function ProductForm({ product }: { product: Product }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const categories = useCategories();
-  const tree = useMemo(() => flattenTree(categories.data ?? []), [categories.data]);
   const [formError, setFormError] = useState<string | null>(null);
   const places = useStockPlaces();
 
@@ -244,72 +236,30 @@ export function ProductForm({ product }: { product: Product }) {
               />
             )}
           />
-          {tree.length > LONG_LIST ? (
-            // Plus de 10 catégories : une recherche, sans accent (ADR 0150).
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium">{labels.products.category}</p>
-              <Controller
-                control={control}
-                name="category_id"
-                render={({ field }) => (
-                  <SearchList
-                    inline
-                    label={labels.kit.categoryFilter.search}
-                    items={[{ id: NONE, name: labels.products.noCategory, depth: 0 }, ...tree]}
-                    itemText={(node) => node.name}
-                    itemKey={(node) => node.id}
-                    renderItem={(node) => (
-                      <span style={{ paddingLeft: `${node.depth * 12}px` }}>{node.name}</span>
-                    )}
-                    selectedKey={field.value}
-                    onSelect={(node) => field.onChange(node.id)}
-                  />
-                )}
+          <Controller
+            control={control}
+            name="category_id"
+            render={({ field }) => (
+              <CategoryField
+                id="category"
+                value={field.value === NONE ? null : field.value}
+                onChange={(next) => field.onChange(next ?? NONE)}
               />
-            </div>
-          ) : (
-            <Field id="category" label={labels.products.category}>
-              <Controller
-                control={control}
-                name="category_id"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="category" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>{labels.products.noCategory}</SelectItem>
-                      {tree.map((node) => (
-                        <SelectItem key={node.id} value={node.id}>
-                          <span style={{ paddingLeft: `${node.depth * 12}px` }}>{node.name}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
+            )}
+          />
+          <Controller
+            control={control}
+            name="unit"
+            render={({ field }) => (
+              <Dropdown
+                id="unit"
+                label={labels.products.newForm.soldBy}
+                value={field.value}
+                options={UNIT_OPTIONS}
+                onChange={(next) => next && field.onChange(next)}
               />
-            </Field>
-          )}
-          <Field id="unit" label={labels.products.unit}>
-            <Controller
-              control={control}
-              name="unit"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="unit" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {UNITS.map((unit) => (
-                      <SelectItem key={unit} value={unit}>
-                        {labels.units[unit]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
+            )}
+          />
           <Field
             id="reorder"
             label={labels.products.reorderLabel}

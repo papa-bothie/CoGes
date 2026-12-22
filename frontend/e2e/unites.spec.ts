@@ -53,13 +53,15 @@ async function addArticle(page: Page, name: string) {
 test("« Vendu par » propose m², m³ et seau, avec le bon pavé", async ({ page }) => {
   await login(page);
   await page.goto("/products/new");
-  const soldBy = page.getByRole("group", { name: "Vendu par" });
+  const soldBy = page.getByRole("button", { name: /^Vendu par/ });
   const stock = page.getByLabel("Quantité en stock");
 
-  await soldBy.getByRole("button", { name: "Mètre carré (m²)" }).click();
+  await soldBy.click();
+  await page.getByRole("option", { name: "Mètre carré (m²)" }).click();
   await expect(stock).toHaveAttribute("inputmode", "decimal");
-  await expect(soldBy.getByRole("button", { name: "Mètre cube (m³)" })).toBeVisible();
-  await soldBy.getByRole("button", { name: "Seau" }).click();
+  await soldBy.click();
+  await expect(page.getByRole("option", { name: "Mètre cube (m³)" })).toBeVisible();
+  await page.getByRole("option", { name: "Seau" }).click();
   await expect(stock).toHaveAttribute("inputmode", "numeric");
   await noAxeViolation(page);
 });

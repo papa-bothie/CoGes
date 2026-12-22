@@ -2864,6 +2864,14 @@ export const labels = {
     /** Une ligne retirée d'une livraison ou d'un devis en cours (ADR 0150). */
     lineRemoved: "Article retiré",
     /** « Catégorie ▾ » des listes d'articles (prompt 50, bloc F, ADR 0150). */
+    /** Liste déroulante partagée (prompt 51, bloc L, ADR 0151). */
+    dropdown: {
+      named: (label: string, value: string) => `${label} : ${value}`,
+      clear: (label: string, value: string) => `Retirer le filtre ${label} : ${value}`,
+      search: (label: string) => `Chercher : ${label.toLowerCase()}`,
+      choose: "Choisir",
+      none: "Aucun choix ne correspond.",
+    },
     categoryFilter: {
       button: "Catégorie",
       dialog: "Choisir une catégorie",

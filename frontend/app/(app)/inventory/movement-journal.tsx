@@ -177,6 +177,7 @@ export function MovementJournal() {
         </div>
         <FilterChips
           label={j.typeFilter}
+          rubrique="stock"
           value={type}
           allLabel={j.allTypes}
           options={TYPES.map((value) => [value, labels.stock.movementTypes[value]] as const)}

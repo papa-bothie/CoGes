@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { ErrorState } from "@/components/error-state";
 import { LockedFeatureCard } from "@/components/locked-feature";
-import { Chip } from "@/components/kit/chip";
+import { Dropdown } from "@/components/kit/dropdown";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { QuoteStatusPill } from "@/components/sales/quote-status";
 import { SalesTabs } from "@/components/sales/sales-tabs";
@@ -127,18 +127,19 @@ function QuoteList() {
         />
       </div>
 
-      <div role="group" aria-label={t.filters.label} className="flex flex-wrap gap-2">
-        {(Object.keys(QUOTE_FILTERS) as Filter[]).map((value) => (
-          <Chip
-            key={value}
-            tone="plein"
-            className="font-semibold"
-            selected={filter === value}
-            onClick={() => table.setFilter("status", value === "all" ? null : value)}
-          >
-            {t.filters[value]}
-          </Chip>
-        ))}
+      {/* Cinq filtres : une liste (prompt 51, bloc L, ADR 0151). */}
+      <div className="flex">
+        <Dropdown
+          variant="filter"
+          rubrique="ventes"
+          label={t.filters.label}
+          value={filter === "all" ? null : filter}
+          emptyOption={t.filters.all}
+          options={(Object.keys(QUOTE_FILTERS) as Filter[])
+            .filter((value) => value !== "all")
+            .map((value) => ({ value, label: t.filters[value] }))}
+          onChange={(next) => table.setFilter("status", next)}
+        />
       </div>
 
       {quotes.isError ? (

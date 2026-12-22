@@ -109,6 +109,7 @@ export function DebtsTab() {
         />
         <FilterChips
           label={t.statusFilter}
+          rubrique="argent"
           value={status}
           allLabel={t.allStatuses}
           options={STATUSES.map((value) => [value, labels.debtStatus[value]] as const)}
