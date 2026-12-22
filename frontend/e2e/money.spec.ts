@@ -46,7 +46,7 @@ function counter() {
   };
 }
 
-test("encaisser toute la dette d'un client en 4 touches ; ses achats passent à « Payé »", async ({
+test("encaisser toute la dette d'un client en 3 touches ; ses achats passent à « Payé »", async ({
   page,
   request,
 }) => {
@@ -55,18 +55,18 @@ test("encaisser toute la dette d'un client en 4 touches ; ses achats passent à 
   const sale = await creditSale(client, customer.id, "3");
   await login(page);
 
-  await page.goto("/finance");
+  // Encaisser cherche d'abord (ADR 0151) : depuis la fiche du client, il est déjà choisi.
+  await page.goto(`/customers/${customer.id}`);
   const taps = counter();
-  await taps.tap(page.getByRole("link", { name: "Encaisser une dette" }).first());
+  await taps.tap(page.getByRole("link", { name: "Encaisser sa dette" }));
   await expect(page.getByRole("heading", { level: 1, name: "Encaisser une dette" })).toBeVisible();
-  await taps.tap(page.getByRole("button", { name: new RegExp(customer.name) }));
   await expect(page.getByRole("heading", { level: 2, name: customer.name })).toBeVisible();
   await taps.tap(page.getByRole("button", { name: /^Tout : 3\s000\sF$/ }));
   await taps.tap(page.getByRole("button", { name: /^Encaisser 3\s000\sF$/ }));
   await expect(
     page.getByText(`${customer.name} ne doit plus rien. Ses achats sont marqués « Payé ».`),
   ).toBeVisible();
-  expect(taps.count).toBeLessThanOrEqual(4);
+  expect(taps.count).toBeLessThanOrEqual(3);
   await expect(
     page.getByRole("region", { name: customer.name }).getByText("Payé", { exact: true }),
   ).toBeVisible();

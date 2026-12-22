@@ -116,9 +116,12 @@ test("créer un article : seuls le nom et les deux prix se tapent", async ({ pag
 test("corriger le stock, 2 sacs abîmés : 5 touches au plus, aucune frappe", async ({ page }) => {
   const name = "Riz brisé parfumé, sac 25 kg";
   const run = counter(page);
+  // « Corriger le stock » cherche d'abord (ADR 0151) : sans rien taper, on passe par la
+  // fiche de l'article, qui le choisit d'office.
   await run.tap(page.getByRole("link", { name: "Stock", exact: true }).first());
+  await run.tap(page.getByRole("link", { name: new RegExp(`^${name}`) }).first());
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await run.tap(page.getByRole("link", { name: "Corriger le stock" }));
-  await run.tap(page.getByRole("radio", { name: new RegExp(`^${name}`) }));
   await expect(page.getByLabel(`Quantité : ${name}`)).toHaveValue("1");
   // « Moins » et « Abîmé ou cassé » sont déjà choisis : 1 devient 2 au compteur.
   await run.tap(page.getByRole("button", { name: `Ajouter un ${name}` }));

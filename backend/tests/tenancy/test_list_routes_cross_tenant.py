@@ -150,6 +150,7 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/inventory/movements": (TENANT, {}),
     "/api/v1/inventory/stock": (TENANT, {}),
     "/api/v1/inventory/stock/summary": (TENANT, {}),
+    "/api/v1/inventory/stock/correction-shortcuts": (TENANT, {}),
     # « À compléter » (ADR 0138) : articles à coût inconnu de l'entreprise seule.
     "/api/v1/inventory/cost-pending": (TENANT, {}),
     "/api/v1/inventory/locations": (TENANT, {}),

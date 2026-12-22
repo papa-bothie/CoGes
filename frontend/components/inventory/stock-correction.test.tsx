@@ -67,6 +67,7 @@ vi.mock("@/lib/api/client", () => ({
   api: {
     // Ordre du serveur : ruptures et seuils bas en tête.
     GET: vi.fn(async () => ({
+      kind: "urgent",
       items: [
         line("riz", "Riz brisé 25 kg", "sac", "2.000", "low"),
         line("savon", "Savon Madar", "piece", "60.000", "ok"),
@@ -99,8 +100,12 @@ describe("Corriger le stock", { timeout: 15_000 }, () => {
 
   it("corrige en moins avec une raison en tuile, sans rien écrire", async () => {
     renderWithClient(<StockCorrection />);
-    // Le premier article, « Moins », 1 et « Abîmé ou cassé » sont choisis d'office.
-    expect(await screen.findByRole("radio", { name: /Riz brisé 25 kg/ })).toBeChecked();
+    // Aucun article d'office (ADR 0151) ; une fois choisi : « Moins », 1 et « Abîmé ».
+    const riz = await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    expect(riz).not.toBeChecked();
+    expect(screen.getByText("Choisissez un article à gauche.")).toBeInTheDocument();
+    await userEvent.click(riz);
+    expect(riz).toBeChecked();
     expect(screen.getByText("2 sacs")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Moins" })).toBeChecked();
     expect(screen.getByRole("status")).toHaveTextContent("Après : 1 sac");
@@ -117,7 +122,7 @@ describe("Corriger le stock", { timeout: 15_000 }, () => {
 
   it("propose les raisons d'un ajout, et refuse de retirer plus qu'il n'y a", async () => {
     renderWithClient(<StockCorrection />);
-    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    await userEvent.click(await screen.findByRole("radio", { name: /Riz brisé 25 kg/ }));
     await userEvent.click(screen.getByRole("radio", { name: "Plus" }));
     expect(screen.getByRole("radio", { name: "Retrouvé" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Cadeau du fournisseur" })).toBeInTheDocument();
@@ -136,7 +141,7 @@ describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () 
   it("« Corriger le dépôt » depuis la page Dépôt : « Au dépôt » déjà choisi (point 7.3)", async () => {
     depot.reserve = true;
     renderWithClient(<StockCorrection place="reserve" />);
-    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    await userEvent.click(await screen.findByRole("radio", { name: /Riz brisé 25 kg/ }));
     const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
     expect(within(group).getByRole("button", { name: /Au dépôt/ })).toHaveAttribute(
       "aria-pressed",
@@ -147,7 +152,7 @@ describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () 
   it("avec une réserve, corrige le lieu choisi et compte dans ce lieu", async () => {
     depot.reserve = true;
     renderWithClient(<StockCorrection />);
-    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    await userEvent.click(await screen.findByRole("radio", { name: /Riz brisé 25 kg/ }));
     const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
     await userEvent.click(within(group).getByRole("button", { name: /Au dépôt/ }));
     expect(screen.getByRole("status")).toHaveTextContent("Après : 9 sacs");
@@ -169,7 +174,7 @@ describe("Corriger le stock : le lieu (prompt 49, F2)", { timeout: 15_000 }, () 
   it("les deux lieux ont leur icône et leur couleur (vert, ambre), pas l'orange du Stock", async () => {
     depot.reserve = true;
     renderWithClient(<StockCorrection />);
-    await screen.findByRole("radio", { name: /Riz brisé 25 kg/ });
+    await userEvent.click(await screen.findByRole("radio", { name: /Riz brisé 25 kg/ }));
     const group = screen.getByRole("group", { name: "Où se trouve la marchandise ?" });
     const shop = within(group).getByRole("button", { name: /En boutique/ });
     const depotChip = within(group).getByRole("button", { name: /Au dépôt/ });
@@ -218,7 +223,7 @@ describe("Trouver l'article tout de suite (prompt 50, bloc S)", { timeout: 15_00
           : typed === "6111" || typed.startsWith("caf")
             ? [CAFE]
             : [];
-      return { items, page: 1, page_size: 50, total: items.length };
+      return { kind: "urgent", items, page: 1, page_size: 50, total: items.length };
     }) as never);
   }
 
@@ -227,9 +232,9 @@ describe("Trouver l'article tout de suite (prompt 50, bloc S)", { timeout: 15_00
     renderWithClient(<StockCorrection />);
     await screen.findByRole("radio", { name: /Riz brisé/ });
     await userEvent.type(screen.getByRole("searchbox", { name: "Chercher un article" }), "cafe");
-    // La liste de départ montre les deux ; la recherche ne garde que le café.
+    // Les raccourcis montrent les deux ; la recherche ne garde que le café.
     await vi.waitFor(() => expect(screen.queryByRole("radio", { name: /Riz brisé/ })).toBeNull());
-    expect(screen.getByRole("radio", { name: /Café Touba/ })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Café Touba/ })).toBeInTheDocument();
     expect(api.GET).toHaveBeenCalledWith(
       "/api/v1/inventory/stock",
       expect.objectContaining({
@@ -284,7 +289,7 @@ describe("Trouver l'article tout de suite (prompt 50, bloc S)", { timeout: 15_00
     expect(api.GET).toHaveBeenCalledWith("/api/v1/inventory/products/by-barcode/{code}", {
       params: { path: { code: "6111000000017" } },
     });
-    // La recherche est vidée : toute la liste revient.
+    // La recherche est vidée : les raccourcis reviennent.
     expect(screen.getByRole("searchbox", { name: "Chercher un article" })).toHaveValue("");
   });
 
@@ -305,5 +310,46 @@ describe("Trouver l'article tout de suite (prompt 50, bloc S)", { timeout: 15_00
     );
     // Le dépôt a 10 paquets de café : « Moins 1 » en laisse 9.
     expect(screen.getByRole("status")).toHaveTextContent("Après : 9 paquets");
+  });
+});
+
+describe("Corriger le stock : chercher d'abord (prompt 51, bloc C)", { timeout: 15_000 }, () => {
+  it("les raccourcis disent s'ils sont urgents ou les derniers corrigés", async () => {
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/inventory/stock/correction-shortcuts"
+        ? { kind: "recent", items: [line("savon", "Savon Madar", "piece", "60.000", "ok")] }
+        : { items: [], page: 1, page_size: 50, total: 0 }) as never);
+    renderWithClient(<StockCorrection />);
+    expect(await screen.findByText("Derniers corrigés")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Savon Madar/ })).not.toBeChecked();
+    expect(api.GET).not.toHaveBeenCalledWith("/api/v1/inventory/stock", expect.anything());
+  });
+
+  it("l'article de la fiche est montré et choisi, même hors des raccourcis", async () => {
+    vi.mocked(api.GET).mockImplementation((async (
+      path: string,
+      init?: { params?: { query?: { product_id?: string[] } } },
+    ) =>
+      path === "/api/v1/inventory/stock/correction-shortcuts"
+        ? { kind: "recent", items: [line("savon", "Savon Madar", "piece", "60.000", "ok")] }
+        : init?.params?.query?.product_id?.includes("riz")
+          ? { items: [line("riz", "Riz brisé 25 kg", "sac", "2.000", "low")], total: 1 }
+          : { items: [], total: 0 }) as never);
+    renderWithClient(<StockCorrection productId="riz" />);
+    const radios = await screen.findAllByRole("radio", { name: /Riz brisé|Savon/ });
+    await vi.waitFor(() =>
+      expect(screen.getByRole("radio", { name: /Riz brisé 25 kg/ })).toBeChecked(),
+    );
+    expect(radios.length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("radio", { name: /Riz brisé|Savon/ })[0]).toHaveTextContent("Riz");
+  });
+
+  it("rien à proposer : invite à chercher", async () => {
+    vi.mocked(api.GET).mockImplementation((async () => ({ kind: "none", items: [] })) as never);
+    renderWithClient(<StockCorrection />);
+    expect(
+      await screen.findByText("Cherchez un article par son nom, sa référence ou son code-barres."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Aucun article ne correspond")).not.toBeInTheDocument();
   });
 });

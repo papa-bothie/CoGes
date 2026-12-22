@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import text
@@ -77,6 +77,7 @@ from app.modules.inventory.repository import (
 from app.modules.inventory.schemas import (
     CORRECTION_TYPES,
     MANUAL_MOVEMENT_TYPES,
+    CorrectionShortcuts,
     CostPendingPage,
     CostPendingRow,
     DeliveryCreate,
@@ -1492,6 +1493,33 @@ def _under_threshold(session: Session, ctx: TenantContext) -> list[tuple[UUID, D
 def stock_alert_count(session: Session, ctx: TenantContext) -> int:
     """Nombre de produits dont le stock est retombé à son seuil d'alerte ou en dessous."""
     return len(_under_threshold(session, ctx))
+
+
+#: Raccourcis de « Corriger le stock » (prompt 51, bloc C).
+CORRECTION_SHORTCUTS = 5
+
+
+def correction_shortcuts(session: Session, ctx: TenantContext) -> CorrectionShortcuts:
+    """Les 5 articles à proposer avant toute recherche (ADR 0151) : épuisés ou bientôt
+    épuisés, les plus urgents d'abord (même ordre que l'accueil) ; à défaut, les derniers
+    corrigés. Articles suivis et vivants seulement : rien n'est choisi d'avance."""
+    kind: Literal["urgent", "recent"] = "urgent"
+    ids = [
+        watched.product_id for watched in stock_to_watch(session, ctx, limit=CORRECTION_SHORTCUTS)
+    ]
+    if not ids:
+        kind = "recent"
+        # Un article supprimé ou devenu non suivi disparaît : on en lit plus que 5.
+        ids = InventoryMovementRepository(session, ctx).recently_corrected(
+            limit=CORRECTION_SHORTCUTS * 4
+        )
+    if not ids:
+        return CorrectionShortcuts(kind="none", items=[])
+    lines, _ = get_stock(session, ctx, page=1, page_size=len(ids), product_ids=ids)
+    by_id = {line.product_id: line for line in lines if line.is_stock_tracked is not False}
+    items = [by_id[product_id] for product_id in ids if product_id in by_id]
+    items = items[:CORRECTION_SHORTCUTS]
+    return CorrectionShortcuts(kind=kind if items else "none", items=items)
 
 
 def stock_to_watch(session: Session, ctx: TenantContext, *, limit: int) -> list[WatchedProduct]:

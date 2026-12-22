@@ -1290,6 +1290,11 @@ export const labels = {
       searchPlaceholder: "Nom, référence ou code-barres",
       scan: "Scanner",
       noMatch: "Aucun article ne correspond",
+      // Chercher d'abord (prompt 51, bloc C, ADR 0151).
+      shortcutsUrgent: "Épuisés ou bientôt épuisés",
+      shortcutsRecent: "Derniers corrigés",
+      shortcutsNone: "Cherchez un article par son nom, sa référence ou son code-barres.",
+      pickFirst: "Choisissez un article à gauche.",
       createArticle: "Créer l'article",
       left: (qty: string) => `Plus que ${qty}`,
       out: "Épuisé",
@@ -2676,6 +2681,14 @@ export const labels = {
       empty: "Personne ne vous doit rien.",
       pick: "Choisissez un client dans la liste.",
       list: "Clients qui vous doivent",
+      // Chercher d'abord (prompt 51, bloc C, ADR 0151).
+      search: "Chercher un client",
+      searchPlaceholder: "Nom ou téléphone",
+      shortcuts: "Les plus en retard",
+      results: "Clients trouvés",
+      noMatch: "Personne ne vous doit sous ce nom",
+      nobody: "Aucune dette à encaisser",
+      change: "Changer de client",
       /** Factures à cocher (prompt 47, bloc S ; ADR 0140). */
       invoices: {
         title: "Ses factures non payées",
@@ -2716,6 +2729,13 @@ export const labels = {
       empty: "Vous ne devez rien aux fournisseurs.",
       pick: "Choisissez un fournisseur dans la liste.",
       list: "Fournisseurs à payer",
+      search: "Chercher un fournisseur",
+      searchPlaceholder: "Nom ou téléphone",
+      shortcuts: "Les plus en retard",
+      results: "Fournisseurs trouvés",
+      noMatch: "Vous ne devez rien sous ce nom",
+      nobody: "Aucun fournisseur à payer",
+      change: "Changer de fournisseur",
       noDue: "Sans date limite",
       /** Livraisons à cocher sous le fournisseur choisi (prompt 47, bloc E ; ADR 0144). */
       deliveries: {

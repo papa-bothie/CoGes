@@ -143,3 +143,38 @@ ignorés). « Gérer les types de dépenses » : renommer, icône (13 choix), «
 Écart à l'ADR 0150 : dans la fenêtre des types, « … retiré » + « Annuler » s'affiche **dans
 la fenêtre** (même texte, 6 s), pas en toast : sur téléphone, le toast passait sous la
 fenêtre et ne recevait pas l'appui (constaté en e2e à 360 px).
+
+## C — Chercher d'abord : encaisser, payer un fournisseur, corriger le stock
+
+**Encaisser et payer un fournisseur** (`components/finance/settle-screen.tsx`) :
+
+- Une recherche en haut (curseur dedans sur ordinateur, pas sur téléphone pour ne pas
+  ouvrir le clavier), servie par la lecture existante `GET /analytics/customers|suppliers
+  ?owing=true&search=` : nom sans accent (`fold_text`, prompt 50) ou téléphone, parmi ceux
+  qui doivent, 20 résultats. Aucune route nouvelle ; des tests épinglent nom, accents,
+  téléphone, « ne doit rien » et l'isolation. Correctif trouvé en e2e : avec une
+  recherche, `list_people` reclassait par retard puis par nom et perdait la pertinence du
+  Référentiel ; le nom tapé en entier passe maintenant en tête (ADR 0050), le retard
+  départage ensuite. Sans recherche, l'ordre de l'écran 13 ne change pas.
+- Sous la recherche, tant qu'on n'a rien tapé : « Les plus en retard », 5 au plus, dans
+  l'ordre de l'ADR 0140 et 0144 (le plus en retard, puis la plus vieille dette ou
+  l'échéance la plus proche), chacun avec ce qu'il doit et son retard ou son échéance.
+- Rien n'est choisi d'avance, même avec un seul nom. `?customer=` / `?supplier=` choisit
+  directement ; « Changer de client » (ou « de fournisseur ») revient à la recherche. Le
+  panneau de règlement (prompt 47) ne change pas.
+- Personne ne doit : « Aucune dette à encaisser » (« Aucun fournisseur à payer ») ; aucun
+  résultat : « Personne ne vous doit sous ce nom » (« Vous ne devez rien sous ce nom »).
+  La liste longue (100 noms) n'est plus affichée ; elle reste lue pour les raccourcis et
+  le total en tête.
+
+**Corriger le stock** : `GET /inventory/stock/correction-shortcuts` (`inventory:read`,
+coûts masqués comme `/inventory/stock`) rend 5 articles suivis : épuisés puis les plus bas
+par rapport à leur seuil (l'ordre de l'accueil, `stock_to_watch`), sinon les derniers
+corrigés (`adjustment` ou `loss`, chacun une fois, le plus récent d'abord), avec `kind`
+`urgent` · `recent` · `none` pour le titre. La recherche du prompt 50 (nom, référence,
+code-barres, scanner, douchette) ne part qu'une fois quelque chose tapé. Aucun article
+d'office : « Choisissez un article à gauche. » ; `?product=` et `?place=reserve` comme
+avant. Un article jamais reçu n'a pas de ligne de stock : il n'est pas « épuisé ».
+
+Écart à la maquette : les écrans 10, 18 et 19 n'ont plus de liste longue ni d'article ou
+de personne choisis d'office (noté dans les écarts de `maquette-check`).

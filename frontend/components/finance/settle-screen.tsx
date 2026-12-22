@@ -1,7 +1,13 @@
 "use client";
 
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Loader2, Receipt } from "lucide-react";
+import {
+  keepPreviousData,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Check, CheckCircle2, Loader2, Receipt, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -13,10 +19,12 @@ import { FieldError } from "@/components/field-error";
 import { PaymentAmount } from "@/components/kit/payment-amount";
 import { PaymentMethodChips } from "@/components/kit/payment-method-chips";
 import { PaymentSplit } from "@/components/kit/payment-split";
-import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
+import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useDraft } from "@/hooks/use-draft";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { settlementPlan } from "@/lib/allocation";
 import { api, unwrap } from "@/lib/api/client";
@@ -88,20 +96,33 @@ function byUrgency(kind: Kind) {
   };
 }
 
+/** Raccourcis sous la recherche, tant qu'on n'a rien tapé (ADR 0151). */
+const SHORTCUTS = 5;
+/** Résultats d'une recherche : ceux qui doivent et répondent au nom ou au téléphone. */
+const RESULTS = 20;
+
 /**
- * Encaisser une dette (maquette 18 et 18b, violet) ou payer un fournisseur (19, bleu) :
- * à gauche ceux qui doivent (ou à qui l'on doit), à droite la personne choisie, le montant
- * tapé librement de 1 F jusqu'au total, et le moyen. Factures (client) ou livraisons
- * (fournisseur) cochées ligne par ligne (ADR 0140, ADR 0144), `POST /settlements` sous clé
- * d'idempotence.
+ * Encaisser une dette (maquette 18 et 18b, violet) ou payer un fournisseur (19, bleu).
+ *
+ * Chercher d'abord (prompt 51, bloc C, ADR 0151) : une recherche en haut (nom ou téléphone,
+ * sans accent, par le serveur, parmi ceux qui doivent) ; dessous, tant qu'on n'a rien
+ * tapé, les 5 plus en retard. Rien n'est choisi d'avance, même avec un seul nom ; un lien
+ * `?customer=` ou `?supplier=` choisit directement. Une fois la personne choisie : ses
+ * factures (client) ou livraisons (fournisseur) cochées ligne par ligne (ADR 0140,
+ * ADR 0144), le montant, les moyens, `POST /settlements` sous clé d'idempotence.
  */
 export function SettleScreen({ kind }: { kind: Kind }) {
   const setup = SETUP[kind];
-  const { currency, timeZone } = useCompanyLocale();
+  const { currency } = useCompanyLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requested = searchParams.get(setup.param);
-  // Ceux qui viennent de tout payer restent dans la liste, « Rien » en vert.
+  const isPhone = useIsPhone();
+  const [search, setSearch] = useState("");
+  const term = useDebouncedValue(search.trim());
+  // La personne choisie dans une recherche : gardée pendant que la liste change.
+  const [chosen, setChosen] = useState<Record<string, Person>>({});
+  // Celui qui vient de tout payer reste affiché, « Rien » en vert.
   const [cleared, setCleared] = useState<Record<string, Person>>({});
 
   const people = useQuery({
@@ -113,26 +134,50 @@ export function SettleScreen({ kind }: { kind: Kind }) {
         }),
       ),
   });
+  const found = useQuery({
+    queryKey: queryKeys.people.list(kind, { owing: true, search: term, page_size: RESULTS }),
+    enabled: term.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: () =>
+      unwrap(
+        api.GET(setup.list, {
+          params: { query: { owing: true, search: term, page_size: RESULTS } },
+        }),
+      ),
+  });
 
   if (people.isError) {
     return <ErrorState error={people.error} onRetry={() => void people.refetch()} />;
   }
   const owing = [...(people.data?.items ?? [])].sort(byUrgency(kind));
-  const rows = [
-    ...owing,
-    ...Object.values(cleared).filter((person) => !owing.some((row) => row.id === person.id)),
-  ];
-  const selected = rows.find((row) => row.id === requested) ?? rows[0];
+  const selected = requested
+    ? (owing.find((row) => row.id === requested) ??
+      found.data?.items.find((row) => row.id === requested) ??
+      chosen[requested] ??
+      cleared[requested])
+    : undefined;
+  const isCleared =
+    selected !== undefined &&
+    !!cleared[selected.id] &&
+    !owing.some((row) => row.id === selected.id);
   const total = people.data?.owed_total ?? "0";
-  const today = todayIn(timeZone);
   const tone = RUBRIQUE_CLASSES[setup.rubrique];
 
   const from = searchParams.get("from");
-  const pick = (id: string) =>
+  const go = (id: string | null) =>
     router.replace(
-      `${setup.path}?${new URLSearchParams(keepFrom({ [setup.param]: id }, from)).toString()}`,
+      id
+        ? `${setup.path}?${new URLSearchParams(keepFrom({ [setup.param]: id }, from)).toString()}`
+        : `${setup.path}${from ? `?${new URLSearchParams(keepFrom({}, from)).toString()}` : ""}`,
       { scroll: false },
     );
+  const pick = (person: Person) => {
+    setChosen((all) => ({ ...all, [person.id]: person }));
+    go(person.id);
+  };
+
+  const shown = term ? (found.data?.items ?? []) : owing.slice(0, SHORTCUTS);
+  const searching = term.length > 0 && (found.isPending || found.isPlaceholderData);
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
@@ -159,110 +204,173 @@ export function SettleScreen({ kind }: { kind: Kind }) {
         </p>
       </div>
 
-      {!people.data ? (
-        <Skeleton className="h-[560px] w-full rounded-carte" />
-      ) : rows.length === 0 ? (
-        <p className="rounded-carte border border-border bg-card p-carte text-lg">
-          {setup.copy.empty}
+      {!people.data && !selected ? (
+        <Skeleton className="h-[360px] w-full rounded-carte" />
+      ) : selected ? (
+        <div className="flex flex-wrap items-start gap-5">
+          <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3 rounded-carte border border-border bg-card p-3">
+            <PersonButton kind={kind} person={selected} picked cleared={isCleared} />
+            <button
+              type="button"
+              onClick={() => go(null)}
+              className="inline-flex min-h-cible items-center gap-2 self-start rounded-full border-2 border-input bg-card px-[18px] text-corps font-bold outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Search className="size-4" aria-hidden />
+              {setup.copy.change}
+            </button>
+          </div>
+          <SettlePanel
+            key={selected.id}
+            kind={kind}
+            person={selected}
+            onCleared={(person) => setCleared((all) => ({ ...all, [person.id]: person }))}
+          />
+        </div>
+      ) : owing.length === 0 ? (
+        <p role="status" className="rounded-carte border border-border bg-card p-carte text-lg">
+          {setup.copy.nobody}
         </p>
       ) : (
-        <div className="flex flex-wrap items-start gap-5">
-          <ul
-            aria-label={setup.copy.list}
-            className="flex min-w-0 flex-[2_1_320px] flex-col gap-1 rounded-carte border border-border bg-card p-3"
-          >
-            {rows.map((person) => {
-              const isCleared = !!cleared[person.id] && !owing.some((row) => row.id === person.id);
-              const soon =
-                kind === "supplier" &&
-                person.due_date !== null &&
-                daysUntil(person.due_date, today) <= DUE_SOON_DAYS;
-              return (
-                <li key={person.id}>
-                  <button
-                    type="button"
-                    aria-current={person.id === selected?.id || undefined}
-                    onClick={() => pick(person.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3.5 rounded-[18px] border-2 border-transparent px-3.5 text-left outline-none",
-                      "focus-visible:ring-3 focus-visible:ring-ring/50",
-                      kind === "customer" ? "min-h-[72px]" : "min-h-[76px]",
-                      person.id === selected?.id ? tone.picked : "hover:bg-voile",
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "flex size-[46px] shrink-0 items-center justify-center font-bold",
-                        kind === "customer" ? "rounded-full" : "rounded-[14px]",
-                        tone.solid,
-                      )}
-                    >
-                      {initials(person.name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[17px] font-bold text-foreground">
-                        {person.name}
-                      </span>
-                      <span
-                        className={cn(
-                          "block",
-                          person.overdue_days && !isCleared
-                            ? "font-semibold text-depenses-encre"
-                            : soon && !isCleared
-                              ? "font-semibold text-stock-encre"
-                              : kind === "customer" && person.overdue_days && !isCleared
-                                ? "font-semibold text-depenses-encre"
-                                : "text-muted-foreground",
-                          kind === "supplier" && "font-semibold",
-                        )}
-                      >
-                        {isCleared
-                          ? setup.copy.cleared
-                          : kind === "customer"
-                            ? person.overdue_days
-                              ? t.collect.lateDays(person.overdue_days)
-                              : person.owed_since
-                                ? sinceText(person.owed_since, timeZone)
-                                : null
-                            : person.overdue_days
-                              ? t.pay.lateDays(person.overdue_days)
-                              : person.due_date
-                                ? soon
-                                  ? t.payBeforeSoon(
-                                      formatDayMonth(person.due_date),
-                                      daysUntil(person.due_date, today),
-                                    )
-                                  : t.payBefore(formatDayMonth(person.due_date))
-                                : t.pay.noDue}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        "text-lg font-extrabold numeric",
-                        isCleared ? "text-marque" : tone.ink,
-                      )}
-                    >
-                      {isCleared ? setup.copy.nothing : formatAmount(person.owed, currency)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {selected ? (
-            <SettlePanel
-              key={selected.id}
-              kind={kind}
-              person={selected}
-              onCleared={(person) => setCleared((all) => ({ ...all, [person.id]: person }))}
+        <section className="flex max-w-[640px] flex-col gap-3 rounded-carte border border-border bg-card p-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
             />
-          ) : null}
-        </div>
+            <input
+              type="search"
+              aria-label={setup.copy.search}
+              placeholder={setup.copy.searchPlaceholder}
+              autoComplete="off"
+              // Le curseur est déjà dedans sur ordinateur ; sur téléphone, le clavier
+              // n'apparaît qu'à l'appui.
+              autoFocus={!isPhone}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className={cn(
+                fieldClasses(setup.rubrique),
+                "min-h-[52px] w-full pr-4 pl-12 text-corps",
+              )}
+            />
+          </div>
+          {term && !searching && shown.length === 0 ? (
+            <p role="status" className="px-2.5 py-4 text-libelle">
+              {setup.copy.noMatch}
+            </p>
+          ) : (
+            <>
+              <h2 id={`${kind}-people`} className="px-2.5 pt-1 text-libelle">
+                {term ? setup.copy.results : setup.copy.shortcuts}
+              </h2>
+              <ul
+                aria-labelledby={`${kind}-people`}
+                aria-busy={searching || undefined}
+                className="flex flex-col gap-1"
+              >
+                {shown.map((person) => (
+                  <li key={person.id}>
+                    <PersonButton kind={kind} person={person} onPick={() => pick(person)} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       )}
 
       <SecondaryLink href="/finance/debts">{t.allDebts}</SecondaryLink>
     </div>
+  );
+}
+
+/** Une personne qui doit : initiales, nom, retard ou échéance, montant. */
+function PersonButton({
+  kind,
+  person,
+  picked = false,
+  cleared = false,
+  onPick,
+}: {
+  kind: Kind;
+  person: Person;
+  picked?: boolean;
+  /** Vient de tout payer : « Rien » en vert. */
+  cleared?: boolean;
+  onPick?: () => void;
+}) {
+  const setup = SETUP[kind];
+  const { currency, timeZone } = useCompanyLocale();
+  const today = todayIn(timeZone);
+  const tone = RUBRIQUE_CLASSES[setup.rubrique];
+  const soon =
+    kind === "supplier" &&
+    person.due_date !== null &&
+    daysUntil(person.due_date, today) <= DUE_SOON_DAYS;
+  const detail = cleared
+    ? setup.copy.cleared
+    : kind === "customer"
+      ? person.overdue_days
+        ? t.collect.lateDays(person.overdue_days)
+        : person.owed_since
+          ? sinceText(person.owed_since, timeZone)
+          : null
+      : person.overdue_days
+        ? t.pay.lateDays(person.overdue_days)
+        : person.due_date
+          ? soon
+            ? t.payBeforeSoon(formatDayMonth(person.due_date), daysUntil(person.due_date, today))
+            : t.payBefore(formatDayMonth(person.due_date))
+          : t.pay.noDue;
+  const body = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-[46px] shrink-0 items-center justify-center font-bold",
+          kind === "customer" ? "rounded-full" : "rounded-[14px]",
+          tone.solid,
+        )}
+      >
+        {initials(person.name)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-bold text-foreground">{person.name}</span>
+        <span
+          className={cn(
+            "block",
+            person.overdue_days && !cleared
+              ? "font-semibold text-depenses-encre"
+              : soon && !cleared
+                ? "font-semibold text-stock-encre"
+                : "text-muted-foreground",
+            kind === "supplier" && "font-semibold",
+          )}
+        >
+          {detail}
+        </span>
+      </span>
+      <span className={cn("text-lg font-extrabold numeric", cleared ? "text-marque" : tone.ink)}>
+        {cleared ? setup.copy.nothing : formatAmount(person.owed, currency)}
+      </span>
+    </>
+  );
+  const classes = cn(
+    "flex w-full items-center gap-3.5 rounded-[18px] border-2 px-3.5 text-left",
+    kind === "customer" ? "min-h-[72px]" : "min-h-[76px]",
+    picked ? tone.picked : "border-transparent",
+  );
+  if (!onPick) return <div className={classes}>{body}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className={cn(
+        classes,
+        "outline-none hover:bg-voile focus-visible:ring-3 focus-visible:ring-ring/50",
+      )}
+    >
+      {body}
+    </button>
   );
 }
 

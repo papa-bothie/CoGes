@@ -18,6 +18,7 @@ from app.core.idempotency import IdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
 from app.modules.inventory import service
 from app.modules.inventory.schemas import (
+    CorrectionShortcuts,
     CostPendingPage,
     DeliveryCreate,
     DeliveryRead,
@@ -85,6 +86,15 @@ def list_stock(
     return costs.mask(
         StockPage(items=items, page=page, page_size=page_size, total=total), tenant.ctx
     )
+
+
+@router.get("/stock/correction-shortcuts", response_model=CorrectionShortcuts)
+def correction_shortcuts(
+    tenant: Annotated[TenantSession, Depends(require_permission("inventory:read"))],
+) -> CorrectionShortcuts:
+    """5 articles à proposer sous la recherche de « Corriger le stock » (ADR 0151) :
+    épuisés ou bientôt épuisés d'abord, sinon les derniers corrigés."""
+    return costs.mask(service.correction_shortcuts(tenant.session, tenant.ctx), tenant.ctx)
 
 
 @router.get("/stock/summary", response_model=StockSummary)

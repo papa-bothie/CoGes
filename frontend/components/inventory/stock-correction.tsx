@@ -169,8 +169,15 @@ export function StockCorrection({
     },
   );
 
+  // Rien de tapé : 5 raccourcis, jamais d'article choisi d'avance (prompt 51, bloc C).
+  const shortcuts = useQuery({
+    queryKey: queryKeys.stock.list({ correction: true, shortcuts: true }),
+    enabled: !term,
+    queryFn: () => unwrap(api.GET("/api/v1/inventory/stock/correction-shortcuts")),
+  });
   const stock = useInfiniteQuery({
     queryKey: queryKeys.stock.list({ correction: true, search: term }),
+    enabled: Boolean(term),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/api/v1/inventory/stock", {
@@ -185,16 +192,16 @@ export function StockCorrection({
         ? last.page + 1
         : undefined,
   });
-  const listed = (stock.data?.pages.flatMap((page) => page.items) ?? []).filter(
-    (item) => item.is_stock_tracked !== false,
-  );
+  const listed = (
+    term ? (stock.data?.pages.flatMap((page) => page.items) ?? []) : (shortcuts.data?.items ?? [])
+  ).filter((item) => item.is_stock_tracked !== false);
   // L'article choisi (venu de sa fiche, du brouillon, ou d'une recherche d'avant) peut ne
   // pas être dans la liste affichée : on le lit à part.
   const wanted = pickedId ?? productId;
   const inList = listed.some((item) => item.product_id === wanted);
   const asked = useQuery({
     queryKey: queryKeys.stock.list({ correction: true, product_id: wanted }),
-    enabled: Boolean(wanted) && !stock.isPending && !inList,
+    enabled: Boolean(wanted) && !(term ? stock.isPending : shortcuts.isPending) && !inList,
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/inventory/stock", {
@@ -202,15 +209,22 @@ export function StockCorrection({
         }),
       ),
   });
-  const lines = listed;
-  const loading = stock.isPending && !snapshot;
-  // D'office, sans recherche, le premier article qui a encore du stock : « Moins 1 » doit
-  // pouvoir partir.
+  // Venu de la fiche (`?product=`) ou d'un brouillon : l'article choisi est montré en tête,
+  // même s'il n'est pas parmi les raccourcis (ADR 0151).
+  const chosenLine =
+    asked.data?.items.find((item) => item.product_id === wanted) ??
+    (snapshot?.product_id === wanted ? snapshot : undefined);
+  const loading = (term ? stock.isPending : shortcuts.isPending) && !snapshot;
+  // Aucun article d'office : celui de `?product=`, du brouillon ou du choix (ADR 0151).
   const line =
     listed.find((item) => item.product_id === wanted) ??
     asked.data?.items.find((item) => item.product_id === wanted) ??
-    (snapshot?.product_id === wanted ? snapshot : undefined) ??
-    (wanted || term ? undefined : (listed.find((item) => item.status !== "out") ?? listed[0]));
+    (snapshot?.product_id === wanted ? snapshot : undefined);
+  const shortcutKind = shortcuts.data?.kind ?? "none";
+  const lines =
+    !term && chosenLine && !listed.some((item) => item.product_id === chosenLine.product_id)
+      ? [chosenLine, ...listed]
+      : listed;
 
   const pick = (item: StockLine, focus = false) => {
     setPickedId(item.product_id);
@@ -386,9 +400,21 @@ export function StockCorrection({
               className="min-h-[52px]"
             />
           </div>
+          {!term && !loading && (
+            <p
+              id="shortcuts"
+              className="px-2.5 pt-1 pb-1 text-petit font-bold text-muted-foreground"
+            >
+              {shortcutKind === "urgent"
+                ? t.shortcutsUrgent
+                : shortcutKind === "recent"
+                  ? t.shortcutsRecent
+                  : t.shortcutsNone}
+            </p>
+          )}
           {loading ? (
             <Skeleton className="h-72 w-full" />
-          ) : lines.length === 0 || noMatch ? (
+          ) : !term && lines.length === 0 ? null : lines.length === 0 || noMatch ? (
             <div role="status" className="flex flex-col items-start gap-3 px-2.5 py-6">
               <p className="text-libelle">{t.noMatch}</p>
               <Can permission="products:create">
@@ -402,7 +428,7 @@ export function StockCorrection({
               </Can>
             </div>
           ) : (
-            <div role="radiogroup" aria-labelledby="which">
+            <div role="radiogroup" aria-labelledby={term ? "which" : "which shortcuts"}>
               {lines.map((item) => {
                 const picked = item.product_id === line?.product_id;
                 return (
@@ -433,7 +459,7 @@ export function StockCorrection({
                   </button>
                 );
               })}
-              {stock.hasNextPage && (
+              {term && stock.hasNextPage && (
                 <div className="px-2.5 pt-2">
                   <MoreButton
                     pending={stock.isFetchingNextPage}
@@ -645,7 +671,7 @@ export function StockCorrection({
               </button>
             </>
           ) : (
-            !loading && <p className="text-muted-foreground">{t.nothing}</p>
+            !loading && <p className="text-lg text-muted-foreground">{t.pickFirst}</p>
           )}
         </section>
       </div>
