@@ -300,6 +300,30 @@ def test_what_is_not_a_photo_is_refused(
     assert cloud.uploads == [], "rien ne part chez Cloudinary"
 
 
+def _signed_tiff() -> bytes:
+    """Un TIFF à entiers signés de 32 bits (mode `I`, `SampleFormat=2`) qui porte
+    `INT32_MIN` : la forme d'image de GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0)."""
+    image = Image.new("I", (8, 8), -(2**31))
+    buffer = io.BytesIO()
+    image.save(buffer, format="TIFF")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("name", ["a.tiff", "a.jpg"], ids=["nom-tiff", "nom-jpg"])
+def test_a_tiff_is_refused_whatever_its_name(
+    api_client: TestClient, token: str, cloud: FakeCloudinary, name: str
+) -> None:
+    """Le type se lit dans le contenu (PNG, JPEG ou WebP seulement) : un TIFF n'est jamais
+    décodé, qu'il s'appelle `.tiff` ou se fasse passer pour un JPEG (ADR 0121)."""
+    tiff = _signed_tiff()
+    assert tiff[:4] in (b"II*\x00", b"MM\x00*"), "c'est bien un TIFF"
+    product_id = _make_product(api_client, token)
+    refused = _put(api_client, token, product_id, tiff, name)
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["error"]["code"] == "photo_unsupported_format"
+    assert cloud.uploads == [], "rien ne part chez Cloudinary"
+
+
 def test_a_decompression_bomb_is_refused_without_being_decoded(
     api_client: TestClient, token: str, cloud: FakeCloudinary
 ) -> None:

@@ -5,3 +5,6 @@ allowBuilds:
 # (ADR 0080) : à retirer quand postcss demandera lui-même source-map-js >= 1.2.2.
 overrides:
   source-map-js: ">=1.2.2"
+  # GHSA-mc5p-3gj7-h877 (es-toolkit < 1.53.1, tiré par recharts 3.10.1) : à retirer quand
+  # recharts demandera lui-même es-toolkit >= 1.53.1.
+  es-toolkit: ">=1.53.1"

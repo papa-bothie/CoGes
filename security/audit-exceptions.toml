@@ -12,3 +12,18 @@
 # until = 2026-12-31
 #
 # Aucune exception à l'ouverture du lot A (2026-10-17).
+
+# Pillow 13.0.0, signalée le 2026-12-22, aucune version corrigée publiée ce jour-là.
+# Retirer cette entrée (et monter Pillow) dans une PR à part dès que le correctif sort.
+[[exception]]
+id = "CVE-2026-137940"   # alias GHSA-rr9w-vmjp-9cg9
+tool = "pip-audit"
+reason = """\
+Pillow 13.0.0 : la division et le modulo entiers d'ImageMath plantent (exception matérielle) \
+sur INT32_MIN / -1, valeur qu'une image TIFF piégée de mode I peut porter. CoGes n'appelle \
+jamais ImageMath (test tests/architecture/test_no_pillow_imagemath.py) et n'ouvre que PNG, \
+JPEG et WebP : le logo (companies/logo.py) et la photo d'article (products/photo.py) passent \
+formats=… à Image.open, un TIFF est refusé en 422 sans être décodé, quel que soit son nom \
+(tests test_a_tiff_logo_is_refused_whatever_its_name, test_a_tiff_is_refused_whatever_its_name). \
+La seule autre ouverture (core/pdf.py) relit le logo déjà ré-encodé en PNG par CoGes."""
+until = 2027-01-15
