@@ -48,6 +48,8 @@ type ExpenseIcon = Literal[
     "utensils",
     "megaphone",
     "shield",
+    "landmark",
+    "sparkles",
     "ellipsis",
 ]
 

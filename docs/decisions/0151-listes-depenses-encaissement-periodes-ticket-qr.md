@@ -306,3 +306,38 @@ Demande du propriétaire, après le lot.
   `expense-dialog.test.tsx` : tuiles d'une ligne, pavé masqué sur téléphone, bouton de
   56 px, compteur sur la ligne du libellé) ; écarts notés pour les écrans 02 et 20 de la
   maquette.
+
+## Retouche du 23 décembre 2026 : « Gérer les types de dépenses »
+
+Demande du propriétaire (sa capture : tout était trop grand, et l'ajout caché en bas).
+
+- **Panneau** : 480 px au plus sur ordinateur, plein écran sur téléphone ; plus de zone qui
+  défile dedans (la liste suivait `max-h-[50dvh]`) : le panneau entier défile ; colonne
+  bornée à sa largeur (`grid-cols-[minmax(0,1fr)]`) ; croix de 48 px même à la souris.
+- **Ajouter, en haut** : « Nouveau type » (48 px) et « Ajouter » sur une ligne ; dessous, un
+  petit sélecteur Fixe / Variable (`SegmentedControl`) et la phrase « Fixe : revient chaque
+  mois, comme le loyer. Variable : change d'un mois à l'autre. » ; « Elle revient » supprimé.
+  La grille d'icônes s'ouvre au premier nom tapé. Le type ajouté paraît dans la liste et
+  arrive **déjà choisi** dans le formulaire (`ExpenseForm picked`, mis à jour pendant le
+  rendu, sans effet). Le message « Type de dépense ajouté. » est dans le panneau (un toast
+  passerait dessous).
+- **Lignes** de 56 px : icône de 32 px, nom, « Fixe » ou « Variable », crayon de 48 px ; par
+  ordre alphabétique sans tenir compte des accents, « Autre » (ou « Autres ») en dernier
+  (`sortExpenseTypes`, aussi dans « Autre type ▾ » du formulaire ; les quatre tuiles gardent
+  leur ordre d'usage).
+- **Icônes** : grille de quinze, au crayon et à la création, dans cet ordre : eau, électricité,
+  loyer, repas, transport, salaire, téléphone, réparations, fournitures, impôts, banque,
+  publicité, nettoyage, sécurité, autre. `landmark` (banque) et `sparkles` (nettoyage)
+  entrent au catalogue fermé du schéma ; la colonne `expense_categories.icon` existait
+  (révision 0062) et sa contrainte ne vérifie que la forme de la clé : **aucune révision**.
+  L'icône est enregistrée sur le type à la création comme au crayon ; celle tirée du nom
+  (`guessExpenseIcon`) n'est plus qu'une valeur de départ (et l'affichage des anciens types
+  sans icône).
+- **Au crayon** : renommer, changer l'icône, passer de fixe à variable tant que le type n'a
+  pas de dépense (sinon « Ce type a des dépenses : il reste comme il est. ») ; « Retirer »
+  avec « Annuler » sans dépense, « Cacher » ou « Remontrer » avec.
+- **Tests** : `test_a_type_has_an_icon` (banque et nettoyage acceptés) ; Vitest
+  (`expense-icons.test.ts`, `expense-form.test.ts`, panneau : ordre, ligne de 56 px, ajout en
+  haut, icône proposée puis choisie, fixe ou variable au crayon, type caché) ; e2e
+  `depenses.spec.ts` à 360 et 1 280 px (plein écran ou 480 px, liste sans défilement propre,
+  ajout avant la liste, icône au crayon, cibles de 48 px, type déjà choisi, axe).

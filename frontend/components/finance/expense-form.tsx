@@ -66,10 +66,13 @@ const t = labels.moneyScreens.expensesScreen;
 export function ExpenseForm({
   withDraft = false,
   onSaved,
+  picked,
 }: {
   /** L'écran Dépenses garde un brouillon ; la fenêtre, non. */
   withDraft?: boolean;
   onSaved?: () => void;
+  /** Type ajouté depuis « Gérer les types de dépenses » : il arrive déjà choisi. */
+  picked?: Category | null;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -145,6 +148,14 @@ export function ExpenseForm({
     setCategoryId(id);
     setDone(null);
   };
+  // Un type ajouté depuis le panneau arrive déjà choisi (une fois par type reçu).
+  const [seenPicked, setSeenPicked] = useState(picked);
+  if (picked && picked !== seenPicked) {
+    setSeenPicked(picked);
+    setCreated(picked);
+    setCategoryId(picked.id);
+    setDone(null);
+  }
 
   const submit = () => {
     if (!category || !ready) return;

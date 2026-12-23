@@ -41,6 +41,7 @@ function dayText(day: string, today: string): string {
 export function ExpensesView() {
   const { currency, timeZone } = useCompanyLocale();
   const [managing, setManaging] = useState(false);
+  const [picked, setPicked] = useState<Schemas["ExpenseCategoryRead"] | null>(null);
   const today = todayIn(timeZone);
 
   const categories = useQuery({
@@ -75,7 +76,7 @@ export function ExpensesView() {
           title={t.newExpense}
           className="flex w-full min-w-0 flex-col max-sm:p-4 sm:max-w-[560px] sm:flex-[1_1_460px]"
         >
-          <ExpenseForm withDraft />
+          <ExpenseForm withDraft picked={picked} />
           <div className="mt-4 flex flex-wrap gap-x-5">
             <Can permission="expenses:create">
               <SecondaryAction onClick={() => setManaging(true)}>{t.manageTypes}</SecondaryAction>
@@ -99,6 +100,7 @@ export function ExpensesView() {
         open={managing}
         onOpenChange={setManaging}
         categories={categories.data?.items ?? []}
+        onCreated={setPicked}
       />
       <AccountantExports kinds={["expenses"]} rubrique="depenses" />
     </div>

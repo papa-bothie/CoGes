@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,12 +47,22 @@ describe("Gérer les types de dépenses (ADR 0151)", { timeout: 15_000 }, () => 
     const name = screen.getByLabelText("Nouveau nom");
     await userEvent.clear(name);
     await userEvent.type(name, "Électricité");
-    await userEvent.click(screen.getByRole("button", { name: "Courant" }));
-    expect(screen.getByRole("button", { name: "Courant" })).toHaveAttribute("aria-pressed", "true");
+    // Le nom propose l'icône de départ ; on en choisit une autre dans la grille de quinze.
+    const grid = screen.getByRole("group", { name: "Icône" });
+    expect(within(grid).getAllByRole("button")).toHaveLength(15);
+    expect(within(grid).getByRole("button", { name: "Électricité" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(within(grid).getByRole("button", { name: "Banque" }));
+    expect(within(grid).getByRole("button", { name: "Banque" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(api.PATCH).toHaveBeenCalledWith(
       "/api/v1/expense-categories/{category_id}",
-      expect.objectContaining({ body: { name: "Électricité", icon: "zap" } }),
+      expect.objectContaining({ body: { name: "Électricité", icon: "landmark" } }),
     );
   });
 
@@ -85,7 +95,7 @@ describe("Gérer les types de dépenses (ADR 0151)", { timeout: 15_000 }, () => 
     );
   });
 
-  it("un type caché le dit en mots", () => {
+  it("un type caché le dit en mots", async () => {
     renderWithClient(
       <ExpenseCategoriesDialog
         open
@@ -94,6 +104,101 @@ describe("Gérer les types de dépenses (ADR 0151)", { timeout: 15_000 }, () => 
       />,
     );
     expect(screen.getByText("Caché")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Modifier Loyer" }));
     expect(screen.getByText(/il ne paraît plus dans « Pour quoi \? »/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remontrer" })).toBeInTheDocument();
+  });
+
+  it("une ligne par type, par ordre alphabétique, « Autre » en dernier", () => {
+    renderWithClient(
+      <ExpenseCategoriesDialog
+        open
+        onOpenChange={() => {}}
+        categories={[
+          type("a", "Transport", { kind: "variable" }),
+          type("b", "Autre"),
+          type("c", "Électricité"),
+          type("d", "Loyer"),
+        ]}
+      />,
+    );
+    const rows = within(screen.getByRole("list", { name: "Types de dépense" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "ÉlectricitéFixe",
+      "LoyerFixe",
+      "TransportVariable",
+      "AutreFixe",
+    ]);
+    const pencil = screen.getByRole("button", { name: "Modifier Loyer" });
+    expect(pencil).toHaveClass("size-12");
+    expect(pencil.closest("div")).toHaveClass("min-h-14");
+  });
+
+  it("l'ajout est en haut, sur une ligne : nom, « Ajouter », puis fixe ou variable", async () => {
+    const created = type("n", "Frais bancaires", { kind: "variable", icon: "landmark" });
+    vi.mocked(api.POST).mockResolvedValueOnce(created as never);
+    const onCreated = vi.fn();
+    renderWithClient(
+      <ExpenseCategoriesDialog
+        open
+        onOpenChange={() => {}}
+        categories={[type("a", "Loyer")]}
+        onCreated={onCreated}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "Nouveau type" });
+    const add = screen.getByRole("button", { name: "Ajouter" });
+    expect(field.parentElement).toContainElement(add);
+    expect(field).toHaveClass("min-h-cible");
+    // « Elle revient » a disparu : une phrase dit ce que veulent fixe et variable.
+    expect(screen.queryByText("Elle revient")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Fixe : revient chaque mois, comme le loyer. Variable : change d'un mois à l'autre.",
+      ),
+    ).toBeInTheDocument();
+    // La grille d'icônes s'ouvre au premier nom tapé, avec l'icône que le nom suggère.
+    expect(screen.queryByRole("group", { name: "Icône" })).not.toBeInTheDocument();
+    await userEvent.type(field, "Frais bancaires");
+    expect(screen.getByRole("button", { name: "Banque" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(
+      within(add.closest("form") as HTMLElement).getByRole("radio", { name: "Variable" }),
+    );
+    await userEvent.click(add);
+
+    expect(api.POST).toHaveBeenCalledWith("/api/v1/expense-categories", {
+      body: { name: "Frais bancaires", kind: "variable", icon: "landmark" },
+    });
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+    expect(screen.getByRole("status")).toHaveTextContent("Type de dépense ajouté.");
+    expect(
+      within(screen.getByRole("list", { name: "Types de dépense" })).getByText("Frais bancaires"),
+    ).toBeInTheDocument();
+    expect(field).toHaveValue("");
+  });
+
+  it("au crayon : fixe ou variable tant que le type n'a pas de dépense", async () => {
+    renderWithClient(
+      <ExpenseCategoriesDialog
+        open
+        onOpenChange={() => {}}
+        categories={[type("a", "Gaz"), type("b", "Loyer", { has_expenses: true })]}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Modifier Loyer" }));
+    expect(screen.getByText("Ce type a des dépenses : il reste comme il est.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Modifier Loyer" }));
+
+    const gaz = screen.getByRole("button", { name: "Modifier Gaz" });
+    await userEvent.click(gaz);
+    const row = gaz.closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("radio", { name: "Variable" }));
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(api.PATCH).toHaveBeenCalledWith(
+      "/api/v1/expense-categories/{category_id}",
+      expect.objectContaining({ body: { name: "Gaz", icon: "ellipsis", kind: "variable" } }),
+    );
   });
 });
