@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -141,9 +141,12 @@ const SALES = {
   ],
 };
 
+// L'adresse de l'écran : `?customer=` ou `?supplier=` choisit la personne (ADR 0151).
+let params = new URLSearchParams();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace }),
+  useSearchParams: () => params,
 }));
 let me: { company: { id: string }; user: { id: string } } | undefined;
 vi.mock("@/hooks/use-me", () => ({
@@ -169,8 +172,24 @@ vi.mock("@/lib/api/client", () => ({
   unwrap: async <T,>(promise: Promise<T>) => promise,
 }));
 
+// Réponses par défaut, remises avant chaque test (un test peut les remplacer).
+const defaultGet = async (path: string) =>
+  path === "/api/v1/analytics/customers"
+    ? PEOPLE
+    : path === "/api/v1/analytics/customers/{customer_id}/open-invoices"
+      ? INVOICES
+      : path === "/api/v1/analytics/suppliers"
+        ? SUPPLIERS
+        : path === "/api/v1/analytics/suppliers/{supplier_id}/open-deliveries"
+          ? DELIVERIES
+          : SALES;
+
 beforeEach(() => {
   vi.mocked(api.POST).mockClear();
+  vi.mocked(api.GET).mockClear();
+  vi.mocked(api.GET).mockImplementation(defaultGet as never);
+  replace.mockClear();
+  params = new URLSearchParams();
   me = undefined;
   window.localStorage.clear();
 });
@@ -180,9 +199,9 @@ const AMOUNT = "Combien il paie ?";
 const DRAFT_IDEM = crypto.randomUUID();
 
 describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
-  it("choisit la plus vieille dette, répartit et annonce ce qui reste", async () => {
+  it("le lien choisit le client, répartit et annonce ce qui reste", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
-    // Moussa Fall est en retard de 12 jours : il est choisi d'office, en tête.
     expect(await screen.findByRole("heading", { name: "Moussa Fall" })).toBeInTheDocument();
     expect(screen.getAllByText("12 jours de retard")[0]).toBeInTheDocument();
     expect(await screen.findByText("Riz, huile, sucre")).toBeInTheDocument();
@@ -228,6 +247,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
     vi.mocked(api.POST)
       .mockRejectedValueOnce(new ApiError(503, "server_error", "Un souci de notre côté."))
       .mockResolvedValueOnce({ id: "p1" } as never);
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.type(await screen.findByLabelText("Combien il paie ?"), "5000");
@@ -251,6 +271,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
   });
 
   it("refuse plus que ce qui est dû", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.type(await screen.findByLabelText("Combien il paie ?"), "30000");
@@ -259,6 +280,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
   });
 
   it("une facture sur deux : décocher met à jour le montant, seule la cochée est réglée", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.click(await screen.findByRole("checkbox", { name: "Régler Facture n° 42" }));
@@ -280,6 +302,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
   });
 
   it("refuse plus que les factures cochées (pas de trop-perçu)", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.click(await screen.findByRole("checkbox", { name: "Régler Facture n° 42" }));
@@ -294,6 +317,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
   });
 
   it("« Ajuster » : montant facture par facture, somme vérifiée avant l'envoi", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.type(await screen.findByLabelText(AMOUNT), "9000");
@@ -344,6 +368,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
       },
       ["amount", "method", "checked", "adjusted", "idem"],
     );
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     expect(await screen.findByLabelText("Montant pour Facture n° 57")).toHaveValue("7000");
@@ -362,6 +387,7 @@ describe("Encaisser une dette (écran 18)", { timeout: 15_000 }, () => {
   });
 
   it("encaisse en plusieurs moyens : un seul règlement, la somme exacte exigée", async () => {
+    params = new URLSearchParams("customer=moussa");
     renderWithClient(<SettleScreen kind="customer" />);
     await screen.findByRole("heading", { name: "Moussa Fall" });
     await userEvent.type(await screen.findByLabelText(AMOUNT), "17500");
@@ -396,6 +422,7 @@ describe("Payer un fournisseur, livraison par livraison (ADR 0144)", { timeout: 
   const PAID = "Combien vous payez ?";
 
   it("montre ses livraisons, leur retard, et ne paie que la cochée", async () => {
+    params = new URLSearchParams("supplier=diop");
     renderWithClient(<SettleScreen kind="supplier" />);
     expect(await screen.findByRole("heading", { name: "Grossiste Diop" })).toBeInTheDocument();
     expect(screen.getAllByText("12 jours de retard")[0]).toBeInTheDocument();
@@ -417,6 +444,7 @@ describe("Payer un fournisseur, livraison par livraison (ADR 0144)", { timeout: 
   });
 
   it("« Ajuster » livraison par livraison, et refuse plus que les cochées", async () => {
+    params = new URLSearchParams("supplier=diop");
     renderWithClient(<SettleScreen kind="supplier" />);
     await screen.findByRole("heading", { name: "Grossiste Diop" });
     await userEvent.type(await screen.findByLabelText(PAID), "9000");
@@ -437,5 +465,96 @@ describe("Payer un fournisseur, livraison par livraison (ADR 0144)", { timeout: 
         }),
       }),
     );
+  });
+});
+
+describe("Chercher d'abord (prompt 51, bloc C, ADR 0151)", { timeout: 15_000 }, () => {
+  it("rien n'est choisi d'avance : la recherche, puis les plus en retard", async () => {
+    renderWithClient(<SettleScreen kind="customer" />);
+    const search = await screen.findByRole("searchbox", { name: "Chercher un client" });
+    expect(search).toHaveAttribute("placeholder", "Nom ou téléphone");
+    const shortcuts = screen.getByRole("list", { name: "Les plus en retard" });
+    // Le plus en retard d'abord, puis la plus vieille dette.
+    expect(
+      within(shortcuts)
+        .getAllByRole("button")
+        .map((row) => row.textContent),
+    ).toEqual([expect.stringContaining("Moussa Fall"), expect.stringContaining("Awa Diop")]);
+    expect(screen.queryByRole("heading", { name: "Moussa Fall" })).not.toBeInTheDocument();
+    expect(api.GET).not.toHaveBeenCalledWith(
+      "/api/v1/analytics/customers/{customer_id}/open-invoices",
+      expect.anything(),
+    );
+
+    await userEvent.click(within(shortcuts).getByRole("button", { name: /Awa Diop/ }));
+    expect(replace).toHaveBeenCalledWith("/finance/collect?customer=awa", { scroll: false });
+  });
+
+  it("au plus 5 raccourcis, même avec un seul nom rien n'est choisi", async () => {
+    const many = Array.from({ length: 7 }, (_, index) => ({
+      ...PEOPLE.items[0]!,
+      id: `p${index}`,
+      name: `Client ${index}`,
+      overdue_days: index,
+    }));
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/analytics/customers" ? { ...PEOPLE, items: many } : SALES) as never);
+    renderWithClient(<SettleScreen kind="customer" />);
+    const shortcuts = await screen.findByRole("list", { name: "Les plus en retard" });
+    expect(within(shortcuts).getAllByRole("button")).toHaveLength(5);
+    expect(within(shortcuts).getAllByRole("button")[0]).toHaveTextContent("Client 6");
+  });
+
+  it("cherche par le serveur parmi ceux qui doivent ; aucun résultat le dit", async () => {
+    vi.mocked(api.GET).mockImplementation((async (
+      path: string,
+      init?: { params?: { query?: { search?: string } } },
+    ) => {
+      if (path !== "/api/v1/analytics/customers") return SALES;
+      const term = init?.params?.query?.search;
+      if (!term) return PEOPLE;
+      return { ...PEOPLE, items: term === "7622" ? [PEOPLE.items[1]] : [] };
+    }) as never);
+    renderWithClient(<SettleScreen kind="customer" />);
+    const search = await screen.findByRole("searchbox", { name: "Chercher un client" });
+    await userEvent.type(search, "7622");
+    const results = await screen.findByRole("list", { name: "Clients trouvés" });
+    expect(await within(results).findAllByRole("button")).toHaveLength(1);
+    expect(api.GET).toHaveBeenCalledWith(
+      "/api/v1/analytics/customers",
+      expect.objectContaining({
+        params: { query: { owing: true, search: "7622", page_size: 20 } },
+      }),
+    );
+
+    await userEvent.clear(search);
+    await userEvent.type(search, "zzz");
+    expect(await screen.findByText("Personne ne vous doit sous ce nom")).toBeInTheDocument();
+  });
+
+  it("personne ne doit : « Aucune dette à encaisser »", async () => {
+    vi.mocked(api.GET).mockImplementation((async () => ({
+      ...PEOPLE,
+      items: [],
+      owed_total: "0.00",
+    })) as never);
+    renderWithClient(<SettleScreen kind="customer" />);
+    expect(await screen.findByText("Aucune dette à encaisser")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("« Changer de client » revient à la recherche", async () => {
+    params = new URLSearchParams("customer=moussa");
+    renderWithClient(<SettleScreen kind="customer" />);
+    await screen.findByRole("heading", { name: "Moussa Fall" });
+    await userEvent.click(screen.getByRole("button", { name: "Changer de client" }));
+    expect(replace).toHaveBeenCalledWith("/finance/collect", { scroll: false });
+  });
+
+  it("fournisseurs : même chose, l'échéance en mots", async () => {
+    renderWithClient(<SettleScreen kind="supplier" />);
+    const shortcuts = await screen.findByRole("list", { name: "Les plus en retard" });
+    expect(within(shortcuts).getByRole("button", { name: /Grossiste Diop/ })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Chercher un fournisseur" })).toBeInTheDocument();
   });
 });

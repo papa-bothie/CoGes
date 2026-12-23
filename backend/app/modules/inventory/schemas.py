@@ -313,6 +313,19 @@ class ScannedProduct(BaseModel):
     unit_price: Amount | None
 
 
+class CorrectionShortcuts(BaseModel):
+    """Raccourcis de « Corriger le stock » (prompt 51, bloc C, ADR 0151), 5 au plus.
+
+    `urgent` : épuisés puis les plus bas par rapport à leur seuil ; à défaut, `recent` : les
+    derniers corrigés ; `none` : rien à proposer.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["urgent", "recent", "none"]
+    items: list[StockLine]
+
+
 class StockPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

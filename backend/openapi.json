@@ -2985,6 +2985,28 @@
         }
       }
     },
+    "/api/v1/inventory/stock/correction-shortcuts": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Correction Shortcuts",
+        "description": "5 articles à proposer sous la recherche de « Corriger le stock » (ADR 0151) :\népuisés ou bientôt épuisés d'abord, sinon les derniers corrigés.",
+        "operationId": "correction_shortcuts_api_v1_inventory_stock_correction_shortcuts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionShortcuts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventory/stock/summary": {
       "get": {
         "tags": [
@@ -14306,6 +14328,34 @@
         ],
         "title": "ComponentHealth",
         "description": "Worker, beat ou relais : sain si au moins un hôte a battu depuis moins de 90 s."
+      },
+      "CorrectionShortcuts": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "urgent",
+              "recent",
+              "none"
+            ],
+            "title": "Kind"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockLine"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "items"
+        ],
+        "title": "CorrectionShortcuts",
+        "description": "Raccourcis de « Corriger le stock » (prompt 51, bloc C, ADR 0151), 5 au plus.\n\n`urgent` : épuisés puis les plus bas par rapport à leur seuil ; à défaut, `recent` : les\nderniers corrigés ; `none` : rien à proposer."
       },
       "CostPendingPage": {
         "properties": {

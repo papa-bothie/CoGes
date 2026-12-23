@@ -43,6 +43,22 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
 
     model = InventoryMovement
 
+    def recently_corrected(self, *, limit: int) -> list[UUID]:
+        """Articles corrigés à la main (« Corriger le stock » : `adjustment`, `loss`), le
+        plus récent d'abord, chacun une fois (prompt 51, bloc C)."""
+        latest = func.max(InventoryMovement.occurred_at)
+        stmt = (
+            select(InventoryMovement.product_id)
+            .where(
+                InventoryMovement.company_id == self.ctx.company_id,
+                InventoryMovement.type.in_(("adjustment", "loss")),
+            )
+            .group_by(InventoryMovement.product_id)
+            .order_by(latest.desc(), InventoryMovement.product_id)
+            .limit(limit)
+        )
+        return list(self.session.execute(stmt).scalars().all())
+
     def _filters(
         self,
         *,

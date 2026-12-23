@@ -67,6 +67,7 @@ COST_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/products/{product_id}/prices",
         "GET /api/v1/inventory/stock",
         "GET /api/v1/inventory/stock/summary",
+        "GET /api/v1/inventory/stock/correction-shortcuts",
         "GET /api/v1/inventory/movements",
         "POST /api/v1/inventory/movements",
         "POST /api/v1/inventory/movements/{movement_id}/reverse",

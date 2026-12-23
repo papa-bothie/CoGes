@@ -768,9 +768,13 @@ def list_people(
         return overdue_days(summary.nearest_due, today)
 
     rows = [person for person in people if not owing or owed(person.id) > 0]
-    # Le plus en retard d'abord (ADR 0140), puis qui doit le plus ; jamais sans le droit.
+    # Une recherche garde l'ordre de pertinence du Référentiel (ADR 0050) : le nom tapé en
+    # entier vient en tête, avant un homonyme plus en retard (ADR 0151). Sans recherche :
+    # le plus en retard d'abord (ADR 0140), puis qui doit le plus ; jamais sans le droit.
+    relevance = {person.id: index for index, person in enumerate(people)} if search else {}
     rows.sort(
         key=lambda person: (
+            relevance.get(person.id, 0),
             -(late(person.id) or 0),
             -(owed(person.id) if money else zero),
             last_seen.get(person.id) is None,

@@ -1016,6 +1016,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/inventory/stock/correction-shortcuts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Correction Shortcuts
+     * @description 5 articles à proposer sous la recherche de « Corriger le stock » (ADR 0151) :
+     *     épuisés ou bientôt épuisés d'abord, sinon les derniers corrigés.
+     */
+    get: operations["correction_shortcuts_api_v1_inventory_stock_correction_shortcuts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/inventory/stock/summary": {
     parameters: {
       query?: never;
@@ -5057,6 +5078,22 @@ export interface components {
       healthy: boolean;
       /** Hosts */
       hosts: components["schemas"]["HostPulse"][];
+    };
+    /**
+     * CorrectionShortcuts
+     * @description Raccourcis de « Corriger le stock » (prompt 51, bloc C, ADR 0151), 5 au plus.
+     *
+     *     `urgent` : épuisés puis les plus bas par rapport à leur seuil ; à défaut, `recent` : les
+     *     derniers corrigés ; `none` : rien à proposer.
+     */
+    CorrectionShortcuts: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "urgent" | "recent" | "none";
+      /** Items */
+      items: components["schemas"]["StockLine"][];
     };
     /** CostPendingPage */
     CostPendingPage: {
@@ -13172,6 +13209,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  correction_shortcuts_api_v1_inventory_stock_correction_shortcuts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CorrectionShortcuts"];
         };
       };
     };
