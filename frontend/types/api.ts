@@ -354,6 +354,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/companies/me/receipt-qr": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Receipt Qr
+     * @description Le QR code imprimé en bas du ticket (ADR 0151), ou 404 `receipt_qr_not_set`.
+     *
+     *     Sans permission : tout utilisateur de l'entreprise imprime des tickets qui le portent.
+     *     Gardé par le navigateur et revérifié à chaque fois (`ETag` du lien) : un réglage changé
+     *     se voit tout de suite.
+     */
+    get: operations["read_receipt_qr_api_v1_companies_me_receipt_qr_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/companies/me/receipt-qr/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Preview Receipt Qr
+     * @description L'aperçu d'un QR code pas encore enregistré, pour l'essayer avec son téléphone.
+     *
+     *     Rien n'est écrit, rien n'est appelé sur Internet ; mêmes règles que l'enregistrement.
+     */
+    get: operations["preview_receipt_qr_api_v1_companies_me_receipt_qr_preview_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/subscription": {
     parameters: {
       query?: never;
@@ -8576,6 +8622,10 @@ export interface components {
       email?: string | null;
       /** Logo Updated At */
       logo_updated_at: string | null;
+      /** Qr Url */
+      qr_url?: string | null;
+      /** Qr Caption */
+      qr_caption?: string | null;
     };
     /**
      * ReceiptCustomer
@@ -11734,6 +11784,59 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  read_receipt_qr_api_v1_companies_me_receipt_qr_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le QR code, en PNG */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": unknown;
+        };
+      };
+    };
+  };
+  preview_receipt_qr_api_v1_companies_me_receipt_qr_preview_get: {
+    parameters: {
+      query: {
+        kind: "whatsapp" | "google_review" | "link";
+        number?: string | null;
+        url?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description L'aperçu, en PNG */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/png": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
       };
     };
   };

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+import hashlib
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 
 from app.core.deps import CurrentTenant, TenantSession, client_ip, require_permission
 from app.modules.companies import service
@@ -75,6 +76,54 @@ def read_logo(tenant: CurrentTenant) -> Response:
     Jamais gardé : ni par le navigateur, ni par un intermédiaire.
     """
     png = service.get_logo_png(tenant.session, tenant.ctx)
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get(
+    "/me/receipt-qr",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "Le QR code, en PNG"}},
+)
+def read_receipt_qr(request: Request, tenant: CurrentTenant) -> Response:
+    """Le QR code imprimé en bas du ticket (ADR 0151), ou 404 `receipt_qr_not_set`.
+
+    Sans permission : tout utilisateur de l'entreprise imprime des tickets qui le portent.
+    Gardé par le navigateur et revérifié à chaque fois (`ETag` du lien) : un réglage changé
+    se voit tout de suite.
+    """
+    png, url = service.receipt_qr_png(tenant.session, tenant.ctx)
+    etag = f'"{hashlib.sha256(url.encode()).hexdigest()[:24]}"'
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=png, media_type="image/png", headers=headers)
+
+
+@router.get(
+    "/me/receipt-qr/preview",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}, "description": "L'aperçu, en PNG"}},
+)
+def preview_receipt_qr(
+    tenant: Annotated[TenantSession, Depends(require_permission("company:update"))],
+    kind: Annotated[Literal["whatsapp", "google_review", "link"], Query()],
+    number: Annotated[str | None, Query(max_length=40)] = None,
+    url: Annotated[str | None, Query(max_length=400)] = None,
+) -> Response:
+    """L'aperçu d'un QR code pas encore enregistré, pour l'essayer avec son téléphone.
+
+    Rien n'est écrit, rien n'est appelé sur Internet ; mêmes règles que l'enregistrement.
+    """
+    setting = {"kind": kind, **({"number": number} if kind == "whatsapp" else {"url": url})}
+    png = service.receipt_qr_preview(setting)
     return Response(
         content=png,
         media_type="image/png",

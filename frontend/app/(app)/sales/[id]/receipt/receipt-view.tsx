@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ErrorState } from "@/components/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
+import { useReceiptQr } from "@/hooks/use-receipt-qr";
 import { api, unwrap } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
@@ -274,12 +275,35 @@ function Ticket({
         </>
       )}
       {dash}
+      <TicketQr company={receipt.company} />
       {receipt.company.receipt_footer && (
         <div className="text-center whitespace-pre-line">{receipt.company.receipt_footer}</div>
       )}
       <div className="mt-2 text-center text-[11px]">{t.madeWith}</div>
       {cancelled && <CancelledStamp text={t.cancelled} />}
     </article>
+  );
+}
+
+/** QR code du ticket (ADR 0151), au-dessus du message de bas de ticket ; rien sans lui. */
+function TicketQr({ company }: { company: Receipt["company"] }) {
+  const src = useReceiptQr(company.qr_url);
+  if (!company.qr_url) return null;
+  return (
+    <div className="my-2 flex flex-col items-center gap-1" data-testid="ticket-qr">
+      {src ? (
+        // Image locale (`data:`) fabriquée par le serveur : `next/image` n'y gagne rien.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={t.qrAlt(company.qr_url)}
+          className="size-[25mm] [image-rendering:pixelated]"
+        />
+      ) : (
+        <div className="size-[25mm]" aria-hidden />
+      )}
+      {company.qr_caption && <div className="text-center font-bold">{company.qr_caption}</div>}
+    </div>
   );
 }
 

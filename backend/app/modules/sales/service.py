@@ -1731,7 +1731,10 @@ def seller_name(session: Session, ctx: TenantContext, sale: Sale) -> str | None:
 def receipt_company(session: Session, ctx: TenantContext) -> ReceiptCompany:
     """L'en-tête de toute pièce de la boutique : ticket, facture, reçu de règlement."""
     company = companies_service.get_current_company(session, ctx)
+    qr = companies_service.receipt_qr_target(session, ctx)
     return ReceiptCompany(
+        qr_url=qr[0] if qr else None,
+        qr_caption=qr[1] if qr else None,
         name=company.name,
         currency=company.currency,
         address=company.address,

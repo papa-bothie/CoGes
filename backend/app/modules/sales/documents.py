@@ -8,6 +8,7 @@ ticket. Aucune requête ici ; le service assemble les données.
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -17,12 +18,13 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (
     Flowable,
     HRFlowable,
+    Image,
     Spacer,
     Table,
     TableStyle,
 )
 
-from app.core import pdf, pdf_a4, vat
+from app.core import pdf, pdf_a4, receipt_qr, vat
 from app.core.display import (
     PAYMENT_METHODS,
     amount,
@@ -341,6 +343,25 @@ def ticket_header(
     return story
 
 
+def ticket_qr(company: ReceiptCompany) -> list[Flowable]:
+    """Le QR code du ticket et sa phrase (ADR 0151), au-dessus du message de bas de
+    ticket ; rien sans réglage. Environ 25 mm de côté, à modules entiers."""
+    if not company.qr_url:
+        return []
+    png, dots = receipt_qr.ticket_png(company.qr_url, dpi=pdf.THERMAL_DPI)
+    side = dots * 72 / pdf.THERMAL_DPI
+    story: list[Flowable] = [Image(io.BytesIO(png), width=side, height=side)]
+    if company.qr_caption:
+        story.append(
+            pdf.para(
+                pdf.text(company.qr_caption),
+                pdf.style("t-qr", size=8.5, mono=True, bold=True, align="center"),
+            )
+        )
+    story.append(Spacer(1, 2 * mm))
+    return story
+
+
 def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> bytes:
     """Petit ticket 80 mm (ADR 0112) : lignes courtes, mêmes totaux, pied de reçu."""
     cur = receipt.company.currency
@@ -406,6 +427,7 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
             for item in receipt.returns
         ]
     story.append(ticket_dash())
+    story += ticket_qr(receipt.company)
     if receipt.company.receipt_footer:
         story.append(pdf.para(pdf.text(receipt.company.receipt_footer), center))
     story.append(

@@ -241,3 +241,44 @@ de personne choisis d'office (noté dans les écarts de `maquette-check`).
   logo très haut, petit logo jamais agrandi, bon de retour inchangé), PDF relus par pypdf ;
   Vitest du ticket et de la facture ; e2e du ticket à 360 px (logo mesuré, axe clair et
   sombre).
+
+## Q — QR code sur le ticket
+
+- **Réglage** : `companies.settings["receipt_qr"]`, sans révision (les réglages sont déjà
+  en JSON), vérifié par `app/core/receipt_qr.check_setting` dans `CompanyUpdate` et
+  enregistré nettoyé : `{"kind": "none"}` (par défaut), `{"kind": "whatsapp", "number":
+  "221771234567"}`, `{"kind": "google_review" | "link", "url": "https://…"}`, avec
+  `caption` facultative. Réservé au gérant (`company:update`) ; le changement passe par le
+  `PATCH /companies/me` existant, donc par son audit critique des réglages.
+- **Liens** : `https://` seulement (ni `http:`, ni `javascript:`, ni `data:`), vers un
+  site (un point dans le nom d'hôte), sans espace, caractère invisible, nom ni mot de
+  passe, 300 caractères au plus. WhatsApp : le commerçant tape **le numéro seul**
+  (indicatif prérempli « +221 »), CoGes fabrique `https://wa.me/<chiffres>` ; 8 à 15
+  chiffres sans zéro de tête (E.164). Phrase sous le QR code : 40 caractères au plus,
+  imprimée comme du texte (échappée dans le PDF, texte React à l'écran). Les mêmes règles
+  sont reprises au front (`lib/receipt-qr.ts`) pour le dire avant d'envoyer ; le serveur
+  reste l'autorité.
+- **Fabrication** : l'encodeur QR de ReportLab, déjà installé (aucune dépendance
+  d'exécution, aucun appel sur Internet), correction d'erreur M, marge de quatre modules,
+  PNG noir et blanc à modules entiers. Sur le ticket PDF : environ 25 mm de côté, un nombre
+  **entier** de points d'imprimante (203 par pouce) par module, pour rester net.
+- **Routes** : `GET /companies/me/receipt-qr` (tout utilisateur de l'entreprise, qui
+  imprime des tickets ; 404 `receipt_qr_not_set` sans réglage ; `Cache-Control: private,
+  no-cache` et `ETag` tiré du lien : 304 tant qu'il ne change pas) et
+  `GET /companies/me/receipt-qr/preview?kind=&number=&url=` (gérant ; aperçu d'un réglage
+  pas encore enregistré, rien n'est écrit, 422 `invalid_receipt_qr`). Le reçu
+  (`ReceiptCompany`) gagne `qr_url` et `qr_caption`.
+- **Où il s'imprime** : en bas du ticket de vente (écran, impression, PDF), au-dessus du
+  message de bas de ticket, la phrase dessous. Ni la facture A4, ni le devis, ni le bon de
+  retour, ni les reçus de règlement, ni les relevés.
+- **Écran** : Réglages → Boutique, « QR code sur le ticket » : « Où mène le QR code ? »
+  en quatre puces (`aria-pressed`), champ du numéro ou du lien, « Phrase sous le QR
+  code » à compteur, aperçu à scanner avec son téléphone avant d'enregistrer.
+- **Tests** : `test_receipt_qr.py` — les QR codes servis, l'aperçu et l'image extraite
+  du PDF sont **décodés** par zxing-cpp (groupe `dev` seulement, licence Apache 2.0, jamais
+  dans l'image de l'API ; décision du propriétaire), les quatre choix, 14 réglages refusés,
+  phrase échappée et placée avant le message de bas de ticket, ticket sans réglage sans
+  image, droits (vendeur lit, ne règle pas, pas d'aperçu), audit, chacune son QR code ;
+  route classée dans `READ_ROUTES` ; Vitest (`lib/receipt-qr.test.ts`, réglages, ticket) ;
+  e2e `ticket-qr.spec.ts` (régler puis voir sur le ticket à 360 px, 25 mm mesurés, axe
+  clair et sombre ; lien en http refusé).

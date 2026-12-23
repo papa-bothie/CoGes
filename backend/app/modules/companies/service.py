@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.core import clock, plan_features, renewal, vat
+from app.core import clock, plan_features, receipt_qr, renewal, vat
 from app.core.audit import AuditAction, audit_critical
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, ValidationFailedError
 from app.core.tenancy import TenantContext
 from app.modules.companies.logo import normalize_logo
 from app.modules.companies.models import Company, CompanyLogo
@@ -156,6 +156,43 @@ def _logo_state(logo: CompanyLogo) -> dict[str, Any] | None:
         "height": logo.height,
         "byte_size": logo.byte_size,
     }
+
+
+class ReceiptQrNotSetError(NotFoundError):
+    code = "receipt_qr_not_set"
+    default_message = "Aucun QR code sur le ticket de cette boutique."
+
+
+class InvalidReceiptQrError(ValidationFailedError):
+    code = "invalid_receipt_qr"
+    default_message = "Réglage du QR code invalide."
+
+
+def receipt_qr_target(session: Session, ctx: TenantContext) -> tuple[str, str | None] | None:
+    """Le lien et la phrase du QR code du ticket (ADR 0151), ou `None`."""
+    setting = get_current_company(session, ctx).settings.get(receipt_qr.SETTING)
+    url = receipt_qr.target_url(setting)
+    return None if url is None else (url, receipt_qr.caption(setting))
+
+
+def receipt_qr_png(session: Session, ctx: TenantContext) -> tuple[bytes, str]:
+    """Le QR code enregistré, en PNG, et son lien ; 404 `receipt_qr_not_set` sans lui."""
+    target = receipt_qr_target(session, ctx)
+    if target is None:
+        raise ReceiptQrNotSetError()
+    return receipt_qr.png(target[0]), target[0]
+
+
+def receipt_qr_preview(setting: dict[str, Any]) -> bytes:
+    """L'aperçu d'un réglage pas encore enregistré ; 422 `invalid_receipt_qr` s'il est faux."""
+    try:
+        checked = receipt_qr.check_setting(setting)
+    except receipt_qr.QrSettingError as error:
+        raise InvalidReceiptQrError(str(error)) from error
+    url = receipt_qr.target_url(checked)
+    if url is None:
+        raise ReceiptQrNotSetError()
+    return receipt_qr.png(url)
 
 
 def get_logo_png(session: Session, ctx: TenantContext) -> bytes:
