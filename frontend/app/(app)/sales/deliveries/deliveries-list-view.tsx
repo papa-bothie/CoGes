@@ -6,7 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
-import { Chip } from "@/components/kit/chip";
+import { Dropdown } from "@/components/kit/dropdown";
 import { DeliveryStatusPill } from "@/components/sales/delivery-status";
 import { SalesTabs } from "@/components/sales/sales-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -72,18 +72,20 @@ export function DeliveriesListView() {
     <div className="mx-auto flex max-w-page flex-col gap-5">
       <SalesTabs current="deliveries" />
       <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
-      <div role="group" aria-label={t.filters.label} className="flex flex-wrap gap-2">
-        {DELIVERY_FILTERS.map((value) => (
-          <Chip
-            key={value}
-            tone="plein"
-            className="font-semibold"
-            selected={filter === value}
-            onClick={() => table.setFilter("status", value === "all" ? null : value)}
-          >
-            {t.filters[value]}
-          </Chip>
-        ))}
+      {/* Cinq filtres : une liste (prompt 51, bloc L, ADR 0151). */}
+      <div className="flex">
+        <Dropdown
+          variant="filter"
+          rubrique="ventes"
+          label={t.filters.label}
+          value={filter === "all" ? null : filter}
+          emptyOption={t.filters.all}
+          options={DELIVERY_FILTERS.filter((value) => value !== "all").map((value) => ({
+            value,
+            label: t.filters[value],
+          }))}
+          onChange={(next) => table.setFilter("status", next)}
+        />
       </div>
 
       {notes.isError ? (

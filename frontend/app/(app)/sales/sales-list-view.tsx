@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { SalesTabs } from "@/components/sales/sales-tabs";
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
+import { Dropdown } from "@/components/kit/dropdown";
 import { Avatar } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { StatusPill } from "@/components/kit/status-pill";
@@ -268,19 +269,19 @@ export function SalesListView() {
           ))}
         </div>
         <span aria-hidden className="mx-1.5 my-1 w-px bg-input" />
-        <div role="group" aria-label={t.statesLabel} className="contents">
-          {STATES.map((value) => (
-            <Chip
-              key={value}
-              tone="plein"
-              className="font-semibold"
-              selected={state === value}
-              onClick={() => table.setFilter("state", value === "all" ? null : value)}
-            >
-              {t.states[value]}
-            </Chip>
-          ))}
-        </div>
+        {/* Cinq états : une liste (prompt 51, bloc L, ADR 0151). */}
+        <Dropdown
+          variant="filter"
+          rubrique="ventes"
+          label={t.statesLabel}
+          value={state === "all" ? null : state}
+          emptyOption={t.states.all}
+          options={STATES.filter((value) => value !== "all").map((value) => ({
+            value,
+            label: t.states[value],
+          }))}
+          onChange={(next) => table.setFilter("state", next)}
+        />
       </div>
 
       {sales.isError ? (

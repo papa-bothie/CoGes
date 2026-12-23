@@ -73,7 +73,12 @@ describe("liste des livraisons", () => {
     permissions = ["sales:read", "deliveries:read", "deliveries:update"];
     renderWithClient(<DeliveriesListView />);
     expect(await screen.findByText("Bon n° 78 · vente n° 123")).toBeInTheDocument();
-    expect(screen.getAllByText(labels.deliveries.status.to_deliver)).toHaveLength(2);
+    // Le filtre est une liste fermée (ADR 0151) : seul le badge du bon dit « à livrer ».
+    expect(screen.getAllByText(labels.deliveries.status.to_deliver)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: labels.deliveries.filters.label })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(
       screen.getByRole("button", { name: labels.deliveries.detail.start }),
     ).toBeInTheDocument();

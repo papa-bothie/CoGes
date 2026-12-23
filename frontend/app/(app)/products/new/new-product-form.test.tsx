@@ -81,8 +81,10 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     await userEvent.type(screen.getByLabelText("Nom de l'article"), "Riz brisé 25 kg");
     await userEvent.type(screen.getByLabelText("Prix de vente (F)"), "15500");
     await userEvent.type(screen.getByLabelText("Prix d'achat (facultatif)"), "14000");
-    await userEvent.click(screen.getByRole("button", { name: "Sac" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Céréales" }));
+    await userEvent.click(screen.getByRole("button", { name: "Vendu par : Pièce" }));
+    await userEvent.click(screen.getByRole("option", { name: "Sac" }));
+    await userEvent.click(screen.getByRole("button", { name: "Catégorie : Sans catégorie" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Céréales" }));
     const stock = screen.getByLabelText("Quantité en stock");
     const warn = screen.getByLabelText("Seuil d’alerte");
     await userEvent.clear(stock);
@@ -188,6 +190,33 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     );
   });
 
+  it("« Vendu par » est une liste des 11 unités, en mots", async () => {
+    renderWithClient(<NewProductForm />);
+    await userEvent.click(screen.getByRole("button", { name: "Vendu par : Pièce" }));
+    const units = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(units).toHaveLength(11);
+    expect(units).toContain("Mètre carré (m²)");
+    expect(units).toContain("Seau");
+    await userEvent.click(screen.getByRole("option", { name: "Mètre cube (m³)" }));
+    expect(screen.getByRole("button", { name: "Vendu par : Mètre cube (m³)" })).toBeInTheDocument();
+  });
+
+  it("« + Nouvelle catégorie » la crée sans quitter le formulaire et la choisit", async () => {
+    vi.mocked(api.POST).mockResolvedValueOnce({
+      id: "epices",
+      name: "Épices",
+      parent_id: null,
+    } as never);
+    renderWithClient(<NewProductForm />);
+    await userEvent.click(screen.getByRole("button", { name: "Catégorie : Sans catégorie" }));
+    await screen.findByRole("option", { name: "Céréales" });
+    await userEvent.click(screen.getByRole("button", { name: "+ Nouvelle catégorie" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Nom de la catégorie"), "Épices{Enter}");
+    expect(api.POST).toHaveBeenCalledWith("/api/v1/categories", { body: { name: "Épices" } });
+    expect(await screen.findByRole("button", { name: "Catégorie : Épices" })).toBeInTheDocument();
+  });
+
   it("sans dépôt, ou repassée sur Pro, ne pose pas la question", async () => {
     world.locations = [STORE, DEPOT];
     me.features = [];
@@ -195,7 +224,9 @@ describe("Nouvel article", { timeout: 15_000 }, () => {
     const stock = screen.getByLabelText("Quantité en stock");
     await userEvent.clear(stock);
     await userEvent.type(stock, "20");
-    await screen.findByRole("button", { name: "Céréales" });
+    await userEvent.click(screen.getByRole("button", { name: "Catégorie : Sans catégorie" }));
+    await screen.findByRole("option", { name: "Céréales" });
+    await userEvent.keyboard("{Escape}");
     expect(screen.queryByText("Où ranger ce stock ?")).not.toBeInTheDocument();
   });
 

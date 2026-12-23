@@ -62,12 +62,10 @@ test("nouvel article : chercher la catégorie parmi plus de 10", async ({ page, 
 
   await login(page);
   await page.goto("/products/new");
+  await page.getByRole("button", { name: "Catégorie : Sans catégorie" }).click();
   const field = page.getByRole("combobox", { name: "Chercher une catégorie" });
   await field.fill(`EPICES ${marker}`);
   await page.getByRole("option", { name: `Épices ${marker}` }).click();
-  await expect(page.getByRole("button", { name: `Épices ${marker}` })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.getByRole("button", { name: `Catégorie : Épices ${marker}` })).toBeVisible();
   await noAxeViolation(page);
 });

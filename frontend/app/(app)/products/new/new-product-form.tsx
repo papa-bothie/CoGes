@@ -3,15 +3,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Loader2, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { DraftBanner } from "@/components/draft-banner";
 import { FieldError } from "@/components/field-error";
 import { PlaceChip } from "@/components/inventory/place-tone";
 import { cleanAmount } from "@/components/kit/amount-field";
-import { Chip } from "@/components/kit/chip";
-import { LONG_LIST, SearchList } from "@/components/kit/search-list";
+import { Dropdown } from "@/components/kit/dropdown";
+import { CategoryField } from "@/components/products/category-field";
 import { QuantityStepper } from "@/components/kit/quantity-stepper";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { BarcodeScanButton } from "@/components/products/barcode-scanner";
@@ -30,7 +30,6 @@ import { usePermission } from "@/hooks/use-permission";
 import { COSTS_READ } from "@/lib/costs";
 import { api, unwrap } from "@/lib/api/client";
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import { flattenTree, useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
 import type { Schemas } from "@/lib/api/schema";
 import { compareDecimal, parseDecimalInput } from "@/lib/decimal";
@@ -46,6 +45,7 @@ type Unit = Schemas["ProductUnit"];
 
 /** « Vendu par » de la maquette 09, dans son ordre, puis le seau et les mesures (ADR 0150). */
 const UNITS: readonly Unit[] = UNIT_ORDER;
+const UNIT_OPTIONS = UNITS.map((value) => ({ value, label: labels.products.unitChips[value] }));
 
 /** Brouillon de « Nouvel article » (ADR 0101). Le rayon est revérifié par le serveur à l'envoi. */
 const DRAFT = {
@@ -112,11 +112,7 @@ export type Intake = {
 export function NewProductForm({ intake }: { intake?: Intake } = {}) {
   const queryClient = useQueryClient();
   const { currency } = useCompanyLocale();
-  const categories = useCategories();
-  const canAddShelf = usePermission("categories:create");
-  const shelves = useMemo(() => flattenTree(categories.data ?? []), [categories.data]);
   const nameId = useId();
-  const shelfId = useId();
   const t = labels.products.newForm;
 
   const [name, setName] = useState("");
@@ -128,7 +124,6 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
   const [cost, setCost] = useState("");
   const [unit, setUnit] = useState<Unit>("piece");
   const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [newShelf, setNewShelf] = useState<string | null>(null);
   const [qty, setQty] = useState(intake ? "1" : "0");
   const [warnAt, setWarnAt] = useState("");
   const [barcode, setBarcode] = useState<string | null>(intake?.barcode ?? null);
@@ -186,18 +181,6 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
   const asksPlace = !intake && hasStock && places.canUseReserve && places.reserve !== null;
   const locationId = asksPlace && place === "reserve" ? (places.reserve?.id ?? null) : null;
   const canSeeCosts = usePermission(COSTS_READ);
-
-  const addShelf = useMutation({
-    meta: { toastError: false },
-    mutationFn: (shelf: string) =>
-      unwrap(api.POST("/api/v1/categories", { body: { name: shelf } })),
-    onSuccess: (created) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.categories.all });
-      setCategoryId(created.id);
-      setNewShelf(null);
-    },
-    onError: (error) => setFormError(errorMessage(error)),
-  });
 
   const save = useMutation({
     meta: { toastError: false },
@@ -484,93 +467,15 @@ export function NewProductForm({ intake }: { intake?: Intake } = {}) {
 
       {/* Unité par défaut dans une livraison : la fiche la change ensuite. */}
       <div hidden={Boolean(intake)}>
-        <p className="mb-2 text-libelle">{t.soldBy}</p>
-        <div role="group" aria-label={t.soldBy} className="flex flex-wrap gap-2">
-          {UNITS.map((value) => (
-            <Chip
-              key={value}
-              rubrique="stock"
-              className="min-h-[50px] font-semibold"
-              selected={unit === value}
-              onClick={() => setUnit(value)}
-            >
-              {labels.products.unitChips[value]}
-            </Chip>
-          ))}
-        </div>
+        <Dropdown
+          label={t.soldBy}
+          value={unit}
+          options={UNIT_OPTIONS}
+          onChange={(next) => next && setUnit(next as Unit)}
+        />
       </div>
 
-      <div>
-        <p className="mb-2 text-libelle">{t.shelf}</p>
-        {/* Plus de 10 catégories : une recherche, sans accent (ADR 0150). */}
-        {shelves.length > LONG_LIST && (
-          <SearchList
-            inline
-            resultsWhileTyping
-            className="mb-2"
-            label={labels.kit.categoryFilter.search}
-            items={shelves}
-            itemText={(shelf) => shelf.name}
-            itemKey={(shelf) => shelf.id}
-            renderItem={(shelf) => shelf.name}
-            selectedKey={categoryId}
-            onSelect={(shelf) => setCategoryId(categoryId === shelf.id ? null : shelf.id)}
-          />
-        )}
-        <div role="group" aria-label={t.shelf} className="flex flex-wrap gap-2">
-          {shelves.map((shelf) => (
-            <Chip
-              key={shelf.id}
-              rubrique="stock"
-              className="min-h-[50px] font-semibold"
-              selected={categoryId === shelf.id}
-              onClick={() => setCategoryId(categoryId === shelf.id ? null : shelf.id)}
-            >
-              {shelf.name}
-            </Chip>
-          ))}
-          {canAddShelf && newShelf === null && (
-            <Chip
-              rubrique="stock"
-              className="min-h-[50px] border-dashed font-semibold"
-              onClick={() => setNewShelf("")}
-            >
-              {t.newShelf}
-            </Chip>
-          )}
-        </div>
-        {newShelf !== null && (
-          <div className="mt-2.5 flex flex-wrap items-end gap-2.5">
-            <div className="min-w-60 flex-1 space-y-1.5">
-              <label htmlFor={shelfId} className="block text-petit font-bold">
-                {t.newShelfName}
-              </label>
-              <input
-                id={shelfId}
-                autoFocus
-                value={newShelf}
-                maxLength={120}
-                onChange={(event) => setNewShelf(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (newShelf.trim()) addShelf.mutate(newShelf.trim());
-                  }
-                }}
-                className={cn(fieldClasses("stock"), "min-h-cible px-4 text-corps")}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="secondaire"
-              disabled={!newShelf.trim() || addShelf.isPending}
-              onClick={() => addShelf.mutate(newShelf.trim())}
-            >
-              {t.addShelf}
-            </Button>
-          </div>
-        )}
-      </div>
+      <CategoryField value={categoryId} onChange={setCategoryId} />
 
       <div className="flex flex-wrap gap-6">
         <div className="flex-[1_1_260px]">

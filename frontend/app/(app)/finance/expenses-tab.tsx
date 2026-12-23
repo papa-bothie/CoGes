@@ -85,6 +85,7 @@ export function ExpensesTab() {
       <div className="flex flex-col gap-3">
         <FilterChips
           label={t.categoryFilter}
+          rubrique="depenses"
           value={categoryId}
           allLabel={t.allCategories}
           options={categoryItems.map((category) => [category.id, category.name] as const)}

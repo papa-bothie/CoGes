@@ -45,7 +45,8 @@ test("catégories, création d'un article, changement de prix, correction du sto
   await page.getByLabel("Prix de vente (F)").fill("750");
   await page.getByLabel("Prix d'achat (facultatif)").fill("500");
   await expect(page.getByText(/Vous gagnez 250\sF sur chaque pièce/)).toBeVisible();
-  await page.getByRole("button", { name: shelf, exact: true }).click();
+  await page.getByRole("button", { name: "Catégorie : Sans catégorie" }).click();
+  await page.getByRole("option", { name: shelf, exact: true }).click();
   await page.getByLabel("Quantité en stock").fill("12");
   await page.getByLabel("Seuil d’alerte").fill("5");
   await shot(page, "produit-formulaire");
@@ -111,7 +112,8 @@ test("créer un article en moins de 8 touches", async ({ page }) => {
   await touch(page.getByLabel("Nom de l'article").fill(name));
   await touch(page.getByLabel("Prix de vente (F)").fill("15500"));
   await touch(page.getByLabel("Prix d'achat (facultatif)").fill("14000"));
-  await touch(page.getByRole("button", { name: "Sac", exact: true }).click());
+  await touch(page.getByRole("button", { name: "Vendu par : Pièce" }).click());
+  await touch(page.getByRole("option", { name: "Sac", exact: true }).click());
   await touch(page.getByLabel("Quantité en stock").fill("10"));
   await touch(page.getByRole("button", { name: "Enregistrer l'article" }).click());
   expect(touches).toBeLessThan(8);

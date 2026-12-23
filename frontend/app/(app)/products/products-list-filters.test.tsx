@@ -107,21 +107,21 @@ describe("Filtres du stock", { timeout: 15_000 }, () => {
   it("ouvre la liste avec une recherche sans accent, sous-catégories sous leur parent", async () => {
     renderWithClient(<ProductsListView />);
     await userEvent.click(await screen.findByRole("button", { name: f.button }));
-    const options = screen.getAllByRole("button", { pressed: false }).map((b) => b.textContent);
+    const options = screen.getAllByRole("option").map((b) => b.textContent);
     expect(options.indexOf("Jus")).toBe(options.indexOf("Boissons") + 1);
-    await userEvent.type(screen.getByRole("searchbox", { name: f.search }), "cafe");
-    expect(screen.getByRole("button", { name: "Café et thé" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Boissons" })).toBeNull();
-    await userEvent.clear(screen.getByRole("searchbox", { name: f.search }));
-    await userEvent.type(screen.getByRole("searchbox", { name: f.search }), "zzz");
-    expect(screen.getByText(f.none)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("combobox", { name: f.search }), "cafe");
+    expect(screen.getByRole("option", { name: "Café et thé" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Boissons" })).toBeNull();
+    await userEvent.clear(screen.getByRole("combobox", { name: f.search }));
+    await userEvent.type(screen.getByRole("combobox", { name: f.search }), "zzz");
+    expect(screen.getByText(labels.kit.dropdown.none)).toBeInTheDocument();
   });
 
   it("combine « Épuisés » et « Boissons » dans l'adresse et la requête", async () => {
     search = "filter=out";
     renderWithClient(<ProductsListView />);
     await userEvent.click(await screen.findByRole("button", { name: f.button }));
-    await userEvent.click(screen.getByRole("button", { name: "Boissons" }));
+    await userEvent.click(screen.getByRole("option", { name: "Boissons" }));
     expect(replace).toHaveBeenLastCalledWith(
       expect.stringMatching(/filter=out.*category=c-bois|category=c-bois.*filter=out/),
       { scroll: false },

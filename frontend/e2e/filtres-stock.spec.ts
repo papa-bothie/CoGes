@@ -54,8 +54,8 @@ test("vingt catégories, une ligne d'états, une liste qui se cherche", async ({
 
   await row.getByRole("button", { name: /^Épuisés/ }).click();
   await page.getByRole("button", { name: "Catégorie", exact: true }).click();
-  await page.getByRole("searchbox", { name: "Chercher une catégorie" }).fill(`famille ${marker} 1`);
-  await page.getByRole("button", { name: drinks.name, exact: true }).click();
+  await page.getByRole("combobox", { name: "Chercher une catégorie" }).fill(`famille ${marker} 1`);
+  await page.getByRole("option", { name: drinks.name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`category=${drinks.id}`));
   await expect(page).toHaveURL(/filter=out/);
   await expect(page.getByText(`Catégorie : ${drinks.name}`)).toBeVisible();
