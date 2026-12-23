@@ -175,6 +175,13 @@ def test_a_type_has_an_icon(api_client: TestClient, alpha_token: str) -> None:
     )
     assert changed.status_code == 200, changed.text
     assert changed.json()["icon"] == "truck"
+    # Banque et nettoyage complètent la grille de quinze icônes (retouche du 23 décembre).
+    for key in ("landmark", "sparkles"):
+        picked = api_client.patch(
+            f"{CATEGORIES}/{category['id']}", headers=auth_headers(alpha_token), json={"icon": key}
+        )
+        assert picked.status_code == 200, picked.text
+        assert picked.json()["icon"] == key
     cleared = api_client.patch(
         f"{CATEGORIES}/{category['id']}", headers=auth_headers(alpha_token), json={"icon": None}
     )

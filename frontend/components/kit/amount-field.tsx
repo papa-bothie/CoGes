@@ -107,6 +107,7 @@ export function NumericPad({
   rubrique = "ventes",
   label = labels.kit.numericPad,
   eraseLabel = labels.kit.eraseDigit,
+  size = "touche",
   className,
 }: {
   value: string;
@@ -114,6 +115,8 @@ export function NumericPad({
   rubrique?: Rubrique;
   label?: string;
   eraseLabel?: string;
+  /** `cible` : touches de 48 px (formulaire de dépense compact), sinon 56 px. */
+  size?: "touche" | "cible";
   /** Largeur du pavé (maquette 18 à 20 : 420 px au plus). */
   className?: string;
 }) {
@@ -122,7 +125,11 @@ export function NumericPad({
     else onChange(cleanAmount(value + key));
   };
   return (
-    <div role="group" aria-label={label} className={cn("grid grid-cols-3 gap-2.5", className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("grid grid-cols-3", size === "cible" ? "gap-2" : "gap-2.5", className)}
+    >
       {KEYS.map((key) => (
         <button
           key={key}
@@ -130,7 +137,8 @@ export function NumericPad({
           onClick={() => press(key)}
           aria-label={key === "effacer" ? eraseLabel : undefined}
           className={cn(
-            "flex min-h-touche items-center justify-center rounded-touche border-2 border-input bg-card text-[22px] font-bold text-foreground",
+            "flex items-center justify-center rounded-touche border-2 border-input bg-card font-bold text-foreground",
+            size === "cible" ? "min-h-cible text-xl" : "min-h-touche text-[22px]",
             "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             RUBRIQUE_CLASSES[rubrique].pressed,
           )}

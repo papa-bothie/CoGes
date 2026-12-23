@@ -6035,6 +6035,8 @@ export interface components {
       | "utensils"
       | "megaphone"
       | "shield"
+      | "landmark"
+      | "sparkles"
       | "ellipsis";
     /** @enum {string} */
     ExpenseKind: "fixed" | "variable";

@@ -1,4 +1,5 @@
 import type { Schemas } from "@/lib/api/schema";
+import { sortExpenseTypes } from "@/lib/expense-icons";
 import { typedAmount } from "@/lib/payment-amount";
 
 type Category = Schemas["ExpenseCategoryRead"];
@@ -19,7 +20,7 @@ export function formTypes(categories: readonly Category[]): Category[] {
 /**
  * Les tuiles et le reste. Avec 4 types ou moins, tous en tuiles, dans l'ordre de création.
  * Au-delà, les 4 plus utilisés sur 90 jours (à égalité, le plus ancien) en tuiles, les
- * autres dans la liste.
+ * autres dans la liste, par ordre alphabétique avec « Autre » en dernier.
  */
 export function splitTypes(categories: readonly Category[]): {
   tiles: Category[];
@@ -30,7 +31,8 @@ export function splitTypes(categories: readonly Category[]): {
   const ranked = [...visible].sort((a, b) => b.uses_90d - a.uses_90d);
   const tiles = ranked.slice(0, MAX_TILES);
   const kept = new Set(tiles.map((category) => category.id));
-  return { tiles, others: visible.filter((category) => !kept.has(category.id)) };
+  // « Autre type ▾ » : par ordre alphabétique, « Autre » en dernier (retouche du 23 décembre).
+  return { tiles, others: sortExpenseTypes(visible.filter((category) => !kept.has(category.id))) };
 }
 
 export type MissingReason = "type" | "amount" | "too_big" | null;

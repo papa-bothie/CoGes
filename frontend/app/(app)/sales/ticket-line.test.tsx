@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "@/lib/api/schema";
+import { labels } from "@/lib/labels";
 
 import { atCap, capText, sellableLeft } from "./product-grid";
 import { TicketLine } from "./ticket-line";
@@ -55,6 +56,9 @@ describe("prix changé sur une ligne (ADR 0107)", () => {
 
     expect(usual(screen.getByText(/prix habituel/i).textContent ?? "")).toContain("2 500");
     const field = screen.getByLabelText("Prix pour cette vente, à l'unité");
+    // Un seul champ, au clavier numérique du téléphone : plus de pavé à l'écran.
+    expect(field).toHaveAttribute("inputmode", "numeric");
+    expect(screen.queryByRole("group", { name: labels.kit.numericPad })).toBeNull();
     await user.clear(field);
     await user.type(field, "2000");
     await user.click(screen.getByRole("button", { name: "Client fidèle" }));

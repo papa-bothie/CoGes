@@ -57,7 +57,7 @@ export function PaymentMethodChips({
             tone={tone}
             selected={value === method}
             onClick={() => onChange(method)}
-            className={stretch ? "flex-[1_1_110px]" : undefined}
+            className={stretch ? "flex-[1_1_110px] leading-tight sm:whitespace-nowrap" : undefined}
           >
             <PaymentMethodIcon method={method} size={26} />
             {labels.paymentMethods[method]}
@@ -67,7 +67,7 @@ export function PaymentMethodChips({
           <Chip
             rubrique={rubrique}
             onClick={() => setMore(true)}
-            className={stretch ? "flex-[1_1_110px]" : undefined}
+            className={stretch ? "flex-[1_1_110px] leading-tight sm:whitespace-nowrap" : undefined}
           >
             {labels.payment.otherMethods}
           </Chip>

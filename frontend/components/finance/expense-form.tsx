@@ -66,10 +66,13 @@ const t = labels.moneyScreens.expensesScreen;
 export function ExpenseForm({
   withDraft = false,
   onSaved,
+  picked,
 }: {
   /** L'écran Dépenses garde un brouillon ; la fenêtre, non. */
   withDraft?: boolean;
   onSaved?: () => void;
+  /** Type ajouté depuis « Gérer les types de dépenses » : il arrive déjà choisi. */
+  picked?: Category | null;
 }) {
   const queryClient = useQueryClient();
   const { currency, timeZone } = useCompanyLocale();
@@ -145,6 +148,14 @@ export function ExpenseForm({
     setCategoryId(id);
     setDone(null);
   };
+  // Un type ajouté depuis le panneau arrive déjà choisi (une fois par type reçu).
+  const [seenPicked, setSeenPicked] = useState(picked);
+  if (picked && picked !== seenPicked) {
+    setSeenPicked(picked);
+    setCreated(picked);
+    setCategoryId(picked.id);
+    setDone(null);
+  }
 
   const submit = () => {
     if (!category || !ready) return;
@@ -170,7 +181,7 @@ export function ExpenseForm({
   return (
     <form
       noValidate
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -187,7 +198,7 @@ export function ExpenseForm({
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <p className="text-libelle">{t.forWhat}</p>
         {!categories.data ? (
           <Skeleton className="h-28 w-full" />
@@ -202,7 +213,8 @@ export function ExpenseForm({
                 value={tiles.some((item) => item.id === categoryId) ? categoryId : undefined}
                 onValueChange={choose}
                 rubrique="depenses"
-                className="grid-cols-[repeat(auto-fill,minmax(130px,1fr))]"
+                size="compacte"
+                className="grid-cols-2 gap-2"
                 choices={tiles.map((item) => ({
                   value: item.id,
                   label: item.name,
@@ -261,8 +273,9 @@ export function ExpenseForm({
         )}
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <AmountField
+          size="rendu"
           label={t.howMuch}
           value={amount}
           onChange={(value) => {
@@ -276,7 +289,9 @@ export function ExpenseForm({
           value={amount}
           onChange={setAmount}
           rubrique="depenses"
-          className="max-w-[420px]"
+          size="cible"
+          // Sur téléphone, le champ ouvre le clavier numérique : pas de pavé en plus (ADR 0151).
+          className="max-w-[360px] max-sm:hidden"
         />
       </div>
 
@@ -287,14 +302,20 @@ export function ExpenseForm({
           rubrique="depenses"
           tone="teinte"
           label={t.paidWith}
+          stretch
         />
       )}
-      <WhenChips value={when} onChange={setWhen} timeZone={timeZone} />
+      <WhenChips value={when} onChange={setWhen} timeZone={timeZone} stretch />
 
       <div className="space-y-1.5">
-        <label htmlFor={noteId} className="block text-libelle">
-          {t.note}
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor={noteId} className="text-libelle">
+            {t.note}
+          </label>
+          <span id={`${noteId}-count`} className="text-petit numeric text-muted-foreground">
+            {t.noteCount(note.length)}
+          </span>
+        </div>
         <input
           id={noteId}
           value={note}
@@ -305,9 +326,6 @@ export function ExpenseForm({
           onChange={(event) => setNote(event.target.value)}
           className={cn(fieldClasses("depenses"), "min-h-cible px-4 text-corps")}
         />
-        <p id={`${noteId}-count`} className="text-right text-petit text-muted-foreground">
-          {t.noteCount(note.length)}
-        </p>
       </div>
 
       <FieldError message={formError} />
@@ -316,7 +334,7 @@ export function ExpenseForm({
         disabled={!ready}
         aria-describedby={reason ? `${noteId}-reason` : undefined}
         className={cn(
-          "flex min-h-[66px] items-center justify-center gap-2.5 rounded-bouton bg-depenses text-xl font-bold text-primary-foreground",
+          "flex min-h-14 items-center justify-center gap-2.5 rounded-bouton bg-depenses text-lg font-bold text-primary-foreground",
           "outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-45",
         )}
       >

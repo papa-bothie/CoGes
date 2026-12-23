@@ -45,6 +45,19 @@ describe("Pour quoi ? (ADR 0151)", () => {
     expect(others.map((t) => t.name)).toEqual(["Loyer", "Salaires"]);
   });
 
+  it("« Autre type ▾ » : par ordre alphabétique, « Autre » en dernier", () => {
+    const all = [
+      type("Taxi", 9, 1),
+      type("Loyer", 9, 2),
+      type("Eau", 9, 3),
+      type("Courant", 9, 4),
+      type("Autre", 0, 5),
+      type("Salaires", 0, 6),
+      type("Électricité", 0, 7),
+    ];
+    expect(splitTypes(all).others.map((t) => t.name)).toEqual(["Électricité", "Salaires", "Autre"]);
+  });
+
   it("à égalité, le plus ancien d'abord", () => {
     const all = ["A", "B", "C", "D", "E"].map((name, index) => type(name, 0, index + 1));
     expect(splitTypes(all).tiles.map((t) => t.name)).toEqual(["A", "B", "C", "D"]);

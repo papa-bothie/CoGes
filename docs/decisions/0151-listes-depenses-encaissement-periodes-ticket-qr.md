@@ -17,6 +17,7 @@ Une seule décision pour tout le lot : chaque bloc complète sa section à sa PR
 | Groupes de 5 choix ou plus hors du prompt | Question restée sans réponse ; plan validé le même jour : **seuls les filtres des listes** passent en liste déroulante | Raisons de correction, raisons de retour, rôles en listes |
 | Sous-total du ticket (bloc T) | **Avant** remise, puis « Remise », TVA et Total : le calcul se lit ligne à ligne | Après remise, sans ligne « Remise » sur une vente |
 | Relire le QR code dans les tests (bloc Q) | `zxing-cpp` dans le groupe `dev` du backend seulement (Apache 2.0) : PNG servi et image du PDF décodés | Lecteur du front (zxing-wasm) ; aucun décodage |
+| Pavé du formulaire de dépense (retouche du 23 décembre) | **Masqué sur téléphone** (le champ ouvre le clavier numérique), gardé sur ordinateur à touches de 48 px | Retiré partout ; gardé partout (un écran et demi à faire défiler) |
 
 ## L — Listes déroulantes
 
@@ -284,3 +285,59 @@ de personne choisis d'office (noté dans les écarts de `maquette-check`).
   route classée dans `READ_ROUTES` ; Vitest (`lib/receipt-qr.test.ts`, réglages, ticket) ;
   e2e `ticket-qr.spec.ts` (régler puis voir sur le ticket à 360 px, 25 mm mesurés, axe
   clair et sombre ; lien en http refusé).
+
+## Retouches du 23 décembre 2026 : dépense compacte, prix sans pavé
+
+Demande du propriétaire, après le lot.
+
+- **Formulaire de dépense compact** : carte de 560 px au plus sur ordinateur, le
+  récapitulatif du mois reste à droite ; tuiles de type `ChoiceTiles size="compacte"`
+  (icône et nom sur une ligne, 48 px, deux par rangée) ; champ montant de 56 px
+  (`AmountField size="rendu"`) ; pavé à touches de 48 px (`NumericPad size="cible"`) sur
+  ordinateur, masqué sous 640 px ; « Payé avec » étiré sur deux rangées (le nom se coupe
+  seulement sur téléphone) et « Quand ? » sur une (`WhenChips stretch`) ; compteur de la note
+  sur la ligne de son libellé ; espaces resserrés ; bouton d'envoi de 56 px. Mesures, du haut
+  du formulaire au bas du bouton : 1 250 → 696 px à 360 px, 962 → 912 px à 1 280 px (le pavé
+  reste). Toutes les cibles gardent 48 px.
+- **« Changer le prix » sans pavé** : un seul champ montant, `inputMode="numeric"` ;
+  validation, motif facultatif, confirmation du prix à 0 et « Revenir au prix habituel »
+  inchangés. Éditeur ouvert : 738 → 472 px de haut à 360 px.
+- **Tests** : Vitest (`ticket-line.test.tsx` : champ numérique et aucun pavé ;
+  `expense-dialog.test.tsx` : tuiles d'une ligne, pavé masqué sur téléphone, bouton de
+  56 px, compteur sur la ligne du libellé) ; écarts notés pour les écrans 02 et 20 de la
+  maquette.
+
+## Retouche du 23 décembre 2026 : « Gérer les types de dépenses »
+
+Demande du propriétaire (sa capture : tout était trop grand, et l'ajout caché en bas).
+
+- **Panneau** : 480 px au plus sur ordinateur, plein écran sur téléphone ; plus de zone qui
+  défile dedans (la liste suivait `max-h-[50dvh]`) : le panneau entier défile ; colonne
+  bornée à sa largeur (`grid-cols-[minmax(0,1fr)]`) ; croix de 48 px même à la souris.
+- **Ajouter, en haut** : « Nouveau type » (48 px) et « Ajouter » sur une ligne ; dessous, un
+  petit sélecteur Fixe / Variable (`SegmentedControl`) et la phrase « Fixe : revient chaque
+  mois, comme le loyer. Variable : change d'un mois à l'autre. » ; « Elle revient » supprimé.
+  La grille d'icônes s'ouvre au premier nom tapé. Le type ajouté paraît dans la liste et
+  arrive **déjà choisi** dans le formulaire (`ExpenseForm picked`, mis à jour pendant le
+  rendu, sans effet). Le message « Type de dépense ajouté. » est dans le panneau (un toast
+  passerait dessous).
+- **Lignes** de 56 px : icône de 32 px, nom, « Fixe » ou « Variable », crayon de 48 px ; par
+  ordre alphabétique sans tenir compte des accents, « Autre » (ou « Autres ») en dernier
+  (`sortExpenseTypes`, aussi dans « Autre type ▾ » du formulaire ; les quatre tuiles gardent
+  leur ordre d'usage).
+- **Icônes** : grille de quinze, au crayon et à la création, dans cet ordre : eau, électricité,
+  loyer, repas, transport, salaire, téléphone, réparations, fournitures, impôts, banque,
+  publicité, nettoyage, sécurité, autre. `landmark` (banque) et `sparkles` (nettoyage)
+  entrent au catalogue fermé du schéma ; la colonne `expense_categories.icon` existait
+  (révision 0062) et sa contrainte ne vérifie que la forme de la clé : **aucune révision**.
+  L'icône est enregistrée sur le type à la création comme au crayon ; celle tirée du nom
+  (`guessExpenseIcon`) n'est plus qu'une valeur de départ (et l'affichage des anciens types
+  sans icône).
+- **Au crayon** : renommer, changer l'icône, passer de fixe à variable tant que le type n'a
+  pas de dépense (sinon « Ce type a des dépenses : il reste comme il est. ») ; « Retirer »
+  avec « Annuler » sans dépense, « Cacher » ou « Remontrer » avec.
+- **Tests** : `test_a_type_has_an_icon` (banque et nettoyage acceptés) ; Vitest
+  (`expense-icons.test.ts`, `expense-form.test.ts`, panneau : ordre, ligne de 56 px, ajout en
+  haut, icône proposée puis choisie, fixe ou variable au crayon, type caché) ; e2e
+  `depenses.spec.ts` à 360 et 1 280 px (plein écran ou 480 px, liste sans défilement propre,
+  ajout avant la liste, icône au crayon, cibles de 48 px, type déjà choisi, axe).

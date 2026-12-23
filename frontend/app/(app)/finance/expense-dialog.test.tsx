@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api/client";
 import type { Schemas } from "@/lib/api/schema";
+import { labels } from "@/lib/labels";
 import { renderWithClient } from "@/test/render";
 
 import { ExpenseDialog } from "./expense-dialog";
@@ -115,6 +116,23 @@ describe("Nouvelle dépense (ADR 0151)", { timeout: 20_000 }, () => {
     await userEvent.click(screen.getByRole("option", { name: "Repas" }));
     expect(screen.getByRole("button", { name: "Autre type : Repas" })).toBeInTheDocument();
     expect(screen.queryByText("Choisissez pour quoi.")).not.toBeInTheDocument();
+  });
+
+  it("formulaire compact : tuiles d'une ligne, pavé masqué sur téléphone, bouton de 56 px", async () => {
+    serve([type("loyer", "Loyer"), type("elec", "Électricité", 0, 2)]);
+    renderWithClient(<ExpenseDialog open onOpenChange={() => {}} />);
+    const tile = await screen.findByRole("radio", { name: "Électricité" });
+    // Icône et nom sur une ligne, 48 px de haut (cible tactile tenue).
+    expect(tile).toHaveClass("min-h-cible");
+    expect(tile).not.toHaveClass("flex-col");
+    // Un seul champ montant au clavier numérique ; le pavé reste pour la souris.
+    expect(screen.getByLabelText("Combien ?")).toHaveAttribute("inputmode", "numeric");
+    expect(screen.getByRole("group", { name: labels.kit.numericPad })).toHaveClass("max-sm:hidden");
+    expect(screen.getByRole("button", { name: "Enregistrer la dépense" })).toHaveClass("min-h-14");
+    // Le compteur de la note est sur la ligne de son libellé.
+    expect(screen.getByText("0 / 120").parentElement).toContainElement(
+      screen.getByText("Note (facultatif)"),
+    );
   });
 
   it("« + Nouveau type » le crée et le choisit sur place", async () => {

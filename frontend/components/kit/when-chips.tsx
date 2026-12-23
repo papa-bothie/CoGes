@@ -30,11 +30,14 @@ export function WhenChips({
   onChange,
   timeZone,
   rubrique = "depenses",
+  stretch = false,
 }: {
   value: When;
   onChange: (value: When) => void;
   timeZone: string;
   rubrique?: Rubrique;
+  /** Les trois puces se partagent une ligne (formulaire de dépense compact). */
+  stretch?: boolean;
 }) {
   const labelId = useId();
   const dayId = useId();
@@ -44,11 +47,16 @@ export function WhenChips({
       <p id={labelId} className="text-libelle">
         {t.when}
       </p>
-      <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-2.5">
+      <div
+        role="group"
+        aria-labelledby={labelId}
+        className={cn("flex flex-wrap", stretch ? "gap-2" : "gap-2.5")}
+      >
         {(["today", "yesterday", "other"] as const).map((kind) => (
           <Chip
             key={kind}
             rubrique={rubrique}
+            className={stretch ? "flex-auto px-3" : undefined}
             selected={value.kind === kind}
             onClick={() =>
               onChange({ kind, day: kind === "other" ? whenDay(value, timeZone) : "" })
