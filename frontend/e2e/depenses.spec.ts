@@ -18,6 +18,32 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
 }
 
+/**
+ * Les types créés par un parcours sont rangés après lui : retirés s'ils n'ont aucune
+ * dépense, cachés sinon. La base e2e ne s'encombre plus de « Courant 8e9a89 ».
+ */
+const createdTypes = new Set<string>();
+
+test.afterEach(async ({ request }) => {
+  if (createdTypes.size === 0) return;
+  const client = await managerApi(request);
+  for (let page = 1; createdTypes.size > 0; page += 1) {
+    const { items } = (await client.get(`/expense-categories?page=${page}&page_size=100`)) as {
+      items: { id: string; name: string; has_expenses: boolean; hidden: boolean }[];
+    };
+    for (const type of items.filter((item) => createdTypes.has(item.name))) {
+      if (type.has_expenses) {
+        if (!type.hidden) await client.patch(`/expense-categories/${type.id}`, { hidden: true });
+      } else {
+        await client.delete(`/expense-categories/${type.id}`);
+      }
+      createdTypes.delete(type.name);
+    }
+    if (items.length < 100) break;
+  }
+  createdTypes.clear();
+});
+
 async function noAxeViolation(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -35,6 +61,7 @@ test("une dépense avec sa note, puis la suivante sans retaper le type", async (
     name: `Courant ${marker}`,
     kind: "variable",
   });
+  createdTypes.add(category.name);
   await login(page);
   await page.goto("/finance/expenses");
 
@@ -74,6 +101,7 @@ test("un type sans dépense se retire, « Annuler » le remet", async ({ page, r
     name: `Gaz ${crypto.randomUUID().slice(0, 6)}`,
     kind: "variable",
   });
+  createdTypes.add(category.name);
   await login(page);
   await page.goto("/finance/expenses");
   await page.getByRole("button", { name: "Gérer les types de dépenses" }).click();
@@ -98,6 +126,7 @@ for (const [width, height] of [
   }) => {
     await managerApi(request);
     const name = `Frais bancaires ${crypto.randomUUID().slice(0, 6)}`;
+    createdTypes.add(name);
     await page.setViewportSize({ width, height });
     await page.goto("/login");
     await loginThroughUi(page, E2E);
