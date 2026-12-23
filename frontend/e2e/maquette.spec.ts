@@ -253,8 +253,34 @@ const STATES: Record<string, (page: Page, request: APIRequestContext) => Promise
     await page.getByRole("button", { name: "Aujourd'hui", exact: true }).click();
     await expect(page.getByText("Aujourd'hui, vous avez")).toBeVisible();
   },
+  // Encaisser, payer et corriger commencent par la recherche (ADR 0151, bloc C) : la
+  // maquette montre la personne ou l'article déjà choisis, on les choisit d'abord.
+  "10": async (page) => {
+    await page
+      .getByRole("radio", { name: /^Riz brisé 25 kg/ })
+      .first()
+      .click();
+  },
+  "18": async (page) => {
+    await page
+      .getByRole("button", { name: /^Moussa Fall/ })
+      .first()
+      .click();
+    await expect(page.getByRole("heading", { name: "Moussa Fall" })).toBeVisible();
+  },
   "18b": async (page) => {
+    await page
+      .getByRole("button", { name: /^Moussa Fall/ })
+      .first()
+      .click();
     await page.getByLabel("Combien il paie ?").fill("7500");
+  },
+  "19": async (page) => {
+    await page
+      .getByRole("button", { name: /^Grossiste Sandaga/ })
+      .first()
+      .click();
+    await expect(page.getByRole("heading", { name: "Grossiste Sandaga" })).toBeVisible();
   },
   "20": async (page) => {
     await page.getByRole("radio", { name: "Électricité" }).click();
