@@ -103,14 +103,30 @@ def _paid_by_method(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
     return [(PAYMENT_METHODS.get(method, method), total) for method, total in totals.items()]
 
 
-def vat_rows(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
-    """Récapitulatif d'une vente « Avec TVA » : Total HT puis une ligne par taux.
+def total_rows(receipt: ReceiptRead) -> list[tuple[str, Decimal]]:
+    """Le bas d'un ticket ou d'une facture, toujours dans cet ordre (ADR 0151) :
+    « Sous-total » (hors taxe, avant remise), « Remise » s'il y en a une, la TVA (« TVA »
+    à 0 F quand il n'y en a pas, sinon une ligne par taux), puis le total (à part).
 
-    Lu sur le reçu, donc sur les lignes figées : la somme des TVA est `tax_total`.
+    Une vente « Avec TVA » (ADR 0147) garde en plus son « Total HT » avant les taux.
+    Lu sur le reçu, donc sur les lignes figées : rien n'est recalculé.
     """
-    rows = [("Total HT", receipt.subtotal - receipt.discount_total)]
-    rows += [(vat.rate_label(line.rate), line.tax) for line in receipt.tax_breakdown]
+    rows = [("Sous-total", receipt.subtotal)]
+    if receipt.discount_total > 0:
+        rows.append(("Remise", -receipt.discount_total))
+    if receipt.with_vat:
+        rows.append(("Total HT", receipt.subtotal - receipt.discount_total))
+    if receipt.tax_total <= 0:
+        rows.append(("TVA", Decimal("0")))
+    elif receipt.tax_breakdown:
+        rows += [(vat.rate_label(line.rate), line.tax) for line in receipt.tax_breakdown]
+    else:
+        rows.append(("TVA", receipt.tax_total))
     return rows
+
+
+def _signed(value: Decimal, cur: str) -> str:
+    return f"-{amount(-value, cur)}" if value < 0 else amount(value, cur)
 
 
 def customer_numbers(receipt: ReceiptRead) -> tuple[str, ...]:
@@ -163,19 +179,7 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
         customer_lines = (f"Tél. {receipt.customer.phone}",)
     customer_lines += customer_numbers(receipt)
     with_vat = bool(receipt.with_vat)
-    before: list[pdf_a4.A4Row] = []
-    if with_vat:
-        # Client entreprise « Avec TVA » (ADR 0147) : HT, TVA par taux, puis TTC.
-        before.append(pdf_a4.A4Row("Sous-total", amount(receipt.subtotal, cur)))
-        if receipt.discount_total > 0:
-            before.append(pdf_a4.A4Row("Remises", f"-{amount(receipt.discount_total, cur)}"))
-        before += [pdf_a4.A4Row(label, amount(value, cur)) for label, value in vat_rows(receipt)]
-    elif receipt.discount_total > 0 or receipt.tax_total > 0:
-        before.append(pdf_a4.A4Row("Sous-total", amount(receipt.subtotal, cur)))
-        if receipt.discount_total > 0:
-            before.append(pdf_a4.A4Row("Remises", f"-{amount(receipt.discount_total, cur)}"))
-        if receipt.tax_total > 0:
-            before.append(pdf_a4.A4Row("TVA", amount(receipt.tax_total, cur)))
+    before = [pdf_a4.A4Row(label, _signed(value, cur)) for label, value in total_rows(receipt)]
     after: list[pdf_a4.A4Row] = []
     # Une vente annulée ne réclame rien : ni payé, ni reste, ni somme arrêtée.
     if not cancelled:
@@ -205,13 +209,6 @@ def render_invoice(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> 
                 f"<b>{pdf.text(amount_in_words(receipt.total))}</b>."
             )
         )
-    if not with_vat:
-        vat_text = (
-            f"Dont TVA : {amount(receipt.tax_total, cur)}."
-            if receipt.tax_total > 0
-            else "TVA non applicable."
-        )
-        statements.append(pdf_a4.A4Statement(pdf.text(vat_text), tone="grey"))
     methods = _paid_by_method(receipt)
     closing: tuple[tuple[str, tuple[str, ...]], ...] = ()
     if methods:
@@ -304,11 +301,31 @@ def ticket_row(
     )
 
 
-def ticket_header(receipt_company: ReceiptCompany, logo_png: bytes | None) -> list[Flowable]:
+#: Logo du ticket (ADR 0151) : environ 60 % de la largeur du ticket, 25 mm de haut au plus.
+TICKET_LOGO_WIDTH = 48 * mm
+TICKET_LOGO_HEIGHT = 25 * mm
+
+
+def ticket_header(
+    receipt_company: ReceiptCompany, logo_png: bytes | None, *, large_logo: bool = False
+) -> list[Flowable]:
+    """En-tête des pièces au format ticket. `large_logo` pour le ticket de vente seul
+    (ADR 0151) : le bon de retour et le reçu de règlement gardent leur petit logo."""
     center = pdf.style("t-center", size=8.5, mono=True, align="center")
     center_bold = pdf.style("t-center-b", size=8.5, mono=True, bold=True, align="center")
     story: list[Flowable] = []
-    image = pdf.logo(logo_png, max_width=40 * mm, max_height=16 * mm, grayscale=True)
+    if large_logo:
+        # 60 % des 80 mm du ticket, 25 mm de haut au plus, jamais agrandi au-delà de la
+        # résolution de l'imprimante thermique.
+        image = pdf.logo(
+            logo_png,
+            max_width=TICKET_LOGO_WIDTH,
+            max_height=TICKET_LOGO_HEIGHT,
+            grayscale=True,
+            min_dpi=pdf.THERMAL_DPI,
+        )
+    else:
+        image = pdf.logo(logo_png, max_width=40 * mm, max_height=16 * mm, grayscale=True)
     if image is not None:
         story += [image, Spacer(1, 2 * mm)]
     story.append(
@@ -329,7 +346,7 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
     cur = receipt.company.currency
     plain = pdf.style("t-plain", size=8.5, mono=True)
     center = pdf.style("t-center", size=8.5, mono=True, align="center")
-    story = ticket_header(receipt.company, logo_png)
+    story = ticket_header(receipt.company, logo_png, large_logo=True)
     if receipt.status == "cancelled":
         story.append(
             pdf.para(
@@ -363,20 +380,12 @@ def render_ticket(receipt: ReceiptRead, *, logo_png: bytes | None, tz: str) -> b
         if line.discount > 0:
             story.append(ticket_row("remise", f"-{figure(line.discount)}", indent=True))
     story.append(ticket_dash())
-    if receipt.with_vat:
-        if receipt.discount_total > 0:
-            story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
-            story.append(ticket_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
-        story += [ticket_row(label, amount(value, cur)) for label, value in vat_rows(receipt)]
-        story.append(ticket_row("Total TTC", amount(receipt.total, cur), strong=True))
-    else:
-        if receipt.discount_total > 0 or receipt.tax_total > 0:
-            story.append(ticket_row("Sous-total", amount(receipt.subtotal, cur)))
-            if receipt.discount_total > 0:
-                story.append(ticket_row("Remises", f"-{amount(receipt.discount_total, cur)}"))
-            if receipt.tax_total > 0:
-                story.append(ticket_row("TVA", amount(receipt.tax_total, cur)))
-        story.append(ticket_row("TOTAL", amount(receipt.total, cur), strong=True))
+    story += [ticket_row(label, _signed(value, cur)) for label, value in total_rows(receipt)]
+    story.append(
+        ticket_row(
+            "Total TTC" if receipt.with_vat else "TOTAL", amount(receipt.total, cur), strong=True
+        )
+    )
     methods = _paid_by_method(receipt)
     if methods:
         story += [

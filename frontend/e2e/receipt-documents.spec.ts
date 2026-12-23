@@ -90,6 +90,23 @@ test("le ticket porte le logo en noir et blanc et l'adresse", async ({ page }) =
   await noViolation(page);
 });
 
+test("bas du ticket toujours complet et logo plus grand, à 360 px (ADR 0151)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, "ticket");
+  const ticket = page.getByRole("article");
+  const rows = ticket.getByTestId("total-row");
+  await expect(rows.first()).toHaveText(/^Sous-total/);
+  await expect(rows.filter({ hasText: /^TVA/ })).not.toHaveCount(0);
+  await expect(ticket.getByText("TVA non applicable")).toHaveCount(0);
+  const image = page.getByRole("img", { name: `Logo de ${shop}` });
+  const box = await image.boundingBox();
+  const width = (await ticket.boundingBox())!.width;
+  // 60 % du ticket au plus, 25 mm (≈ 94 px) de haut au plus.
+  expect(box!.width).toBeLessThanOrEqual(width * 0.6 + 1);
+  expect(box!.height).toBeLessThanOrEqual(95);
+  await noViolation(page);
+});
+
 test("la facture A4 : logo, adresse, description sous la désignation", async ({ page }) => {
   await open(page, "a4");
   await expect(page.getByRole("img", { name: `Logo de ${shop}` })).toBeVisible();

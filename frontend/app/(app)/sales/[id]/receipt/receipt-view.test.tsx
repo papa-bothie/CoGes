@@ -272,7 +272,7 @@ describe("Facture A4 claire (modèle docs/design/references/modele-facture.jpg ;
     }
   });
 
-  it("totaux : sous-total, remises, « Total » clair entre deux filets, puis payé et reste dû", async () => {
+  it("totaux : sous-total, remise, TVA 0 F, « Total » clair entre deux filets, puis payé et reste dû", async () => {
     serve(
       receipt({
         returns: [
@@ -282,9 +282,12 @@ describe("Facture A4 claire (modèle docs/design/references/modele-facture.jpg ;
     );
     renderWithClient(<ReceiptView saleId="s1" />);
     await screen.findAllByTestId("invoice-line");
-    expect(screen.getByText(t.subtotal)).toBeInTheDocument();
-    expect(screen.getByText(t.discounts)).toBeInTheDocument();
-    expect(screen.queryByText(t.vat)).toBeNull();
+    // Toujours dans cet ordre (ADR 0151) : Sous-total, Remise, TVA (0 F), puis le total.
+    expect(
+      screen.getAllByTestId("total-row").map((row) => row.firstElementChild?.textContent),
+    ).toEqual(["Sous-total", "Remise", "TVA"]);
+    expect(screen.getAllByTestId("total-row")[2]).toHaveTextContent(/^TVA0\sF$/);
+    expect(screen.queryByText("TVA non applicable.")).toBeNull();
     // « Total » nomme aussi la dernière colonne du tableau : on prend celui des totaux.
     const total = screen
       .getAllByText(t.invoiceTotal)
@@ -341,6 +344,37 @@ describe("Facture A4 claire (modèle docs/design/references/modele-facture.jpg ;
   });
 });
 
+describe("Bas du ticket toujours complet (prompt 51, bloc T)", () => {
+  it("sans TVA ni remise : Sous-total, TVA 0 F, Total", async () => {
+    format = "ticket";
+    serve(receipt({ discount_total: "0.00", tax_total: "0.00" }));
+    renderWithClient(<ReceiptView saleId="s1" />);
+    await screen.findAllByTestId("ticket-line");
+    const rows = screen.getAllByTestId("total-row");
+    expect(rows.map((row) => row.firstElementChild?.textContent)).toEqual(["Sous-total", "TVA"]);
+    expect(rows[1]).toHaveTextContent(/^TVA0\sF$/);
+  });
+
+  it("TVA pour tous à deux taux : une ligne par taux", async () => {
+    format = "ticket";
+    serve(
+      receipt({
+        discount_total: "0.00",
+        tax_total: "2300.00",
+        tax_breakdown: [
+          { rate: "0.1000", base: "5000.00", tax: "500.00" },
+          { rate: "0.1800", base: "10000.00", tax: "1800.00" },
+        ],
+      }),
+    );
+    renderWithClient(<ReceiptView saleId="s1" />);
+    await screen.findAllByTestId("ticket-line");
+    expect(
+      screen.getAllByTestId("total-row").map((row) => row.firstElementChild?.textContent),
+    ).toEqual(["Sous-total", "TVA (10\u00a0%)", "TVA (18\u00a0%)"]);
+  });
+});
+
 describe("Petit ticket refait (prompt 35, bloc F)", () => {
   it("logo en noir et blanc, adresse, lignes courtes sans description, mêmes totaux", async () => {
     format = "ticket";
@@ -352,6 +386,8 @@ describe("Petit ticket refait (prompt 35, bloc F)", () => {
       { timeout: 5000 },
     );
     expect(logo).toHaveClass("grayscale");
+    // Plus grand (ADR 0151) : 60 % du ticket, 25 mm de haut au plus, proportions gardées.
+    expect(logo).toHaveClass("max-w-[60%]", "max-h-[25mm]");
     expect(screen.getByText("Rue 10, Médina, Dakar")).toBeInTheDocument();
     const lines = screen.getAllByTestId("ticket-line");
     expect(lines).toHaveLength(2);

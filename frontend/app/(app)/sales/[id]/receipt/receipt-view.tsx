@@ -18,7 +18,7 @@ import {
   formatDateTime,
   formatFigure,
 } from "@/lib/format";
-import { customerNumbers, minus, vatRecap } from "@/lib/vat";
+import { customerNumbers, minus, totalRows } from "@/lib/vat";
 import { labels } from "@/lib/labels";
 import { amountInWords } from "@/lib/number-words";
 import { displayNumber, documentQty } from "@/lib/units";
@@ -200,7 +200,7 @@ function Ticket({
       aria-label={t.title(displayNumber(receipt.sale_no))}
       className="relative w-[302px] bg-recu-papier px-4 pt-[18px] pb-6 font-receipt text-[13px] leading-normal text-recu-encre shadow-[0_2px_10px_var(--color-recu-ombre)] print:w-auto print:p-0 print:shadow-none"
     >
-      <TicketHeader company={receipt.company} />
+      <TicketHeader company={receipt.company} largeLogo />
       {dash}
       <ReceiptRow
         left={t.saleNo(displayNumber(receipt.sale_no))}
@@ -283,57 +283,22 @@ function Ticket({
   );
 }
 
-/** Sous-total, remises et TVA, seulement quand ils disent quelque chose. */
+/** Sous-total, remise, TVA (0 F quand il n'y en a pas), toujours (ADR 0151). */
 function Totals({ receipt, invoice = false }: { receipt: Receipt; invoice?: boolean }) {
   const currency = receipt.company.currency;
-  const discounted = positive(receipt.discount_total);
-  const taxed = positive(receipt.tax_total);
   const row = invoice ? "flex justify-between py-1.5" : "flex justify-between gap-2";
-  // « Avec TVA » (ADR 0147) : Total HT et une ligne par taux ; le TTC suit, en gras.
-  const recap = vatRecap(receipt)?.filter((item) => !item.strong);
-  if (recap) {
-    return (
-      <>
-        {discounted && (
-          <>
-            <div className={row}>
-              <span>{t.subtotal}</span>
-              <span className="numeric">{formatAmount(receipt.subtotal, currency)}</span>
-            </div>
-            <div className={row}>
-              <span>{t.discounts}</span>
-              <span className="numeric">-{formatAmount(receipt.discount_total, currency)}</span>
-            </div>
-          </>
-        )}
-        {recap.map((item) => (
-          <div key={item.key} className={row}>
-            <span>{item.label}</span>
-            <span className="numeric">{formatAmount(item.amount, currency)}</span>
-          </div>
-        ))}
-      </>
-    );
-  }
-  if (!discounted && !taxed) return null;
   return (
     <>
-      <div className={row}>
-        <span>{t.subtotal}</span>
-        <span className="numeric">{formatAmount(receipt.subtotal, currency)}</span>
-      </div>
-      {discounted && (
-        <div className={row}>
-          <span>{t.discounts}</span>
-          <span className="numeric">-{formatAmount(receipt.discount_total, currency)}</span>
+      {totalRows(receipt).map((item) => (
+        <div key={item.key} className={row} data-testid="total-row">
+          <span>{item.label}</span>
+          <span className="numeric">
+            {item.amount.startsWith("-")
+              ? `-${formatAmount(item.amount.slice(1), currency)}`
+              : formatAmount(item.amount, currency)}
+          </span>
         </div>
-      )}
-      {taxed && (
-        <div className={row}>
-          <span>{t.vat}</span>
-          <span className="numeric">{formatAmount(receipt.tax_total, currency)}</span>
-        </div>
-      )}
+      ))}
     </>
   );
 }
@@ -533,14 +498,11 @@ function Invoice({
           <strong>{amountInWords(receipt.total)}</strong>.
         </p>
       )}
-      <p className={cn(cancelled ? "mt-6" : "mt-1.5", "text-recu-gris")}>
-        {receipt.with_vat
-          ? null
-          : positive(receipt.tax_total)
-            ? t.vatIncluded(formatAmount(receipt.tax_total, currency))
-            : t.noVat}
-        {owing && extras.dueDate && ` ${t.remainingBefore(formatDateLong(extras.dueDate))}`}
-      </p>
+      {owing && extras.dueDate && (
+        <p className={cn(cancelled ? "mt-6" : "mt-1.5", "text-recu-gris")}>
+          {t.remainingBefore(formatDateLong(extras.dueDate))}
+        </p>
+      )}
 
       <footer className="mt-10 flex break-inside-avoid flex-wrap items-end justify-between gap-6">
         <div className="min-w-0 flex-[1_1_280px]">

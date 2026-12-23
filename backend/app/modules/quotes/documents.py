@@ -2,13 +2,14 @@
 
 Même gabarit que la facture (`app.core.pdf_a4`) : numéro, dates d'émission et de validité,
 lignes et remises, « Remise globale » (répartie sur les lignes avant la TVA), TVA (ou
-« TVA non applicable » quand tous les taux valent 0), total, et la mention
+TVA à 0 F quand il n'y en a pas, ADR 0151), total, et la mention
 « Ce document n'est pas une facture ».
 """
 
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from app.core import pdf, pdf_a4, vat
 from app.core.display import amount, amount_in_words
@@ -48,13 +49,6 @@ def filename(kind: str, document_no: str, shop: str) -> str:
     return f"{kind}-{number}-{pdf.slug(shop)}.pdf"
 
 
-def vat_statement(tax_total_is_zero: bool, rates_all_zero: bool, tax_text: str) -> str:
-    """« TVA non applicable. » quand tous les taux valent 0, sinon le montant de TVA."""
-    if rates_all_zero or tax_total_is_zero:
-        return "TVA non applicable."
-    return f"Dont TVA : {tax_text}."
-
-
 def global_discount_label(quote: QuoteDetail) -> str:
     """« Remise globale », ou « Remise globale (10 %) » quand elle est en pourcentage."""
     rate = quote.global_discount.rate if quote.global_discount is not None else None
@@ -72,51 +66,32 @@ def render_quote(
     descriptions: dict[str, str | None],
 ) -> bytes:
     cur = shop.currency
-    rates_all_zero = all(line.tax_rate == 0 for line in quote.lines)
-    before: list[pdf_a4.A4Row] = []
-    has_global = quote.global_discount_total > 0
-    if quote.discount_total > 0 or quote.tax_total > 0 or has_global:
-        before.append(pdf_a4.A4Row("Sous-total", amount(quote.subtotal, cur)))
-        if quote.discount_total > 0:
-            before.append(pdf_a4.A4Row("Remises", f"-{amount(quote.discount_total, cur)}"))
-        if has_global:
-            before.append(
-                pdf_a4.A4Row(
-                    global_discount_label(quote),
-                    f"-{amount(quote.global_discount_total, cur)}",
-                )
+    # Même bas que le ticket et la facture (ADR 0151) : Sous-total, Remise(s), TVA (0 F
+    # quand il n'y en a pas, sinon par taux), puis le total.
+    before = [pdf_a4.A4Row("Sous-total", amount(quote.subtotal, cur))]
+    if quote.discount_total > 0:
+        before.append(pdf_a4.A4Row("Remise", f"-{amount(quote.discount_total, cur)}"))
+    if quote.global_discount_total > 0:
+        before.append(
+            pdf_a4.A4Row(
+                global_discount_label(quote), f"-{amount(quote.global_discount_total, cur)}"
             )
-        if quote.with_vat:
-            # « Avec TVA » (ADR 0147) : HT après remises, TVA par taux, puis TTC.
-            before.append(
-                pdf_a4.A4Row(
-                    "Total HT",
-                    amount(quote.total - quote.tax_total, cur),
-                )
-            )
-            before += [
-                pdf_a4.A4Row(vat.rate_label(row.rate), amount(row.tax, cur))
-                for row in quote.tax_breakdown
-            ]
-        elif quote.tax_total > 0:
-            before.append(pdf_a4.A4Row("TVA", amount(quote.tax_total, cur)))
+        )
+    if quote.with_vat:
+        # « Avec TVA » (ADR 0147) : HT après remises, puis les taux.
+        before.append(pdf_a4.A4Row("Total HT", amount(quote.total - quote.tax_total, cur)))
+    if quote.tax_total <= 0:
+        before.append(pdf_a4.A4Row("TVA", amount(Decimal("0"), cur)))
+    elif quote.tax_breakdown:
+        before += [
+            pdf_a4.A4Row(vat.rate_label(row.rate), amount(row.tax, cur))
+            for row in quote.tax_breakdown
+        ]
+    else:
+        before.append(pdf_a4.A4Row("TVA", amount(quote.tax_total, cur)))
     customer_lines = (f"Tél. {quote.customer_phone}",) if quote.customer_phone else ()
     statements = [
         pdf_a4.A4Statement(f"Montant du devis : <b>{pdf.text(amount_in_words(quote.total))}</b>."),
-        *(
-            ()
-            if quote.with_vat
-            else (
-                pdf_a4.A4Statement(
-                    pdf.text(
-                        vat_statement(
-                            quote.tax_total == 0, rates_all_zero, amount(quote.tax_total, cur)
-                        )
-                    ),
-                    tone="grey",
-                ),
-            )
-        ),
         pdf_a4.A4Statement(
             pdf.text(f"Valable jusqu'au {date_long(quote.valid_until)}."), tone="strong"
         ),
