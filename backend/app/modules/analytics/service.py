@@ -1514,6 +1514,7 @@ def expenses_summary(
                 expense_no=e.expense_no,
                 category_name=e.category_name,
                 label=e.label,
+                note=e.note,
                 amount=to_amount(e.amount),
                 spent_at=e.spent_at,
                 method=methods.get(e.expense_id),

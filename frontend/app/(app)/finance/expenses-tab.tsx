@@ -77,6 +77,7 @@ export function ExpensesTab() {
       unwrap(api.GET("/api/v1/expense-categories", { params: { query: { page_size: 100 } } })),
   });
   const categoryItems = categories.data?.items ?? [];
+  const iconOf = new Map(categoryItems.map((item) => [item.id, item.icon]));
   const expenses = query.data?.pages.flatMap((page) => page.items) ?? [];
   const total = query.data?.pages[0]?.total;
 
@@ -132,7 +133,7 @@ export function ExpensesTab() {
           >
             {expenses.map((expense) => {
               const state = paidState(expense);
-              const Icon = expenseIcon(expense.category_name);
+              const Icon = expenseIcon(expense.category_name, iconOf.get(expense.category_id));
               return (
                 <li key={expense.id}>
                   <ListRow
@@ -149,6 +150,9 @@ export function ExpensesTab() {
                     title={expense.label || expense.category_name}
                     subtitle={
                       <>
+                        {expense.note && (
+                          <span className="block truncate text-foreground">{expense.note}</span>
+                        )}
                         {expense.category_name} · {t.kind[expense.kind]} ·{" "}
                         <span className="numeric">{formatDate(expense.spent_at, timeZone)}</span> ·{" "}
                         <span className="numeric">{expense.expense_no}</span>
@@ -199,7 +203,7 @@ export function ExpensesTab() {
         <MoreButton pending={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()} />
       )}
 
-      <ExpenseDialog open={creating} onOpenChange={setCreating} categories={categoryItems} />
+      <ExpenseDialog open={creating} onOpenChange={setCreating} />
       <ExpenseCategoriesDialog
         open={editingCategories}
         onOpenChange={setEditingCategories}

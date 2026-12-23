@@ -92,3 +92,54 @@ croix, action du bas, panneau du téléphone) ; formulaire d'article (11 unités
 catégorie choisies, nouvelle catégorie créée et choisie) ; filtres du stock ; e2e
 `listes-deroulantes.spec.ts` à 360 px avec axe (nouvel article, ventes, mouvements,
 dettes, puces du stock), parcours existants mis à jour.
+
+## D — Enregistrer une dépense
+
+**Révision 0062** (ajouts seuls, rétrocompatibles) :
+
+- `expenses.note` (texte, 120 caractères au plus, `NULL` ou non vide, `expenses_note_check`).
+  `label` garde le nom du type : les anciennes dépenses ne changent pas, la note est à côté.
+- `expense_categories.icon` (clé du catalogue fermé, `^[a-z_]{1,32}$` en base, liste exacte
+  dans le schéma `ExpenseIcon`), `hidden_at`, `deleted_at`.
+- L'unicité du nom ne porte plus que sur les types vivants : index partiel
+  `expense_categories_live_name_uq` à la place de `expense_categories_name_uq`. La descente
+  renomme un retiré dont le nom a été repris (« (retiré xxxxxxxx) ») avant de reposer la
+  contrainte ; testée en aller-retour.
+
+**Serveur** :
+
+- Montant borné à `999 999 999 999,99` (au-delà : 422, au lieu d'une erreur de la base) ;
+  0 et négatif refusés comme avant. Une note faite de blancs vaut `null`.
+- Le nom d'un type est comparé par `fold_text` : « ELECTRICITE » est le même type
+  qu'« Électricité » (409 `expense_category_name_taken`).
+- `uses_90d` (dépenses vivantes des 90 derniers jours) et `has_expenses` (au moins une
+  dépense, supprimées comprises) sur chaque type de la liste, en deux requêtes groupées.
+- Un type qui a porté une dépense **se cache** (`PATCH hidden`, audit critique), il ne se
+  retire pas (409 `expense_category_has_expenses`). Un type sans dépense se retire
+  (`DELETE`, suppression logique, audit critique) et revient par
+  `POST /expense-categories/{id}/restore` dans les 10 minutes (ADR 0150 : `restore_conflict`
+  si le nom a été repris, `restore_window_closed` après). Les deux sous `expenses:delete`.
+- Concurrence : le retrait verrouille le type (`FOR UPDATE`), une dépense le lit
+  `FOR SHARE` : aucune dépense ne tombe dans un type retiré.
+- La note paraît dans les dernières dépenses (`expenses-summary`) et dans le PDF des
+  dépenses (« Libellé · note »).
+
+**Écran** : un seul formulaire (`components/finance/expense-form.tsx`) pour la page Dépenses
+et la fenêtre de « Toutes les dépenses » :
+
+1. « Pour quoi ? » : 4 types ou moins en tuiles dans l'ordre de création ; au-delà, les 4
+   plus utilisés sur 90 jours (à égalité, le plus ancien) et « Autre type ▾ » ; un type
+   caché n'y paraît pas ; « + Nouveau type » le crée et le choisit sur place ;
+2. « Combien ? », pavé compris ; 3. « Payé avec », espèces d'abord ; 4. « Quand ? » ;
+5. « Note (facultatif) », compteur « 16 / 120 ».
+
+Le bouton dit « Enregistrer 15 000 F » ; grisé, la raison est écrite dessous (« Choisissez
+pour quoi. », « Tapez le montant. », « Ce montant est trop grand. »). Après l'envoi :
+« Dépense de 15 000 F enregistrée (Électricité) », montant et note vidés, type, moyen et
+date gardés. Brouillon en version 2 (avec la note ; les brouillons de version 1 sont
+ignorés). « Gérer les types de dépenses » : renommer, icône (13 choix), « Cacher » /
+« Remontrer » ou « Retirer » avec « Annuler » (6 s).
+
+Écart à l'ADR 0150 : dans la fenêtre des types, « … retiré » + « Annuler » s'affiche **dans
+la fenêtre** (même texte, 6 s), pas en toast : sur téléphone, le toast passait sous la
+fenêtre et ne recevait pas l'appui (constaté en e2e à 360 px).

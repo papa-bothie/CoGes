@@ -13,20 +13,23 @@ maintenant » passe donc par la façade Finance, dans la même transaction (ADR 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import Row
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import clock, restore
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import next_document_number
-from app.core.errors import BusinessRuleError, NotFoundError, PermissionDeniedError
+from app.core.errors import BusinessRuleError, NotFoundError, PermissionDeniedError, sqlstate
 from app.core.events.outbox import emit
 from app.core.events.types import EventType
 from app.core.tenancy import TenantContext
+from app.modules.companies import service as companies_service
 from app.modules.expenses.events import EXPENSE_AGGREGATE, expense_created_payload
 from app.modules.expenses.models import Expense, ExpenseCategory
 from app.modules.expenses.repository import (
@@ -36,6 +39,7 @@ from app.modules.expenses.repository import (
 )
 from app.modules.expenses.schemas import (
     ExpenseCategoryCreate,
+    ExpenseCategoryRead,
     ExpenseCategoryUpdate,
     ExpenseCreate,
     ExpenseRead,
@@ -53,12 +57,17 @@ DOCUMENT_TYPE = "expense"
 
 class ExpenseCategoryNameTakenError(BusinessRuleError):
     code = "expense_category_name_taken"
-    default_message = "Une catégorie de dépense porte déjà ce nom."
+    default_message = "Un type de dépense porte déjà ce nom. Choisissez-le dans la liste."
 
 
 class ExpenseCategoryInUseError(BusinessRuleError):
     code = "expense_category_in_use"
     default_message = "Cette catégorie porte encore des dépenses : elle ne peut pas changer."
+
+
+class ExpenseCategoryHasExpensesError(BusinessRuleError):
+    code = "expense_category_has_expenses"
+    default_message = "Ce type a déjà des dépenses : il ne se retire pas. Cachez-le plutôt."
 
 
 # ------------------------------------------------------------------- catégories
@@ -80,16 +89,57 @@ def _assert_unpaid(session: Session, ctx: TenantContext, expense: Expense) -> No
         raise ExpensePaidError(details={"expense_id": str(expense.id), "amount_paid": str(paid)})
 
 
+#: Fenêtre des « types les plus utilisés » du formulaire (prompt 51, bloc D).
+USAGE_DAYS = 90
+
+
+def category_read(
+    category: ExpenseCategory, *, uses_90d: int = 0, has_expenses: bool = False
+) -> ExpenseCategoryRead:
+    """Vue publique d'un type de dépense."""
+    return ExpenseCategoryRead.model_validate(
+        {
+            "id": category.id,
+            "name": category.name,
+            "kind": category.kind,
+            "created_at": category.created_at,
+            "icon": category.icon,
+            "hidden": category.hidden_at is not None,
+            "uses_90d": uses_90d,
+            "has_expenses": has_expenses,
+        }
+    )
+
+
 def list_categories(
     session: Session, ctx: TenantContext, *, page: int, page_size: int
-) -> tuple[Sequence[ExpenseCategory], int]:
+) -> tuple[list[ExpenseCategoryRead], int]:
+    """Types vivants (cachés compris), avec leurs dépenses des 90 derniers jours."""
     repository = ExpenseCategoryRepository(session, ctx)
-    return repository.page_ordered(page=page, page_size=page_size), repository.count_all()
+    items = repository.page_ordered(page=page, page_size=page_size)
+    today = clock.today_in(companies_service.get_timezone(session, ctx))
+    ids = [item.id for item in items]
+    uses = repository.uses_since(ids, since=today - timedelta(days=USAGE_DAYS - 1))
+    used = repository.with_expenses(ids)
+    reads = [
+        category_read(item, uses_90d=uses.get(item.id, 0), has_expenses=item.id in used)
+        for item in items
+    ]
+    return reads, repository.count_live()
 
 
 def get_category(session: Session, ctx: TenantContext, category_id: UUID) -> ExpenseCategory:
-    """Catégorie du tenant courant. Celle d'une autre entreprise donne 404."""
-    category = ExpenseCategoryRepository(session, ctx).get(category_id)
+    """Type vivant du tenant courant. Retiré, ou d'une autre entreprise : 404."""
+    category = ExpenseCategoryRepository(session, ctx).get_live(category_id)
+    if category is None:
+        raise NotFoundError("Catégorie de dépense introuvable.")
+    return category
+
+
+def _category_for_use(session: Session, ctx: TenantContext, category_id: UUID) -> ExpenseCategory:
+    """Le type où ranger une dépense, verrouillé en partage : un retrait en cours attend
+    (ou s'achève avant), jamais une dépense dans un type retiré."""
+    category = ExpenseCategoryRepository(session, ctx).get_live(category_id, lock=True, share=True)
     if category is None:
         raise NotFoundError("Catégorie de dépense introuvable.")
     return category
@@ -98,17 +148,21 @@ def get_category(session: Session, ctx: TenantContext, category_id: UUID) -> Exp
 def create_category(
     session: Session, ctx: TenantContext, payload: ExpenseCategoryCreate
 ) -> ExpenseCategory:
-    """Ouvre une famille de charges.
+    """Ouvre une famille de charges, depuis le formulaire ou « Gérer les types ».
 
     Aucun audit critique ni événement : une catégorie n'est pas une donnée
     financière, c'est un vocabulaire. Ce sont les dépenses qu'elle range qui le sont.
+    Un nom déjà pris parmi les types vivants est refusé sans tenir compte des accents
+    ni des majuscules (« ELECTRICITE » contre « Électricité »).
     """
     repository = ExpenseCategoryRepository(session, ctx)
     if repository.get_by_name(payload.name) is not None:
         raise ExpenseCategoryNameTakenError(details={"name": payload.name})
 
     category = repository.add(
-        ExpenseCategory(company_id=ctx.company_id, name=payload.name, kind=payload.kind)
+        ExpenseCategory(
+            company_id=ctx.company_id, name=payload.name, kind=payload.kind, icon=payload.icon
+        )
     )
     session.flush()
     return category
@@ -143,7 +197,103 @@ def update_category(
             raise ExpenseCategoryInUseError(details={"category_id": str(category_id)})
         category.kind = kind
 
+    if "icon" in changes:
+        category.icon = changes["icon"]
+
+    hidden = changes.get("hidden")
+    if hidden is not None and hidden != (category.hidden_at is not None):
+        before = {"name": category.name, "hidden": category.hidden_at is not None}
+        category.hidden_at = datetime.now(UTC) if hidden else None
+        session.flush()
+        audit_critical(
+            session,
+            ctx,
+            action=AuditAction.UPDATE,
+            entity_table="expense_categories",
+            entity_id=category.id,
+            before=before,
+            after={"name": category.name, "hidden": hidden},
+        )
+
     session.flush()
+    return category
+
+
+def delete_category(
+    session: Session,
+    ctx: TenantContext,
+    category_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> ExpenseCategory:
+    """Retire un type **sans dépense** (suppression logique, audit critique).
+
+    Le type est verrouillé avant le compte : une dépense qui s'y range en même temps
+    attend la fin du retrait, puis le trouve retiré (`get_category_for_use`).
+    """
+    repository = ExpenseCategoryRepository(session, ctx)
+    category = repository.get_live(category_id, lock=True)
+    if category is None:
+        raise NotFoundError("Catégorie de dépense introuvable.")
+    if repository.count_all_expenses(category_id) > 0:
+        raise ExpenseCategoryHasExpensesError(details={"category_id": str(category_id)})
+    before = {"name": category.name, "deleted_at": None}
+    category.deleted_at = datetime.now(UTC)
+    session.flush()
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.DELETE,
+        entity_table="expense_categories",
+        entity_id=category.id,
+        before=before,
+        after={"name": category.name, "deleted_at": category.deleted_at},
+        ip_address=ip_address,
+    )
+    return category
+
+
+def restore_category(
+    session: Session,
+    ctx: TenantContext,
+    category_id: UUID,
+    *,
+    ip_address: str | None = None,
+) -> ExpenseCategory:
+    """« Annuler » juste après un retrait (ADR 0150) : le type redevient vivant.
+
+    Déjà vivant : rendu tel quel (second appui). Retiré depuis plus de
+    `restore.RESTORE_WINDOW` : refusé. Nom repris entre-temps : refusé, rien n'est remis.
+    """
+    repository = ExpenseCategoryRepository(session, ctx)
+    category = repository.get_for_restore(category_id)
+    if category is None:
+        raise NotFoundError("Catégorie de dépense introuvable.")
+    if category.deleted_at is None:
+        return category
+    details = {"category_id": str(category.id)}
+    restore.check_window(category.deleted_at, details=details)
+    if repository.get_by_name(category.name, excluding=category.id) is not None:
+        raise restore.RestoreConflictError(details=details)
+    before = {"name": category.name, "deleted_at": category.deleted_at}
+    category.deleted_at = None
+    try:
+        with session.begin_nested():
+            session.flush()
+    except IntegrityError as exc:
+        if sqlstate(exc) != "23505":
+            raise
+        raise restore.RestoreConflictError(details=details) from exc
+    audit_critical(
+        session,
+        ctx,
+        action=AuditAction.UPDATE,
+        entity_table="expense_categories",
+        entity_id=category.id,
+        before=before,
+        after={"name": category.name, "deleted_at": None, "restored": True},
+        ip_address=ip_address,
+    )
     return category
 
 
@@ -221,6 +371,7 @@ def _to_read(expense: Expense, category_name: str, kind: str, paid: Decimal | No
             "kind": kind,
             "supplier_id": expense.supplier_id,
             "label": expense.label,
+            "note": expense.note,
             "amount": expense.amount,
             "spent_at": expense.spent_at,
             "created_at": expense.created_at,
@@ -245,6 +396,7 @@ def _audited(expense: Expense) -> dict[str, str | None]:
         "category_id": str(expense.category_id),
         "supplier_id": None if expense.supplier_id is None else str(expense.supplier_id),
         "label": expense.label,
+        "note": expense.note,
         "amount": str(expense.amount),
         "spent_at": expense.spent_at.isoformat(),
     }
@@ -258,7 +410,7 @@ def create_expense(
     ip_address: str | None = None,
 ) -> Expense:
     """Constate une charge. Écriture financière : audit critique et événement."""
-    category = get_category(session, ctx, payload.category_id)
+    category = _category_for_use(session, ctx, payload.category_id)
     if payload.supplier_id is not None:
         suppliers_service.assert_exists(session, ctx, payload.supplier_id)
 
@@ -269,6 +421,7 @@ def create_expense(
             category_id=payload.category_id,
             supplier_id=payload.supplier_id,
             label=payload.label,
+            note=payload.note,
             amount=payload.amount,
             spent_at=payload.spent_at,
             created_by=ctx.user_id,
@@ -339,7 +492,7 @@ def update_expense(
     changes = payload.model_dump(exclude_unset=True)
 
     if "category_id" in changes and changes["category_id"] is not None:
-        get_category(session, ctx, changes["category_id"])
+        _category_for_use(session, ctx, changes["category_id"])
         expense.category_id = changes["category_id"]
     if "supplier_id" in changes:
         if changes["supplier_id"] is not None:
@@ -350,6 +503,8 @@ def update_expense(
     for field in ("label", "amount", "spent_at"):
         if changes.get(field) is not None:
             setattr(expense, field, changes[field])
+    if "note" in changes:
+        expense.note = changes["note"]
 
     session.flush()
     audit_critical(
@@ -419,6 +574,7 @@ class ExpenseHead(NamedTuple):
     label: str
     amount: Decimal
     spent_at: date
+    note: str | None = None
 
 
 def _head(expense: Expense, category_name: str) -> ExpenseHead:
@@ -429,6 +585,7 @@ def _head(expense: Expense, category_name: str) -> ExpenseHead:
         expense.label,
         expense.amount,
         expense.spent_at,
+        expense.note,
     )
 
 

@@ -8,6 +8,7 @@ import {
   managerApi,
   stockedProduct,
   type ManagerApi,
+  pickExpenseType,
 } from "./fixtures";
 
 /**
@@ -117,15 +118,15 @@ test("payer un fournisseur, puis ajouter une dépense et l'annuler dans la caiss
   await page.getByRole("button", { name: /^Payer 30\s000\sF$/ }).click();
   await expect(page.getByText(/^30\s000\sF payés\. Il reste 30\s000\sF\.$/)).toBeVisible();
 
-  // Écran 20 : le type, le montant, « Enregistrer la dépense ».
+  // Écran 20 : le type, le montant, « Enregistrer 35 000 F ».
   await page.goto("/finance/expenses");
-  await page.getByRole("radio", { name: category.name }).click();
+  await pickExpenseType(page, category.name);
   for (const key of ["3", "5", "000"]) {
     await page.getByRole("button", { name: key, exact: true }).click();
   }
-  await page.getByRole("button", { name: "Enregistrer la dépense" }).click();
+  await page.getByRole("button", { name: /^Enregistrer 35\s000\sF$/ }).click();
   await expect(
-    page.getByText(new RegExp(`^${category.name} : 35\\s000\\sF enregistrés\\.$`)),
+    page.getByText(new RegExp(`^Dépense de 35\\s000\\sF enregistrée \\(${category.name}\\)$`)),
   ).toBeVisible();
 
   // Écran 21 : la ligne de la dépense, « Annuler », la raison, la ligne inverse.

@@ -657,6 +657,8 @@ class RecentExpense(BaseModel):
     expense_no: str
     category_name: str
     label: str
+    #: Note de la dépense (ADR 0151), `null` sans note.
+    note: str | None = None
     amount: Amount
     spent_at: date
     #: Le moyen du paiement de la dépense ; `null` si elle n'est pas payée.

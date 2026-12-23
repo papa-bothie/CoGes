@@ -6530,7 +6530,7 @@
           "expenses"
         ],
         "summary": "Update Category",
-        "description": "Renomme une famille. Sa nature ne change plus dès qu'elle porte des charges.",
+        "description": "Renomme une famille, change son icône, la cache ou la remontre (ADR 0151).\n\nSa nature ne change plus dès qu'elle porte des charges.",
         "operationId": "update_category_api_v1_expense_categories__category_id__patch",
         "parameters": [
           {
@@ -6554,6 +6554,92 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "Delete Category",
+        "description": "Retire un type **sans dépense** (suppression logique) ; sinon 409, à cacher.",
+        "operationId": "delete_category_api_v1_expense_categories__category_id__delete",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/expense-categories/{category_id}/restore": {
+      "post": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "Restore Category",
+        "description": "« Annuler » juste après le retrait (ADR 0150) : le type redevient vivant.",
+        "operationId": "restore_category_api_v1_expense_categories__category_id__restore_post",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -16661,7 +16747,8 @@
       },
       "ExpenseAmount": {
         "$ref": "#/components/schemas/Amount-Input",
-        "gt": "0"
+        "gt": "0",
+        "le": "999999999999.99"
       },
       "ExpenseCategoryCreate": {
         "properties": {
@@ -16670,6 +16757,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ExpenseKind"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -16730,6 +16827,31 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "default": false
+          },
+          "uses_90d": {
+            "type": "integer",
+            "title": "Uses 90D",
+            "default": 0
+          },
+          "has_expenses": {
+            "type": "boolean",
+            "title": "Has Expenses",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -16787,6 +16909,27 @@
                 "type": "null"
               }
             ]
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpenseIcon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
           }
         },
         "additionalProperties": false,
@@ -16803,6 +16946,9 @@
           },
           "label": {
             "$ref": "#/components/schemas/ExpenseLabel"
+          },
+          "note": {
+            "$ref": "#/components/schemas/ExpenseNote"
           },
           "amount": {
             "$ref": "#/components/schemas/ExpenseAmount"
@@ -16845,6 +16991,24 @@
         ],
         "title": "ExpenseCreate"
       },
+      "ExpenseIcon": {
+        "type": "string",
+        "enum": [
+          "house",
+          "zap",
+          "droplet",
+          "truck",
+          "user",
+          "smartphone",
+          "wrench",
+          "receipt",
+          "shopping_bag",
+          "utensils",
+          "megaphone",
+          "shield",
+          "ellipsis"
+        ]
+      },
       "ExpenseKind": {
         "type": "string",
         "enum": [
@@ -16856,6 +17020,17 @@
         "type": "string",
         "maxLength": 200,
         "minLength": 1
+      },
+      "ExpenseNote": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 120
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "ExpensePage": {
         "properties": {
@@ -16966,6 +17141,17 @@
             "type": "string",
             "title": "Label"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "amount": {
             "$ref": "#/components/schemas/Amount-Output"
           },
@@ -17024,6 +17210,9 @@
                 "type": "null"
               }
             ]
+          },
+          "note": {
+            "$ref": "#/components/schemas/ExpenseNote"
           },
           "amount": {
             "anyOf": [
@@ -24377,6 +24566,17 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "amount": {
             "$ref": "#/components/schemas/Amount-Output"

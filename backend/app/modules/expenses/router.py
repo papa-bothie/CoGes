@@ -52,7 +52,7 @@ def list_categories(
         tenant.session, tenant.ctx, page=page, page_size=page_size
     )
     return ExpenseCategoryPage(
-        items=[ExpenseCategoryRead.model_validate(item) for item in items],
+        items=items,
         page=page,
         page_size=page_size,
         total=total,
@@ -66,7 +66,7 @@ def create_category(
 ) -> ExpenseCategoryRead:
     """Ouvre une famille de charges, fixe ou variable."""
     category = service.create_category(tenant.session, tenant.ctx, payload)
-    return ExpenseCategoryRead.model_validate(category)
+    return service.category_read(category)
 
 
 @categories_router.get("/{category_id}", response_model=ExpenseCategoryRead)
@@ -75,7 +75,7 @@ def get_category(
     tenant: Annotated[TenantSession, Depends(require_permission("expenses:read"))],
 ) -> ExpenseCategoryRead:
     category = service.get_category(tenant.session, tenant.ctx, category_id)
-    return ExpenseCategoryRead.model_validate(category)
+    return service.category_read(category)
 
 
 @categories_router.patch("/{category_id}", response_model=ExpenseCategoryRead)
@@ -84,9 +84,38 @@ def update_category(
     payload: ExpenseCategoryUpdate,
     tenant: Annotated[TenantSession, Depends(require_permission("expenses:update"))],
 ) -> ExpenseCategoryRead:
-    """Renomme une famille. Sa nature ne change plus dès qu'elle porte des charges."""
+    """Renomme une famille, change son icône, la cache ou la remontre (ADR 0151).
+
+    Sa nature ne change plus dès qu'elle porte des charges.
+    """
     category = service.update_category(tenant.session, tenant.ctx, category_id, payload)
-    return ExpenseCategoryRead.model_validate(category)
+    return service.category_read(category)
+
+
+@categories_router.delete("/{category_id}", response_model=ExpenseCategoryRead)
+def delete_category(
+    category_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("expenses:delete"))],
+) -> ExpenseCategoryRead:
+    """Retire un type **sans dépense** (suppression logique) ; sinon 409, à cacher."""
+    category = service.delete_category(
+        tenant.session, tenant.ctx, category_id, ip_address=client_ip(request)
+    )
+    return service.category_read(category)
+
+
+@categories_router.post("/{category_id}/restore", response_model=ExpenseCategoryRead)
+def restore_category(
+    category_id: UUID,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("expenses:delete"))],
+) -> ExpenseCategoryRead:
+    """« Annuler » juste après le retrait (ADR 0150) : le type redevient vivant."""
+    category = service.restore_category(
+        tenant.session, tenant.ctx, category_id, ip_address=client_ip(request)
+    )
+    return service.category_read(category)
 
 
 # --------------------------------------------------------------------- dépenses

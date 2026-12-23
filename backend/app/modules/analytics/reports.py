@@ -546,6 +546,8 @@ class ExpenseLine:
     category: str
     label: str
     amount: Decimal
+    #: Note de la dépense (ADR 0151), imprimée après le libellé.
+    note: str | None = None
 
 
 @dataclass
@@ -578,6 +580,7 @@ def expenses_report(
                 category=category_name,
                 label=expense.label,
                 amount=expense.amount,
+                note=expense.note,
             )
             for expense, category_name, _ in rows
         ]

@@ -2142,14 +2142,40 @@ export interface paths {
     get: operations["get_category_api_v1_expense_categories__category_id__get"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Delete Category
+     * @description Retire un type **sans dépense** (suppression logique) ; sinon 409, à cacher.
+     */
+    delete: operations["delete_category_api_v1_expense_categories__category_id__delete"];
     options?: never;
     head?: never;
     /**
      * Update Category
-     * @description Renomme une famille. Sa nature ne change plus dès qu'elle porte des charges.
+     * @description Renomme une famille, change son icône, la cache ou la remontre (ADR 0151).
+     *
+     *     Sa nature ne change plus dès qu'elle porte des charges.
      */
     patch: operations["update_category_api_v1_expense_categories__category_id__patch"];
+    trace?: never;
+  };
+  "/api/v1/expense-categories/{category_id}/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Category
+     * @description « Annuler » juste après le retrait (ADR 0150) : le type redevient vivant.
+     */
+    post: operations["restore_category_api_v1_expense_categories__category_id__restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/expenses": {
@@ -5791,6 +5817,7 @@ export interface components {
     ExpenseCategoryCreate: {
       name: components["schemas"]["CategoryName"];
       kind: components["schemas"]["ExpenseKind"];
+      icon?: components["schemas"]["ExpenseIcon"] | null;
     };
     /** ExpenseCategoryPage */
     ExpenseCategoryPage: {
@@ -5818,6 +5845,22 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      icon?: components["schemas"]["ExpenseIcon"] | null;
+      /**
+       * Hidden
+       * @default false
+       */
+      hidden: boolean;
+      /**
+       * Uses 90D
+       * @default 0
+       */
+      uses_90d: number;
+      /**
+       * Has Expenses
+       * @default false
+       */
+      has_expenses: boolean;
     };
     /** ExpenseCategoryTotal */
     ExpenseCategoryTotal: {
@@ -5837,6 +5880,9 @@ export interface components {
     ExpenseCategoryUpdate: {
       name?: components["schemas"]["CategoryName"] | null;
       kind?: components["schemas"]["ExpenseKind"] | null;
+      icon?: components["schemas"]["ExpenseIcon"] | null;
+      /** Hidden */
+      hidden?: boolean | null;
     };
     /** ExpenseCreate */
     ExpenseCreate: {
@@ -5846,6 +5892,7 @@ export interface components {
        */
       category_id: string;
       label: components["schemas"]["ExpenseLabel"];
+      note?: components["schemas"]["ExpenseNote"];
       amount: components["schemas"]["ExpenseAmount"];
       /**
        * Spent At
@@ -5857,8 +5904,24 @@ export interface components {
       payment?: components["schemas"]["ExpensePaymentInput"] | null;
     };
     /** @enum {string} */
+    ExpenseIcon:
+      | "house"
+      | "zap"
+      | "droplet"
+      | "truck"
+      | "user"
+      | "smartphone"
+      | "wrench"
+      | "receipt"
+      | "shopping_bag"
+      | "utensils"
+      | "megaphone"
+      | "shield"
+      | "ellipsis";
+    /** @enum {string} */
     ExpenseKind: "fixed" | "variable";
     ExpenseLabel: string;
+    ExpenseNote: string | null;
     /** ExpensePage */
     ExpensePage: {
       /** Items */
@@ -5908,6 +5971,8 @@ export interface components {
       supplier_id: string | null;
       /** Label */
       label: string;
+      /** Note */
+      note?: string | null;
       amount: components["schemas"]["Amount-Output"];
       /**
        * Spent At
@@ -5934,6 +5999,7 @@ export interface components {
       /** Category Id */
       category_id?: string | null;
       label?: components["schemas"]["ExpenseLabel"] | null;
+      note?: components["schemas"]["ExpenseNote"];
       amount?: components["schemas"]["ExpenseAmount"] | null;
       /** Spent At */
       spent_at?: string | null;
@@ -8615,6 +8681,8 @@ export interface components {
       category_name: string;
       /** Label */
       label: string;
+      /** Note */
+      note?: string | null;
       amount: components["schemas"]["Amount-Output"];
       /**
        * Spent At
@@ -15182,6 +15250,37 @@ export interface operations {
       };
     };
   };
+  delete_category_api_v1_expense_categories__category_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        category_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExpenseCategoryRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   update_category_api_v1_expense_categories__category_id__patch: {
     parameters: {
       query?: never;
@@ -15196,6 +15295,37 @@ export interface operations {
         "application/json": components["schemas"]["ExpenseCategoryUpdate"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExpenseCategoryRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  restore_category_api_v1_expense_categories__category_id__restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        category_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

@@ -220,3 +220,29 @@ export async function startWithEmptyCart(
   await expect(page.getByText("Touchez un article pour l'ajouter").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Vider le panier" })).toHaveCount(0);
 }
+
+/**
+ * Choisit un type de dépense (prompt 51, bloc D, ADR 0151) : sa tuile s'il en a une, sinon
+ * dans « Autre type ». L'entreprise e2e garde les types de tous les parcours : un type neuf
+ * passe souvent par la liste.
+ */
+export async function pickExpenseType(page: Page, name: string) {
+  // Les types arrivent après l'écran : une tuile au moins dit qu'ils sont là.
+  await page.getByRole("radio").first().waitFor();
+  const tile = page.getByRole("radio", { name, exact: true });
+  if (await tile.isVisible()) {
+    await tile.click();
+    return;
+  }
+  await page.getByRole("button", { name: /^Autre type/ }).click();
+  const search = page.getByRole("combobox", { name: /Chercher/ });
+  if (await search.isVisible()) await search.fill(name);
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
+/** Le type choisi, en tuile ou dans « Autre type ». */
+export function pickedExpenseType(page: Page, name: string) {
+  return page
+    .getByRole("radio", { name, exact: true, checked: true })
+    .or(page.getByRole("button", { name: `Autre type : ${name}`, exact: true }));
+}

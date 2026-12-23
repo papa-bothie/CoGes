@@ -533,7 +533,7 @@ def render_expenses(report: ExpensesReport) -> bytes:
                         _short(line.expense_no),
                         dmy(line.spent_at),
                         line.category,
-                        line.label,
+                        f"{line.label} · {line.note}" if line.note else line.label,
                         amount(line.amount, cur),
                     ]
                     for line in report.lines

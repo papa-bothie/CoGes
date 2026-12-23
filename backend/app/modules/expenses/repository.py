@@ -21,19 +21,45 @@ from app.modules.expenses.models import Expense, ExpenseCategory
 class ExpenseCategoryRepository(TenantRepository[ExpenseCategory]):
     model = ExpenseCategory
 
-    def get_by_name(self, name: str, *, excluding: UUID | None = None) -> ExpenseCategory | None:
-        """Homonyme dans l'entreprise (contrainte `expense_categories_name_uq`)."""
-        stmt = self._select().where(ExpenseCategory.name == name)
-        if excluding is not None:
-            stmt = stmt.where(ExpenseCategory.id != excluding)
+    def _live(self) -> Select[tuple[ExpenseCategory]]:
+        """Types vivants (cachés compris) : les retirés n'existent plus pour l'écran."""
+        return self._select().where(ExpenseCategory.deleted_at.is_(None))
+
+    def get_live(
+        self, category_id: UUID, *, lock: bool = False, share: bool = False
+    ) -> ExpenseCategory | None:
+        stmt = self._live().where(ExpenseCategory.id == category_id)
+        if lock:
+            stmt = stmt.with_for_update(read=share)
         return self.session.execute(stmt).scalar_one_or_none()
 
-    def count_all(self) -> int:
-        return self.count()
+    def get_for_restore(self, category_id: UUID) -> ExpenseCategory | None:
+        """La ligne du tenant, retirée ou non, verrouillée (« Annuler », ADR 0150)."""
+        return self.session.execute(
+            self._select().where(ExpenseCategory.id == category_id).with_for_update()
+        ).scalar_one_or_none()
+
+    def get_by_name(self, name: str, *, excluding: UUID | None = None) -> ExpenseCategory | None:
+        """Homonyme vivant, sans tenir compte des accents ni des majuscules (ADR 0151)."""
+        stmt = self._live().where(func.fold_text(ExpenseCategory.name) == func.fold_text(name))
+        if excluding is not None:
+            stmt = stmt.where(ExpenseCategory.id != excluding)
+        return self.session.execute(stmt.limit(1)).scalar_one_or_none()
+
+    def count_live(self) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(ExpenseCategory)
+            .where(
+                ExpenseCategory.company_id == self.ctx.company_id,
+                ExpenseCategory.deleted_at.is_(None),
+            )
+        )
+        return int(self.session.execute(stmt).scalar_one())
 
     def page_ordered(self, *, page: int, page_size: int) -> Sequence[ExpenseCategory]:
         stmt = (
-            self._select()
+            self._live()
             .order_by(ExpenseCategory.name)
             .limit(page_size)
             .offset((page - 1) * page_size)
@@ -52,6 +78,42 @@ class ExpenseCategoryRepository(TenantRepository[ExpenseCategory]):
             )
         )
         return int(self.session.execute(stmt).scalar_one())
+
+    def count_all_expenses(self, category_id: UUID) -> int:
+        """Dépenses rattachées, supprimées comprises : un type qui en a porté se cache."""
+        stmt = (
+            select(func.count())
+            .select_from(Expense)
+            .where(Expense.company_id == self.ctx.company_id, Expense.category_id == category_id)
+        )
+        return int(self.session.execute(stmt).scalar_one())
+
+    def with_expenses(self, category_ids: Sequence[UUID]) -> set[UUID]:
+        """Types du lot qui ont porté au moins une dépense, supprimées comprises."""
+        if not category_ids:
+            return set()
+        stmt = (
+            select(Expense.category_id)
+            .where(Expense.company_id == self.ctx.company_id, Expense.category_id.in_(category_ids))
+            .distinct()
+        )
+        return set(self.session.execute(stmt).scalars().all())
+
+    def uses_since(self, category_ids: Sequence[UUID], *, since: date) -> dict[UUID, int]:
+        """Dépenses vivantes par type depuis `since`, en une requête."""
+        if not category_ids:
+            return {}
+        stmt = (
+            select(Expense.category_id, func.count())
+            .where(
+                Expense.company_id == self.ctx.company_id,
+                Expense.deleted_at.is_(None),
+                Expense.spent_at >= since,
+                Expense.category_id.in_(category_ids),
+            )
+            .group_by(Expense.category_id)
+        )
+        return {row[0]: int(row[1]) for row in self.session.execute(stmt).all()}
 
 
 class ExpenseRepository(TenantRepository[Expense]):
