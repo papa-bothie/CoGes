@@ -7125,7 +7125,7 @@
           "analytics"
         ],
         "summary": "Cash Journal",
-        "description": "Écran 21 « Entrées et sorties » d'un jour (aujourd'hui par défaut).\n\n`analytics:read` comme l'écran 17 : la caisse nomme les dépenses, que le vendeur\nne lit pas.\n\nLes paiements annulés et leurs annulations sont listés, jamais comptés : rien ne\ns'efface (ADR 0038). Les compensations, qui ne touchent pas la caisse, sont écartées.",
+        "description": "Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151).\n\n`from`/`to` (31 jours au plus) ou l'ancien `day` ; aujourd'hui par défaut. Totaux et\ntotaux par jour sur toute la période, lignes par pages.\n\n`analytics:read` comme l'écran 17 : la caisse nomme les dépenses, que le vendeur\nne lit pas.\n\nLes paiements annulés et leurs annulations sont listés, jamais comptés : rien ne\ns'efface (ADR 0038). Les compensations, qui ne touchent pas la caisse, sont écartées.",
         "operationId": "cash_journal_api_v1_analytics_cash_get",
         "parameters": [
           {
@@ -7143,6 +7143,63 @@
                 }
               ],
               "title": "Day"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
             }
           }
         ],
@@ -13300,6 +13357,34 @@
         ],
         "title": "Capability"
       },
+      "CashDayTotal": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "cash_in": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "cash_out": {
+            "$ref": "#/components/schemas/Amount-Output"
+          },
+          "net_cash": {
+            "$ref": "#/components/schemas/Amount-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "cash_in",
+          "cash_out",
+          "net_cash"
+        ],
+        "title": "CashDayTotal",
+        "description": "Le total d'un jour de la période (ADR 0151), mêmes règles que les totaux."
+      },
       "CashDirection": {
         "type": "string",
         "enum": [
@@ -13313,6 +13398,16 @@
             "type": "string",
             "format": "date",
             "title": "Day"
+          },
+          "period_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Period From"
+          },
+          "period_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Period To"
           },
           "cash_in": {
             "$ref": "#/components/schemas/Amount-Output"
@@ -13330,12 +13425,31 @@
             "type": "array",
             "title": "By Method"
           },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CashDayTotal"
+            },
+            "type": "array",
+            "title": "Days"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/CashJournalLine"
             },
             "type": "array",
             "title": "Lines"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_lines": {
+            "type": "integer",
+            "title": "Total Lines"
           },
           "truncated": {
             "type": "boolean",
@@ -13346,15 +13460,21 @@
         "type": "object",
         "required": [
           "day",
+          "period_from",
+          "period_to",
           "cash_in",
           "cash_out",
           "net_cash",
           "by_method",
+          "days",
           "lines",
+          "page",
+          "page_size",
+          "total_lines",
           "truncated"
         ],
         "title": "CashJournal",
-        "description": "Écran 21 « Entrées et sorties » d'un jour."
+        "description": "Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151)."
       },
       "CashJournalLine": {
         "properties": {

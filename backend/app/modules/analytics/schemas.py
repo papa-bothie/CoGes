@@ -627,8 +627,8 @@ class CashMethodTotal(BaseModel):
     net: Amount
 
 
-class CashJournal(BaseModel):
-    """Écran 21 « Entrées et sorties » d'un jour."""
+class CashDayTotal(BaseModel):
+    """Le total d'un jour de la période (ADR 0151), mêmes règles que les totaux."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -636,9 +636,30 @@ class CashJournal(BaseModel):
     cash_in: Amount
     cash_out: Amount
     net_cash: Amount
+
+
+class CashJournal(BaseModel):
+    """Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Premier jour de la période (le jour demandé pour l'ancien `?day=`).
+    day: date
+    period_from: date
+    period_to: date
+    cash_in: Amount
+    cash_out: Amount
+    net_cash: Amount
     by_method: list[CashMethodTotal]
+    #: Les jours qui ont bougé, du plus récent au plus ancien.
+    days: list[CashDayTotal]
+    #: Une page de lignes, de la plus récente à la plus ancienne.
     lines: list[CashJournalLine]
-    #: Vrai si la journée compte plus de lignes que la limite servie.
+    page: int
+    page_size: int
+    #: Toutes les lignes de la période, toutes pages comprises.
+    total_lines: int
+    #: Vrai s'il reste des lignes après cette page.
     truncated: bool
 
 

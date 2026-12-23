@@ -2308,7 +2308,10 @@ export interface paths {
     };
     /**
      * Cash Journal
-     * @description Écran 21 « Entrées et sorties » d'un jour (aujourd'hui par défaut).
+     * @description Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151).
+     *
+     *     `from`/`to` (31 jours au plus) ou l'ancien `day` ; aujourd'hui par défaut. Totaux et
+     *     totaux par jour sur toute la période, lignes par pages.
      *
      *     `analytics:read` comme l'écran 17 : la caisse nomme les dépenses, que le vendeur
      *     ne lit pas.
@@ -4704,13 +4707,11 @@ export interface components {
       /** Label */
       label: string;
     };
-    /** @enum {string} */
-    CashDirection: "inflow" | "outflow";
     /**
-     * CashJournal
-     * @description Écran 21 « Entrées et sorties » d'un jour.
+     * CashDayTotal
+     * @description Le total d'un jour de la période (ADR 0151), mêmes règles que les totaux.
      */
-    CashJournal: {
+    CashDayTotal: {
       /**
        * Day
        * Format: date
@@ -4719,10 +4720,44 @@ export interface components {
       cash_in: components["schemas"]["Amount-Output"];
       cash_out: components["schemas"]["Amount-Output"];
       net_cash: components["schemas"]["Amount-Output"];
+    };
+    /** @enum {string} */
+    CashDirection: "inflow" | "outflow";
+    /**
+     * CashJournal
+     * @description Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151).
+     */
+    CashJournal: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /**
+       * Period From
+       * Format: date
+       */
+      period_from: string;
+      /**
+       * Period To
+       * Format: date
+       */
+      period_to: string;
+      cash_in: components["schemas"]["Amount-Output"];
+      cash_out: components["schemas"]["Amount-Output"];
+      net_cash: components["schemas"]["Amount-Output"];
       /** By Method */
       by_method: components["schemas"]["CashMethodTotal"][];
+      /** Days */
+      days: components["schemas"]["CashDayTotal"][];
       /** Lines */
       lines: components["schemas"]["CashJournalLine"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total Lines */
+      total_lines: number;
       /** Truncated */
       truncated: boolean;
     };
@@ -15637,6 +15672,10 @@ export interface operations {
     parameters: {
       query?: {
         day?: string | null;
+        from?: string | null;
+        to?: string | null;
+        page?: number;
+        page_size?: number;
       };
       header?: never;
       path?: never;

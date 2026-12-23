@@ -393,8 +393,22 @@ class PaymentRepository(TenantRepository[Payment]):
         )
         return self.session.execute(stmt).all()
 
+    def count_journal(self, *, period_from: datetime, period_to: datetime) -> int:
+        """Nombre de lignes du journal de la période (mêmes lignes que `journal`)."""
+        stmt = (
+            select(func.count())
+            .select_from(Payment)
+            .where(
+                Payment.company_id == self.ctx.company_id,
+                Payment.method != OFFSET_METHOD,
+                Payment.paid_at >= period_from,
+                Payment.paid_at <= period_to,
+            )
+        )
+        return int(self.session.execute(stmt).scalar_one())
+
     def journal(
-        self, *, period_from: datetime, period_to: datetime, limit: int
+        self, *, period_from: datetime, period_to: datetime, limit: int, offset: int = 0
     ) -> Sequence[Payment]:
         """Mouvements de caisse de la période, le plus récent d'abord (écran 21).
 
@@ -412,6 +426,7 @@ class PaymentRepository(TenantRepository[Payment]):
             )
             .order_by(Payment.paid_at.desc(), Payment.created_at.desc(), Payment.id.desc())
             .limit(limit)
+            .offset(offset)
         )
         return self.session.execute(stmt).scalars().all()
 

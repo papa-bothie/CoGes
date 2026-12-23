@@ -1965,6 +1965,15 @@ def open_debts(session: Session, ctx: TenantContext) -> list[OpenDebt]:
     ]
 
 
+def cash_journal_count(
+    session: Session, ctx: TenantContext, *, period_from: datetime, period_to: datetime
+) -> int:
+    """Nombre de lignes du journal de caisse de la période (écran 21, par pages)."""
+    return PaymentRepository(session, ctx).count_journal(
+        period_from=period_from, period_to=period_to
+    )
+
+
 def daily_cash(
     session: Session,
     ctx: TenantContext,
@@ -2199,10 +2208,13 @@ def cash_journal(
     period_from: datetime,
     period_to: datetime,
     limit: int,
+    offset: int = 0,
 ) -> list[CashLine]:
     """Mouvements de la période, annulés et annulations compris, le plus récent d'abord."""
     repository = PaymentRepository(session, ctx)
-    payments = list(repository.journal(period_from=period_from, period_to=period_to, limit=limit))
+    payments = list(
+        repository.journal(period_from=period_from, period_to=period_to, limit=limit, offset=offset)
+    )
     cancelled = {
         reversal.reversal_of_payment_id
         for reversal in repository.reversals_for([p.id for p in payments])

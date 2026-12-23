@@ -98,8 +98,15 @@ def money_overview(
 def cash_journal(
     tenant: Annotated[TenantSession, Depends(require_permission("analytics:read"))],
     day: Annotated[date | None, Query()] = None,
+    period_from: Annotated[date | None, Query(alias="from")] = None,
+    period_to: Annotated[date | None, Query(alias="to")] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = service.CASH_JOURNAL_PAGE,
 ) -> CashJournal:
-    """Écran 21 « Entrées et sorties » d'un jour (aujourd'hui par défaut).
+    """Écran 21 « Entrées et sorties » d'un jour, d'une semaine ou d'un mois (ADR 0151).
+
+    `from`/`to` (31 jours au plus) ou l'ancien `day` ; aujourd'hui par défaut. Totaux et
+    totaux par jour sur toute la période, lignes par pages.
 
     `analytics:read` comme l'écran 17 : la caisse nomme les dépenses, que le vendeur
     ne lit pas.
@@ -107,7 +114,15 @@ def cash_journal(
     Les paiements annulés et leurs annulations sont listés, jamais comptés : rien ne
     s'efface (ADR 0038). Les compensations, qui ne touchent pas la caisse, sont écartées.
     """
-    return service.cash_journal(tenant.session, tenant.ctx, day=day)
+    return service.cash_journal(
+        tenant.session,
+        tenant.ctx,
+        day=day,
+        period_from=period_from,
+        period_to=period_to,
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/expenses-summary", response_model=ExpensesSummary)

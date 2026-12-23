@@ -86,11 +86,16 @@ export function PdfExport({
   kind,
   rubrique = "argent",
   location,
+  period: fixed,
+  periodLabel,
 }: {
   kind: PdfKind;
   rubrique?: Rubrique;
   /** L'état du stock d'un lieu (ADR 0149). */
   location?: StockPlace;
+  /** La période de l'écran (« Entrées et sorties », ADR 0151) : pas de choix à refaire. */
+  period?: PdfPeriod;
+  periodLabel?: string;
 }) {
   const allowed = usePermission(PDF_EXPORTS[kind]);
   const { timeZone } = useCompanyLocale();
@@ -133,6 +138,10 @@ export function PdfExport({
 
   const submit = (queue = viaQueue) => {
     if (undated) return run.mutate({ period: null, queue });
+    if (fixed) {
+      setQueued(false);
+      return run.mutate({ period: fixed, queue });
+    }
     const period = pdfPeriod(choice, todayIn(timeZone), custom);
     if (!period) return setError(t.invalidPeriod);
     setQueued(false);
@@ -153,10 +162,11 @@ export function PdfExport({
     </>
   );
 
-  if (undated) {
+  if (undated || fixed) {
     return (
       <div className="flex flex-col gap-1.5">
-        <SecondaryAction onClick={() => submit(false)} disabled={run.isPending}>
+        {fixed && periodLabel && <span className="text-encre-2">{t.forPeriod(periodLabel)}</span>}
+        <SecondaryAction onClick={() => submit(fixed ? viaQueue : false)} disabled={run.isPending}>
           {run.isPending && !viaQueue ? (
             <Loader2 className="size-5 animate-spin" aria-hidden />
           ) : (
@@ -244,9 +254,14 @@ export function PdfExport({
 export function AccountantExports({
   kinds,
   rubrique = "argent",
+  period,
+  periodLabel,
 }: {
   kinds: readonly PdfKind[];
   rubrique?: Rubrique;
+  /** La période montrée par l'écran : les documents datés la suivent (ADR 0151). */
+  period?: PdfPeriod;
+  periodLabel?: string;
 }) {
   const { data } = useMe();
   const visible = kinds.filter((kind) => can(data?.permissions, PDF_EXPORTS[kind]));
@@ -261,7 +276,12 @@ export function AccountantExports({
           ) : (
             <div key={kind} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
               <span className="text-encre-2">{t.titles[kind]}</span>
-              <PdfExport kind={kind} rubrique={rubrique} />
+              <PdfExport
+                kind={kind}
+                rubrique={rubrique}
+                period={period}
+                periodLabel={periodLabel}
+              />
             </div>
           ),
         )}

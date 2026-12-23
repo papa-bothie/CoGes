@@ -35,8 +35,8 @@ test("la caisse ouverte depuis Conseils y ramène, même après avoir changé de
 }) => {
   await login(page);
   await page.goto("/finance/cash?from=%2Finsights");
-  await page.getByRole("button", { name: "Hier", exact: true }).click();
-  await expect(page).toHaveURL(/day=.*from=%2Finsights|from=%2Finsights.*day=/);
+  await page.getByRole("button", { name: "Jour d'avant", exact: true }).click();
+  await expect(page).toHaveURL(/date=.*from=%2Finsights|from=%2Finsights.*date=/);
   await page.getByRole("link", { name: "Conseils", exact: true }).last().click();
   await expect(page).toHaveURL(/\/insights$/);
 });

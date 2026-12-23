@@ -748,6 +748,8 @@ export const labels = {
   },
   /** Exports PDF pour le comptable (prompt 35, bloc X, ADR 0114). */
   pdfExport: {
+    /** Le document suit la période de l'écran (« Entrées et sorties », ADR 0151). */
+    forPeriod: (period: string) => `Période : ${period}`,
     button: "Exporter en PDF",
     period: "Quelle période ?",
     choices: {
@@ -2802,10 +2804,15 @@ export const labels = {
     },
     cash: {
       title: "Entrées et sorties",
-      today: "Aujourd'hui",
-      yesterday: "Hier",
-      chooseDay: "Choisir un jour",
-      day: "Jour",
+      periodGroup: "Période",
+      periods: { day: "Jour", week: "Semaine", month: "Mois" },
+      previous: { day: "Jour d'avant", week: "Semaine d'avant", month: "Mois d'avant" },
+      next: { day: "Jour d'après", week: "Semaine d'après", month: "Mois d'après" },
+      chooseDate: "Choisir une date",
+      date: "Date",
+      dayTotal: (cashIn: string, cashOut: string) => `Entré ${cashIn} · Sorti ${cashOut}`,
+      listOf: (day: string) => `Entrées et sorties : ${day}`,
+      emptyPeriod: "Aucune entrée ni sortie sur cette période.",
       in: "Entré",
       out: "Sorti",
       difference: "Différence",
@@ -2831,7 +2838,6 @@ export const labels = {
       footer:
         "Annuler ne supprime rien : une ligne inverse est ajoutée et l'historique reste visible.",
       empty: "Aucune entrée ni sortie ce jour-là.",
-      truncated: "Seules les 500 dernières lignes de la journée sont affichées.",
       more: (count: number) => `Voir ${count} ligne${count > 1 ? "s" : ""} de plus`,
       cancelledToast: "Ligne annulée : une ligne inverse a été ajoutée.",
       list: "Entrées et sorties du jour",
