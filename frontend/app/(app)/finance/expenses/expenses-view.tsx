@@ -71,7 +71,10 @@ export function ExpensesView() {
       </div>
 
       <div className="flex flex-wrap items-start gap-5">
-        <KitCard title={t.newExpense} className="flex min-w-0 flex-[3_1_460px] flex-col">
+        <KitCard
+          title={t.newExpense}
+          className="flex w-full min-w-0 flex-col max-sm:p-4 sm:max-w-[560px] sm:flex-[1_1_460px]"
+        >
           <ExpenseForm withDraft />
           <div className="mt-4 flex flex-wrap gap-x-5">
             <Can permission="expenses:create">
@@ -81,7 +84,7 @@ export function ExpensesView() {
           </div>
         </KitCard>
 
-        <KitCard title={t.byType} className="flex min-w-0 flex-[2_1_340px] flex-col">
+        <KitCard title={t.byType} className="flex min-w-0 flex-[1_1_340px] flex-col">
           {summary.isError ? (
             <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
           ) : !summary.data ? (

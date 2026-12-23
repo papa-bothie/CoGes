@@ -40,9 +40,11 @@ test("une dépense avec sa note, puis la suivante sans retaper le type", async (
 
   await pickExpenseType(page, category.name);
   await expect(page.getByText("Tapez le montant.")).toBeVisible();
-  for (const key of ["1", "5", "000"]) {
-    await page.getByRole("button", { name: key, exact: true }).click();
-  }
+  // À 360 px, pas de pavé : le champ ouvre le clavier numérique du téléphone.
+  await expect(page.getByRole("group", { name: "Pavé numérique" })).toBeHidden();
+  const amount = page.getByRole("textbox", { name: "Combien ?" });
+  await expect(amount).toHaveAttribute("inputmode", "numeric");
+  await amount.fill("15000");
   await page.getByRole("button", { name: "Wave", exact: true }).click();
   const note = page.getByRole("textbox", { name: "Note (facultatif)" });
   await note.fill(`Facture novembre ${marker}`);

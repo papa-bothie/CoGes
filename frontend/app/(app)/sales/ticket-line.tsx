@@ -3,7 +3,7 @@
 import { Pencil, X } from "lucide-react";
 import { useState } from "react";
 
-import { AmountField, cleanAmount, NumericPad } from "@/components/kit/amount-field";
+import { AmountField, cleanAmount } from "@/components/kit/amount-field";
 import { Chip } from "@/components/kit/chip";
 import { cleanQuantity } from "@/components/kit/quantity-stepper";
 import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
@@ -291,13 +291,6 @@ function PriceEditor({
           setGiftAsked(false);
         }}
         hint={t.usualPrice(formatAmount(usual, currency))}
-      />
-      <NumericPad
-        value={price}
-        onChange={(value) => {
-          setPrice(value);
-          setGiftAsked(false);
-        }}
       />
       <div className="space-y-2">
         <div className="text-libelle">{t.priceReason}</div>
