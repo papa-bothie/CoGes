@@ -1,7 +1,8 @@
 """Acceptation des textes légaux (prompt 36, ADR 0117).
 
-* un compte qui n'a pas accepté la version courante ne joint que `/auth/me` et
+* un **gérant** qui n'a pas accepté la version courante ne joint que `/auth/me` et
   `/auth/legal-acceptance`, comme un mot de passe provisoire (ADR 0074) ;
+* un employé (vendeur, comptable, rôle sur mesure) n'est jamais bloqué (ADR 0153) ;
 * le mot de passe provisoire passe d'abord, l'acceptation ensuite ;
 * la version enregistrée est celle du serveur, pour la personne connectée seulement ;
 * l'acceptation est un audit critique, écrit une fois ;
@@ -25,7 +26,6 @@ from tests.conftest import (
     TEST_PASSWORD,
     DemoCompany,
     _create_demo_company,
-    accept_legal,
     auth_headers,
     login_token,
     role_id,
@@ -143,37 +143,104 @@ def test_the_version_recorded_is_the_servers_and_audited_once(api_client: TestCl
     assert any("a accepté les conditions" in str(item) for item in history["items"]), history
 
 
-def test_one_accepts_for_oneself_only(api_client: TestClient) -> None:
-    company = _company()
-    manager = _raw_login(api_client, company)
-    accept_legal(api_client, manager)
-    email = f"vendeur-{uuid4().hex[:6]}@{company.slug}.example.com"
-    created = api_client.post(
+def _staff(client: TestClient, manager: str, company: DemoCompany, role: str) -> tuple[UUID, str]:
+    """Un compte de ce rôle, créé par le gérant : son identifiant et son e-mail."""
+    email = f"{role}-{uuid4().hex[:6]}@{company.slug}.example.com"
+    created = client.post(
         "/api/v1/users",
         headers=auth_headers(manager),
         json={
             "email": email,
-            "full_name": "Vendeur",
+            "full_name": f"Compte {role}",
             "password": TEST_PASSWORD,
-            "role_ids": [role_id(api_client, manager, "vendeur")],
+            "role_ids": [role_id(client, manager, role)],
         },
     )
     assert created.status_code == 201, created.text
-    seller_id = UUID(created.json()["id"])
+    return UUID(created.json()["id"]), email
 
-    # Le gérant a accepté : son compte vendeur reste à accepter.
-    assert _acceptance(company.company_id, seller_id) == (None, None)
-    seller = _raw_login(api_client, company, email)
-    blocked = api_client.get("/api/v1/products", headers=auth_headers(seller))
+
+def _accepted_an_old_version(company_id: UUID, user_id: UUID) -> None:
+    with tenant_transaction(TenantContext.bootstrap(company_id)) as session:
+        session.execute(
+            text(
+                "UPDATE users SET legal_accepted_version = '2026-12-01', "
+                "legal_accepted_at = now() WHERE id = :id"
+            ),
+            {"id": user_id},
+        )
+
+
+def test_one_accepts_for_oneself_only(api_client: TestClient) -> None:
+    company = _company()
+    manager = login_token(api_client, company)
+    second_id, email = _staff(api_client, manager, company, "gerant")
+
+    # Le premier gérant a accepté : le second reste à accepter.
+    assert _acceptance(company.company_id, second_id) == (None, None)
+    second = _raw_login(api_client, company, email)
+    blocked = api_client.get("/api/v1/products", headers=auth_headers(second))
     assert blocked.json()["error"]["code"] == "legal_acceptance_required"
 
-    # Le gérant rejoue l'acceptation : la sienne, déjà faite, rien pour le vendeur.
+    # Le premier rejoue l'acceptation : la sienne, déjà faite, rien pour le second.
     assert api_client.post(ACCEPT, headers=auth_headers(manager), json={}).status_code == 204
-    assert _acceptance(company.company_id, seller_id) == (None, None)
+    assert _acceptance(company.company_id, second_id) == (None, None)
 
-    assert api_client.post(ACCEPT, headers=auth_headers(seller), json={}).status_code == 204
-    assert _acceptance(company.company_id, seller_id)[0] == LEGAL_VERSION
-    assert _audits(company.company_id, seller_id)[0]["actor"] == seller_id
+    assert api_client.post(ACCEPT, headers=auth_headers(second), json={}).status_code == 204
+    assert _acceptance(company.company_id, second_id)[0] == LEGAL_VERSION
+    assert _audits(company.company_id, second_id)[0]["actor"] == second_id
+
+
+def test_version_1_1_asks_the_manager_who_accepted_the_old_one(api_client: TestClient) -> None:
+    company = _company()
+    _accepted_an_old_version(company.company_id, company.manager_id)
+    token = _raw_login(api_client, company)
+
+    blocked = api_client.get("/api/v1/products", headers=auth_headers(token))
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "legal_acceptance_required"
+    me = api_client.get(ME, headers=auth_headers(token)).json()["user"]
+    assert (me["must_accept_legal"], me["legal_accepted_version"]) == (True, "2026-12-01")
+
+    assert api_client.post(ACCEPT, headers=auth_headers(token), json={}).status_code == 204
+    assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
+    audit = _audits(company.company_id, company.manager_id)[-1]["diff"]
+    assert audit["before"] == {"legal_accepted_version": "2026-12-01"}
+    assert audit["after"]["legal_accepted_version"] == LEGAL_VERSION
+
+
+@pytest.mark.parametrize("role", ["vendeur", "comptable"])
+@pytest.mark.parametrize("old_version", [False, True])
+def test_staff_is_never_blocked(api_client: TestClient, role: str, old_version: bool) -> None:
+    """Jamais rien accepté, ou seulement l'ancienne version : un employé travaille (ADR 0153)."""
+    company = _company()
+    manager = login_token(api_client, company)
+    user_id, email = _staff(api_client, manager, company, role)
+    if old_version:
+        _accepted_an_old_version(company.company_id, user_id)
+
+    token = _raw_login(api_client, company, email)
+    assert api_client.get("/api/v1/sales", headers=auth_headers(token)).status_code == 200
+    me = api_client.get(ME, headers=auth_headers(token)).json()["user"]
+    assert me["must_accept_legal"] is False
+    # Rien n'est écrit à sa place.
+    expected = "2026-12-01" if old_version else None
+    assert _acceptance(company.company_id, user_id)[0] == expected
+
+
+def test_staff_who_becomes_manager_must_accept(api_client: TestClient) -> None:
+    company = _company()
+    manager = login_token(api_client, company)
+    user_id, email = _staff(api_client, manager, company, "vendeur")
+    given = api_client.post(
+        f"/api/v1/users/{user_id}/roles",
+        headers=auth_headers(manager),
+        json={"role_id": str(role_id(api_client, manager, "gerant"))},
+    )
+    assert given.status_code in (200, 204), given.text
+    token = _raw_login(api_client, company, email)
+    blocked = api_client.get("/api/v1/sales", headers=auth_headers(token))
+    assert blocked.json()["error"]["code"] == "legal_acceptance_required"
 
 
 def test_temporary_password_first_then_acceptance(api_client: TestClient) -> None:
@@ -185,7 +252,7 @@ def test_temporary_password_first_then_acceptance(api_client: TestClient) -> Non
         json={
             "phone": "77 444 55 66",
             "full_name": "Awa",
-            "role_ids": [role_id(api_client, manager, "vendeur")],
+            "role_ids": [role_id(api_client, manager, "gerant")],
         },
     ).json()
     temporary = created["temporary_password"]
@@ -213,7 +280,7 @@ def test_temporary_password_first_then_acceptance(api_client: TestClient) -> Non
     assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
 
 
-def test_a_new_version_asks_everyone_again(
+def test_a_new_version_asks_the_manager_again(
     api_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     company = _company()

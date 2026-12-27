@@ -219,7 +219,7 @@ class PasswordChangeRequiredError(CogesError):
 
 
 class LegalAcceptanceRequiredError(CogesError):
-    """Le compte n'a pas accepté la version courante des textes légaux (ADR 0117).
+    """Le gérant n'a pas accepté la version courante des textes légaux (ADR 0117, 0153).
 
     Même mécanique que le mot de passe provisoire (ADR 0074) : tant que c'est le cas,
     seules l'identité (`/auth/me`) et l'acceptation (`/auth/legal-acceptance`) répondent.

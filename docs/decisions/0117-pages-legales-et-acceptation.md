@@ -117,3 +117,7 @@ Décision du propriétaire : les textes ne se lisent qu'au moment de les accepte
   - les pages elles-mêmes, publiques et indexables, avec leurs liens croisés (`LegalLinks`
     n'est plus employé que là) ;
   - l'acceptation tracée, la barrière et la version, inchangées.
+
+## Amendement du 2026-12-27 : le gérant seul (ADR 0153)
+La barrière et `must_accept_legal` ne visent plus que le gérant. Un employé n'est jamais bloqué,
+même s'il n'a jamais rien accepté.

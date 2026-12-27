@@ -54,7 +54,5 @@ comptent en centaines.
 
 ## 6. Données personnelles
 
-Cloudinary est un **sous-traitant** : il héberge des images de la boutique. Le citer dans
-la politique de confidentialité (`frontend/content/legal/confidentialite.md`) ; changer ce
-texte change sa version et redemande l'acceptation à chacun
-(`docs/runbooks/textes-legaux.md`).
+Cloudinary est un **sous-traitant** : il héberge des images de la boutique, aux États-Unis.
+La politique de confidentialité le cite depuis la version 1.1 (ADR 0153).

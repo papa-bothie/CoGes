@@ -3,7 +3,8 @@
 Conditions générales d'utilisation et de vente et politique de confidentialité (ADR 0117).
 Les textes vivent dans `frontend/content/legal/` ; le serveur garde leur version dans
 `backend/app/core/legal.py` (`LEGAL_VERSION`). Une nouvelle version redemande
-l'acceptation à **tous les comptes** dès leur requête suivante.
+l'acceptation à **chaque gérant** dès sa requête suivante ; les employés ne sont jamais
+bloqués (ADR 0153).
 
 ## Étapes
 
@@ -17,16 +18,20 @@ l'acceptation à **tous les comptes** dès leur requête suivante.
 4. **Changer `LEGAL_VERSION`** dans `backend/app/core/legal.py` : la **plus récente** des
    deux dates. `tests/unit/test_legal_version.py` échoue tant que ce n'est pas fait.
    Le même test refuse un crochet oublié (« [à définir] », « [à confirmer] », « [date …] »).
-5. **Vérifier en local** :
+   Changer un prix, une durée ou une offre : le tableau de l'article 6 doit suivre
+   `frontend/content/offres.json`, le même fichier de tests compare les deux.
+5. **Dire ce qui change** en une phrase : `labels.legal.acceptance.changes`
+   (`frontend/lib/labels.ts`), montrée au gérant qui avait accepté une autre version.
+6. **Vérifier en local** :
    - `make test` (ou au moins `uv run --directory backend pytest tests/unit/test_legal_version.py`) ;
    - `make front-check` : le build échoue si le texte contient un élément Markdown non pris
      en charge (citation, titre de niveau 4…). Il faut alors simplifier le texte, ou ajouter
      l'élément au rendu (`frontend/components/legal/legal-markdown.tsx`) ;
    - `make front-dev`, puis ouvrir `/conditions` et `/confidentialite` (date en tête,
      tableaux lisibles à 360 px).
-6. **Ouvrir une PR**, la faire relire (le texte juridique doit être celui du document),
+7. **Ouvrir une PR**, la faire relire (le texte juridique doit être celui du document),
    fusionner.
-7. **Déployer** : Actions → « Déployer » → production, puis sur le VPS
+8. **Déployer** : Actions → « Déployer » → production, puis sur le VPS
    `sudo -u deploy /opt/coges/deploy.sh production vX.Y.Z`. Aucune migration n'est
    nécessaire.
 
@@ -34,12 +39,19 @@ l'acceptation à **tous les comptes** dès leur requête suivante.
 
 - Les pages publiques montrent la nouvelle version tout de suite : elles sont rendues au
   build et le service worker ne garde aucune page.
-- À sa requête suivante, chaque compte reçoit 409 `legal_acceptance_required` : le front
+- À sa requête suivante, chaque gérant reçoit 409 `legal_acceptance_required` : le front
   ouvre « Avant de continuer ». Une fois la case cochée, la version et l'heure sont
   enregistrées sur `users` (`legal_accepted_version`, `legal_accepted_at`) avec une ligne
   d'audit critique.
 - Les conditions (article 15) promettent un préavis de 30 jours : annoncer la nouvelle
   version dans l'application **avant** de la publier ainsi.
+
+## Un client demande la suppression de ses données
+
+Les conditions (articles 8 et 9) promettent une conservation d'au moins 30 jours, puis une
+suppression **à la demande du client**. Aucun outil ne le fait : c'est un geste manuel, à
+préparer avant la première demande (base Neon, photos chez Cloudinary ; les sauvegardes
+s'effacent seules en 12 mois environ).
 
 ## Vérifier qui a accepté
 

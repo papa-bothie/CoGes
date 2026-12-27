@@ -139,9 +139,10 @@ def get_tenant_session(
         if row.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
             raise PasswordChangeRequiredError()
         # Textes légaux (ADR 0117), après le mot de passe : la même barrière, relue à chaque
-        # requête, si bien qu'une nouvelle version s'impose dès la requête suivante.
+        # requête, si bien qu'une nouvelle version s'impose dès la requête suivante. Pour le
+        # gérant seulement (ADR 0153) : un employé n'est jamais bloqué.
         if (
-            legal.acceptance_required(row.legal_accepted_version)
+            legal.acceptance_required(row.legal_accepted_version, row.permissions)
             and not row.must_change_password
             and request.url.path not in legal.LEGAL_ACCEPTANCE_PATHS
         ):
