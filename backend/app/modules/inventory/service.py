@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
@@ -459,6 +459,29 @@ def _place_view(
     return _PlaceView(store_qty, reserve_qty, reserve_qty > 0 and store_qty <= threshold)
 
 
+def split_value(total: Decimal, reserve: Decimal) -> tuple[Decimal, Decimal]:
+    """Une valeur totale partagée entre la boutique et le dépôt (ADR 0155).
+
+    Le total ne bouge pas. Le dépôt est arrondi au franc, la boutique prend le reste :
+    la somme est exacte au centime, et le reste encore une fois chaque chiffre arrondi au
+    franc par l'écran ou un PDF (retirer un nombre entier ne change pas l'arrondi). Un
+    lieu vide vaut 0 et l'autre garde le total tel quel ; aucune valeur n'est négative.
+    """
+    if reserve not in (0, total):
+        reserve = min(money.amount(reserve.quantize(Decimal(1), rounding=ROUND_HALF_UP)), total)
+    return total - reserve, reserve
+
+
+def _reserve_value(row: _StockRow, view: _PlaceView | None) -> Decimal:
+    """Ce que vaut la part du dépôt, au centime : sa quantité × le coût moyen de l'article.
+    Tout l'article quand la boutique est vide."""
+    if view is None:
+        return Decimal("0")
+    if view.store_qty == 0:
+        return row.stock_value
+    return min(money.amount(view.reserve_qty * row.avg_cost), row.stock_value)
+
+
 def _place_status(view: _PlaceView, location: str, summary: ProductSummary) -> str:
     """État d'un article **dans un lieu** (ADR 0148, amendement du 17 décembre) : au
     Magasin, contre le seuil magasin, sinon celui de l'article ; dans la Réserve, vide ou
@@ -644,6 +667,9 @@ def _place_fields(
     if view is None:
         return {}
     fields: dict[str, Any] = {"to_move": view.to_move}
+    if not row.cost_pending:
+        store_value, reserve_value = split_value(row.stock_value, _reserve_value(row, view))
+        fields |= {"store_value": store_value, "reserve_value": reserve_value}
     if location is not None:
         place_qty = view.store_qty if location == STORE else view.reserve_qty
         # Le niveau du lieu, rapporté au même plus haut des 90 jours que le total.
@@ -726,7 +752,8 @@ def stock_summary(
 
     Avec `location`, le résumé du lieu (ADR 0148, amendement du 17 décembre) : ses
     articles, sa quantité, et sa valeur, quantité du lieu × coût moyen de l'article (un
-    seul coût moyen par article).
+    seul coût moyen par article). Avec un dépôt, les valeurs des deux lieux accompagnent
+    toujours le total, dans la même réponse (`split_value`, ADR 0155).
     """
     rows, summaries = _stock_rows(session, ctx, None)
     live = [(row, summaries[row.product_id]) for row in rows if row.product_id in summaries]
@@ -737,17 +764,31 @@ def stock_summary(
         if places is None
         else sum(1 for view in views.values() if view is not None and view.to_move)
     )
+    priced = [row for row, _ in live if not row.cost_pending]
+    pending = [views[row.product_id] for row, _ in live if row.cost_pending]
+    total = money.amount(sum((row.stock_value for row in priced), Decimal("0")))
+    by_place: dict[str, Any] = {}
+    if places is not None:
+        reserve = sum((_reserve_value(row, views[row.product_id]) for row in priced), Decimal("0"))
+        store_value, reserve_value = split_value(total, reserve)
+        by_place = {
+            "store_value": store_value,
+            "reserve_value": reserve_value,
+            "store_incomplete_count": sum(1 for v in pending if v is None or v.store_qty > 0),
+            "reserve_incomplete_count": sum(
+                1 for v in pending if v is not None and v.reserve_qty > 0
+            ),
+        }
     if location is None:
         states = [_row_status(row, summary) for row, summary in live]
         return StockSummary(
             product_count=len(live),
-            stock_value=money.amount(
-                sum((row.stock_value for row, _ in live if not row.cost_pending), Decimal("0"))
-            ),
-            incomplete_count=sum(1 for row, _ in live if row.cost_pending),
+            stock_value=total,
+            incomplete_count=len(pending),
             low_count=states.count("low"),
             out_count=states.count("out"),
             to_move_count=to_move_count,
+            **by_place,
         )
     shown: list[tuple[_StockRow, ProductSummary, _PlaceView | None]] = []
     for row, summary in live:
@@ -766,17 +807,14 @@ def stock_summary(
 
     return StockSummary(
         product_count=sum(1 for _, _, view in shown if qty_at(view) > 0),
-        stock_value=money.amount(
-            sum(
-                (qty_at(view) * row.avg_cost for row, _, view in shown if not row.cost_pending),
-                Decimal("0"),
-            )
-        ),
+        # Sans dépôt, tout le stock est en boutique.
+        stock_value=by_place.get(f"{location}_value", total if location == STORE else Decimal("0")),
         incomplete_count=sum(1 for row, _, view in shown if row.cost_pending and qty_at(view) > 0),
         low_count=place_states.count("low"),
         out_count=place_states.count("out"),
         to_move_count=to_move_count,
         place_qty=sum((qty_at(view) for _, _, view in shown), Decimal("0")),
+        **by_place,
     )
 
 

@@ -22,7 +22,7 @@ from app.core.costs import MARK
 from app.main import app
 
 #: Noms qui évoquent un coût ou une marge.
-COSTLY = re.compile(r"cost|margin|cogs|stock_value|avg_ecart|gain|profit|purchase")
+COSTLY = re.compile(r"cost|margin|cogs|(stock|store|reserve)_value|avg_ecart|gain|profit|purchase")
 
 #: Chiffres globaux, laissés à leur droit d'aujourd'hui (`analytics:read`) : ils ne portent
 #: sur aucun article (décision 1 du propriétaire, ADR 0137).

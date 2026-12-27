@@ -114,7 +114,9 @@ test("le gérant Business active le dépôt depuis le Stock et les réglages", a
 
   await page.goto("/products");
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Dépôt : 0 article, ouvrir$/ })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^Dépôt : 0 article, 0 unité, ouvrir$/ }),
+  ).toBeVisible();
   await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Transférer" })).toBeVisible();
 });
@@ -226,7 +228,7 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({
-      path: `../docs/design/captures/prompt-49/${scheme}/stock-pro.png`,
+      path: `../docs/design/captures/prompt-53/${scheme}/stock-pro.png`,
       fullPage: false,
     });
   }
@@ -275,7 +277,7 @@ for (const scheme of ["light", "dark"] as const) {
       stdio: "inherit",
     });
     const client = await ensureReserve(request, DEPOT);
-    const dir = `../docs/design/captures/prompt-49/${scheme}`;
+    const dir = `../docs/design/captures/prompt-53/${scheme}`;
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 360, height: 800 });
     await login(page, DEPOT);
@@ -299,17 +301,23 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/products");
     await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
-    const card = page.getByRole("link", { name: "Dépôt : 2 articles, 1 à sortir, ouvrir" });
+    const card = page.getByRole("link", {
+      name: /^Dépôt : 2 articles, 36 unités, valeur .+, 1 à sortir, ouvrir$/,
+    });
     await expect(card).toBeVisible();
-    await expect(card.getByText("2 art.")).toBeVisible();
-    await expect(card).not.toContainText("Valeur");
-    // Petite, sur la ligne de « Nouvel article », à sa droite et de sa hauteur (point 7.6).
-    const cardBox = (await card.boundingBox())!;
-    const newBox = (await page.getByRole("link", { name: "Nouvel article" }).boundingBox())!;
-    expect(Math.abs(cardBox.y - newBox.y)).toBeLessThan(2);
-    expect(cardBox.x).toBeGreaterThan(newBox.x + newBox.width);
-    expect(Math.abs(cardBox.height - newBox.height)).toBeLessThan(2);
-    expect(cardBox.height).toBeGreaterThanOrEqual(44);
+    await expect(card).toContainText("2 articles · 36 unités");
+    await expect(card).toContainText("Valeur");
+    expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // La valeur par lieu (ADR 0155) : les trois chiffres l'un sous l'autre, et ils tombent juste.
+    const values = page.locator("dl[aria-labelledby=stock-values]");
+    const figures = await values.locator("dd").allInnerTexts();
+    const [store, depot, total] = figures.map((text) => Number(text.replace(/\D/g, "")));
+    expect(store! + depot!).toBe(total);
+    const rows = await values.locator(":scope > div").all();
+    const tops = await Promise.all(rows.map(async (row) => (await row.boundingBox())!.y));
+    expect(tops).toHaveLength(3);
+    expect(tops[1]).toBeGreaterThan(tops[0]!);
+    expect(tops[2]).toBeGreaterThan(tops[1]!);
     await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
@@ -355,7 +363,12 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("link", { name: new RegExp(rice.name) })).toHaveCount(0);
     await expect(page.getByText(/1 article · 30 unités/)).toBeVisible();
     await page.getByRole("link", { name: "Stock" }).first().click();
-    await expect(page.getByRole("link", { name: "Dépôt : 1 article, ouvrir" })).toBeVisible();
+    // La marchandise est revenue en boutique : le total n'a pas bougé.
+    await expect(values.locator("dd").nth(1)).not.toHaveText(figures[1]!);
+    await expect(values.locator("dd").nth(2)).toHaveText(figures[2]!);
+    await expect(
+      page.getByRole("link", { name: /^Dépôt : 1 article, 30 unités, valeur .+, ouvrir$/ }),
+    ).toBeVisible();
 
     // La fiche d'un article : chaque lieu avec son icône et sa couleur.
     await page.goto(`/products/${oil.id}`);
@@ -363,6 +376,8 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(places.getByText("En boutique 8")).toBeVisible();
     await expect(places.getByText("Au dépôt 30")).toBeVisible();
     await expect(places.getByText("Total 38")).toBeVisible();
+    // Une valeur par lieu et le total, au gérant.
+    await expect(places.getByText(/^·\s.+\sF$/)).toHaveCount(3);
     await noAxeViolation(page);
     await noHorizontalScroll(page);
     await places.scrollIntoViewIfNeeded();

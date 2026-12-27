@@ -221,16 +221,15 @@ describe("Stock : l'écran est la boutique (point 7.1)", () => {
 });
 
 describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
-  it("petite, à côté de « Nouvel article » : « Dépôt », « 1 art. » et la pastille à sortir", async () => {
+  it("à côté de « Nouvel article » : articles, unités, valeur et la pastille à sortir", async () => {
     renderWithClient(<ProductsListView />);
-    const card = await screen.findByRole("link", { name: d.card.name(1, 1) });
+    const card = await screen.findByRole("link", {
+      name: /^Dépôt : 1 article, 30 unités, valeur 420\s000\sF, 1 à sortir, ouvrir$/,
+    });
     expect(card).toHaveAttribute("href", "/inventory/depot");
     expect(card).toHaveClass("bg-depot");
     expect(card).toHaveTextContent(d.card.title);
-    expect(await within(card).findByText(d.card.short(1))).toBeInTheDocument();
-    // Unités et valeur restent sur la page Dépôt.
-    expect(card).not.toHaveTextContent("unités");
-    expect(card).not.toHaveTextContent("Valeur");
+    expect(card).toHaveTextContent(/1 article · 30 unités\s?· Valeur 420\s000\sF/);
     const newArticle = screen.getByRole("link", { name: labels.stockScreens.list.newArticle });
     // Même rangée que « Nouvel article », à sa droite, avant les raccourcis.
     expect(card.parentElement).toBe(newArticle.parentElement);
@@ -252,9 +251,9 @@ describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
           }
         : { items: [], page: 1, page_size: 50, total: 0 }) as never);
     renderWithClient(<ProductsListView />);
-    const card = await screen.findByRole("link", { name: d.card.name(2, 0) });
-    expect(await within(card).findByText(d.card.short(2))).toBeInTheDocument();
-    expect(card.textContent).toBe(`${d.card.title}${d.card.short(2)}`);
+    // Sans le droit de voir les coûts, le serveur n'envoie aucune valeur.
+    const card = await screen.findByRole("link", { name: d.card.name(2, "30", null, 0) });
+    expect(card.textContent).toBe(`${d.card.title}${d.summary(2, "30")}`);
   });
 
   it("Business sans dépôt activé : ni carte, ni étiquette ; la carte d'activation au gérant", async () => {
@@ -320,5 +319,74 @@ describe("Stock d'une boutique Pro (point 5)", () => {
       "href",
       "/inventory/transfer",
     );
+  });
+});
+
+describe("Stock : la valeur par lieu (prompt 53, ADR 0155)", () => {
+  const summaryIs = (over: Record<string, unknown>) =>
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/inventory/stock/summary"
+        ? {
+            product_count: 12,
+            stock_value: "4650000.00",
+            store_value: "1250000.00",
+            reserve_value: "3400000.00",
+            store_incomplete_count: 0,
+            reserve_incomplete_count: 0,
+            incomplete_count: 0,
+            low_count: 0,
+            out_count: 0,
+            to_move_count: 0,
+            place_qty: null,
+            ...over,
+          }
+        : { items: [], page: 1, page_size: 50, total: 0 }) as never);
+
+  it("en boutique, au dépôt et total, tels que le serveur les rend", async () => {
+    // Des chiffres qui ne s'additionnent pas : l'écran n'en recalcule aucun.
+    summaryIs({ stock_value: "7.00" });
+    renderWithClient(<ProductsListView />);
+    const title = await screen.findByText(d.values.title);
+    const list = title.parentElement!;
+    expect(list).toHaveTextContent(
+      /En boutique\s?1\s250\s000\sF\s?Au dépôt\s?3\s400\s000\sF\s?Total\s?7\sF/,
+    );
+    // Les uns sous les autres sur téléphone, en ligne ensuite.
+    expect(list.querySelector("dl")).toHaveClass("flex-col", "sm:flex-row");
+    expect(screen.getByText(d.totalLine(12))).toBeInTheDocument();
+  });
+
+  it("le comptable garde la ligne du total, sans les lieux", async () => {
+    summaryIs({ store_value: null, reserve_value: null });
+    renderWithClient(<ProductsListView />);
+    expect(await screen.findByText(/^4\s650\s000\sF$/)).toBeInTheDocument();
+    expect(screen.queryByText(d.values.title)).toBeNull();
+  });
+
+  it("« Valeur incomplète » dit le lieu concerné", async () => {
+    summaryIs({ incomplete_count: 3, store_incomplete_count: 1, reserve_incomplete_count: 2 });
+    renderWithClient(<ProductsListView />);
+    expect(
+      await screen.findByText(/3 articles sans prix d'achat, dont 2 au dépôt/),
+    ).toBeInTheDocument();
+  });
+
+  it("les autres cas de la phrase, et l'accord des unités", () => {
+    expect(d.noCost(1, 1, 0)).toBe("1 article sans prix d'achat, en boutique");
+    expect(d.noCost(2, 0, 2)).toBe("2 articles sans prix d'achat, au dépôt");
+    expect(d.noCost(1, 1, 1)).toBe("1 article sans prix d'achat, en boutique et au dépôt");
+    expect(d.summary(1, "1")).toBe("1 article · 1 unité");
+    expect(d.summary(3, "1 500")).toBe("3 articles · 1 500 unités");
+  });
+
+  it("sans dépôt, la ligne d'avant", async () => {
+    places = { ...base, reserve: null, hasReserve: false };
+    summaryIs({ store_value: null, reserve_value: null, incomplete_count: 3 });
+    renderWithClient(<ProductsListView />);
+    expect(await screen.findByText(/^4\s650\s000\sF$/)).toBeInTheDocument();
+    expect(screen.queryByText(d.values.title)).toBeNull();
+    expect(
+      screen.getByText((text) => text.includes(labels.purchaseCost.valueIncompleteHint(3))),
+    ).toBeInTheDocument();
   });
 });

@@ -187,6 +187,15 @@ export function ProductsListView() {
   const lines = stock.data?.pages.flatMap((page) => page.items) ?? [];
   const hints = productHints(lines.map((line) => ({ ...line, id: line.product_id })));
   const counts = summary.data;
+  // Avec un dépôt, les trois valeurs d'une même réponse (gérant seul, ADR 0155).
+  const byPlace =
+    atStore && counts?.stock_value && counts.store_value && counts.reserve_value
+      ? ([
+          { key: "store", label: d.inStore, value: counts.store_value },
+          { key: "reserve", label: d.inReserve, value: counts.reserve_value },
+          { key: "total", label: d.values.total, value: counts.stock_value },
+        ] as const)
+      : null;
   const chipCounts = atStore ? storeSummary.data : counts;
   // La valeur totale du stock : au gérant et à qui voit les bénéfices (ADR 0137) ; le vendeur
   // n'a que le nombre d'articles.
@@ -312,7 +321,7 @@ export function ProductsListView() {
               // Avec un dépôt, la ligne dit que c'est le total des deux lieux.
               <>
                 {d.totalLine(counts.product_count)}
-                {counts.stock_value && (
+                {counts.stock_value && !byPlace && (
                   <>
                     {" · "}
                     <span className="font-extrabold numeric text-stock-encre">
@@ -337,12 +346,41 @@ export function ProductsListView() {
               " "
             )}
           </p>
+          {byPlace && (
+            <div className="flex flex-col gap-x-3 text-lg text-muted-foreground sm:flex-row sm:flex-wrap">
+              <p id="stock-values">{d.values.title}</p>
+              <dl
+                aria-labelledby="stock-values"
+                className="flex flex-col gap-x-4 sm:flex-row sm:flex-wrap"
+              >
+                {byPlace.map(({ key, label, value: amount }) => (
+                  <div key={key} className="flex gap-x-1.5">
+                    <dt>{label}</dt>
+                    <dd
+                      className={cn(
+                        "font-extrabold numeric",
+                        key === "total" ? "text-stock-encre" : PLACE_TONE[key].ink,
+                      )}
+                    >
+                      {formatAmount(amount, currency)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           {/* Stock entré sans prix d'achat : la valeur ne le compte pas (ADR 0138). */}
           {counts?.stock_value && counts.incomplete_count > 0 && (
             <p className="text-petit text-stock-encre">
               <span className="font-bold">{labels.purchaseCost.valueIncomplete}</span>
               {" · "}
-              {labels.purchaseCost.valueIncompleteHint(counts.incomplete_count)}
+              {byPlace
+                ? d.noCost(
+                    counts.incomplete_count,
+                    counts.store_incomplete_count ?? 0,
+                    counts.reserve_incomplete_count ?? 0,
+                  )
+                : labels.purchaseCost.valueIncompleteHint(counts.incomplete_count)}
             </p>
           )}
         </div>
@@ -362,7 +400,8 @@ export function ProductsListView() {
           </Can>
           {atStore && (
             <DepotCard
-              count={reserveSummary.data?.product_count}
+              info={reserveSummary.data}
+              currency={currency}
               toMove={counts?.to_move_count ?? 0}
             />
           )}
@@ -558,16 +597,27 @@ export function ProductsListView() {
 }
 
 /**
- * La carte Dépôt (prompt 49, points 7.2 et 7.6) : un lieu, pas un raccourci. Petite, à côté
- * de « Nouvel article » et de sa hauteur, fond ambre (la seule carte colorée de l'écran) ;
- * le nombre d'articles en petit, et en pastille ceux à sortir. Unités et valeur sont sur la
- * page Dépôt.
+ * La carte Dépôt (prompt 49, points 7.2 et 7.6 ; prompt 53, ADR 0155) : un lieu, pas un
+ * raccourci. À côté de « Nouvel article », dessous sur téléphone, fond ambre (la seule carte
+ * colorée de l'écran) ; « 3 articles · 16 unités · Valeur 9 600 F » en petit (la valeur au
+ * gérant seul), et en pastille les articles à sortir.
  */
-function DepotCard({ count, toMove }: { count: number | undefined; toMove: number }) {
+function DepotCard({
+  info,
+  currency,
+  toMove,
+}: {
+  info: Schemas["StockSummary"] | undefined;
+  currency: string;
+  toMove: number;
+}) {
+  const count = info?.product_count ?? 0;
+  const qty = formatQty(info?.place_qty ?? "0");
+  const value = info?.stock_value && count > 0 ? formatAmount(info.stock_value, currency) : null;
   return (
     <Link
       href={DEPOT_PATH}
-      aria-label={d.card.name(count ?? 0, toMove)}
+      aria-label={d.card.name(count, qty, value, toMove)}
       className={cn(
         "relative inline-flex min-h-[60px] items-center gap-2 rounded-bouton bg-depot py-1.5 pr-3.5 pl-3 text-sur-depot",
         "outline-none hover:bg-depot/90 focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -576,8 +626,9 @@ function DepotCard({ count, toMove }: { count: number | undefined; toMove: numbe
       <Package className="size-6 shrink-0" strokeWidth={2} aria-hidden />
       <span className="flex flex-col leading-tight">
         <span className="text-[17px] font-extrabold">{d.card.title}</span>
-        <span className="text-petit numeric">
-          {count === undefined ? " " : d.card.short(count)}
+        <span className="flex flex-wrap gap-x-1 text-petit">
+          <span className="numeric">{info ? d.summary(count, qty) : " "}</span>
+          {value && <span className="font-bold numeric">· {d.value(value)}</span>}
         </span>
       </span>
       {toMove > 0 && (

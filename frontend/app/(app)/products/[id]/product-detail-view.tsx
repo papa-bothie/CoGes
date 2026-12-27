@@ -280,7 +280,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
           <h2 id="sheet-places" className="text-libelle">
             {labels.depot.sheet.title}
           </h2>
-          <PlaceFigures line={line} />
+          <PlaceFigures line={line} currency={currency} />
           <p className="text-muted-foreground">
             {data.store_reorder_point
               ? `${labels.depot.sheet.storePoint} ${qtyWithUnit(data.store_reorder_point, data.unit)}`

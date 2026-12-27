@@ -5,6 +5,11 @@
  */
 import { TRIAL_DAYS } from "@/lib/trial";
 
+/** « 1 500 unités », « 1,5 unité » : la quantité est déjà écrite à la française. */
+function unitCount(qty: string): string {
+  return `${qty} ${/^[01](,\d+)?$/.test(qty) ? "unité" : "unités"}`;
+}
+
 export const labels = {
   /** TVA par client entreprise (ADR 0147). */
   vat: {
@@ -3029,6 +3034,16 @@ export const labels = {
     places: (store: string, reserve: string, total: string) =>
       `En boutique ${store} · Au dépôt ${reserve} · Total ${total}`,
     pill: (place: string, qty: string) => `${place} ${qty}`,
+    // Valeur par lieu (prompt 53, ADR 0155) : les trois chiffres viennent du serveur.
+    values: { title: "Valeur du stock :", total: "Total" },
+    noCost: (count: number, inStore: number, inReserve: number) => {
+      const articles = `${count} ${count > 1 ? "articles" : "article"} sans prix d'achat`;
+      if (inReserve === 0) return `${articles}, en boutique`;
+      if (inStore === 0) return `${articles}, au dépôt`;
+      return count === 1
+        ? `${articles}, en boutique et au dépôt`
+        : `${articles}, dont ${inReserve} au dépôt`;
+    },
     total: (qty: string) => `Total ${qty}`,
     placeQty: (place: string, qty: string) => `${place} : ${qty}`,
     empty: "Vide",
@@ -3041,16 +3056,15 @@ export const labels = {
     totalLine: (count: number) =>
       `Au total (boutique + dépôt) : ${count} ${count > 1 ? "articles" : "article"}`,
     summary: (count: number, qty: string) =>
-      `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
+      `${count} ${count > 1 ? "articles" : "article"} · ${unitCount(qty)}`,
     value: (amount: string) => `Valeur ${amount}`,
     card: {
       title: "Dépôt",
-      short: (count: number) => `${count} art.`,
       toMove: (count: number) => `${count} ${count > 1 ? "articles" : "article"} à sortir`,
-      name: (count: number, toMove: number) =>
-        `Dépôt : ${count} ${count > 1 ? "articles" : "article"}${
-          toMove > 0 ? `, ${toMove} à sortir` : ""
-        }, ouvrir`,
+      name: (count: number, qty: string, amount: string | null, toMove: number) =>
+        `Dépôt : ${count} ${count > 1 ? "articles" : "article"}, ${unitCount(qty)}${
+          amount ? `, valeur ${amount}` : ""
+        }${toMove > 0 ? `, ${toMove} à sortir` : ""}, ouvrir`,
     },
     page: {
       title: "Dépôt",
