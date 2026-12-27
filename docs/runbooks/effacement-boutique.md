@@ -16,11 +16,13 @@ désinstallant (`docs/runbooks/sur-site.md`). La commande n'y existe pas.
 1. **Créer les deux rôles** sur Neon, en `neondb_owner`, en préproduction puis en
    production, **avant** de déployer la révision 0063 (sinon la migration s'arrête sans rien
    toucher et nomme ce script) : `deploy/sql/create_eraser_role.sql`. Dans le *SQL Editor*,
-   choisir la base **`neondb`** et ne pas copier la ligne `\set ON_ERROR_STOP on`. Le script
-   se relance sans risque.
+   choisir la base **`neondb`** et ne pas copier la ligne `\set ON_ERROR_STOP on`. **Un seul
+   passage** par branche : rien à lancer dans la base de CoGes, la migration y donne tous les
+   droits. Le script se relance sans risque.
 2. **Tirer le mot de passe de `coges_cli`** : Console Neon → la branche → *Roles* →
    `coges_cli` → *Reset password*. Le copier tout de suite. Ne pas le poser par une requête
-   SQL : l'historique du *SQL Editor* la garderait.
+   SQL dans l'éditeur : son historique la garderait. Si le bouton ne marche pas, voir « Mot
+   de passe : méthode de secours » ci-dessous.
 3. **Poser l'adresse** dans `/etc/coges/coges.env`, sur le VPS, juste sous
    `COGES_DATABASE_URL_PLATFORM`, avec le même hôte et la même base qu'elle :
 
@@ -42,6 +44,43 @@ désinstallant (`docs/runbooks/sur-site.md`). La commande n'y existe pas.
    la variable n'est pas posée, ou le worker date d'avant.
 5. Ouvrir un **registre des effacements**, hors de CoGes (tableur ou cahier, à côté du
    gestionnaire de mots de passe). Une ligne par effacement, voir l'étape 5.
+
+### Mot de passe : méthode de secours
+
+Si *Reset password* échoue pour `coges_cli`, depuis un terminal (bash), avec `psql` :
+
+```bash
+read -rsp "DSN neondb_owner (hôte direct, base neondb) : " OWNER_DSN; echo
+NEW_PW="Aa1-$(openssl rand -hex 24)"
+printf "ALTER ROLE coges_cli PASSWORD '%s';\n" "$NEW_PW" | psql "$OWNER_DSN" -X -v ON_ERROR_STOP=1
+psql "$OWNER_DSN" -X -c "SELECT pg_stat_statements_reset()"
+echo "$NEW_PW"      # à copier dans COGES_DATABASE_URL_CLI, puis fermer le terminal
+unset OWNER_DSN NEW_PW
+```
+
+Le mot de passe est tiré puis passé par un tube : ni l'historique du terminal, ni celui de
+`psql`, ni celui du *SQL Editor* ne le gardent. La quatrième ligne vide les statistiques de
+requêtes de Neon, qui l'auraient gardé en clair ; si elle répond que la fonction n'existe
+pas, il n'y a rien à vider.
+
+**Pas `\password coges_cli`** : `psql` y envoie un mot de passe déjà haché, et Neon le refuse
+(« Neon only supports being given plaintext passwords »,
+<https://neon.com/docs/manage/roles#manage-roles-with-sql>).
+
+### En préproduction
+
+Même procédure, avec d'autres valeurs : le script et le mot de passe sur la branche Neon de
+préproduction, l'adresse dans `/etc/coges/preprod.env`, et le projet compose
+**`coges-preprod`** au lieu de `coges` :
+
+```bash
+sudo -u deploy /opt/coges/deploy.sh preprod <vX.Y.Z ou SHA>
+docker compose -p coges-preprod exec worker python -m app.cli erase-company --slug aucune-boutique
+sudo -u deploy /opt/coges/deploy.sh preprod stop      # une fois l'essai fini
+```
+
+`deploy.sh` ne joue **pas** les migrations : elles viennent du workflow « Déployer »
+(`docs/runbooks/deploiement.md`).
 
 ## 1. Vérifier la demande
 

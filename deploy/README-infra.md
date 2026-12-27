@@ -492,15 +492,17 @@ ferme chaque nuit (01 h 30 UTC) les sessions échues restées ouvertes
 
 ### Rôle `coges_eraser` et effacement d'une boutique (révision 0063, ADR 0154)
 
-Rôle de cluster NOLOGIN, **avant** la migration 0063 sur Neon, en `neondb_owner`, sur la
-**préproduction d'abord, puis la production** (sans lui, la migration s'arrête avant de
-rien toucher et nomme ce script) :
+Rôles de cluster, **avant** la migration 0063 sur Neon, en `neondb_owner`, sur la
+**préproduction d'abord, puis la production** (sans eux, la migration s'arrête avant de
+rien toucher et nomme ce script). Un seul passage par branche, dans la base `neondb` ;
+rien à lancer dans la base de CoGes, où tous les droits, `USAGE` sur `public` compris,
+viennent de la migration :
 
 ```bash
 psql "$NEONDB_OWNER_DSN" -f deploy/sql/create_eraser_role.sql
 ```
 
-Il possède `erase_company(uuid)`. Le même script crée **`coges_cli`** (LOGIN, NOBYPASSRLS),
+`coges_eraser` (NOLOGIN) possède `erase_company(uuid)`. Le même script crée **`coges_cli`** (LOGIN, NOBYPASSRLS),
 seul rôle qui peut l'appeler : ni `coges_app`, ni `coges_app_platform`. Il ne sert qu'à
 `suspend-subscription`, `export-company` et `erase-company`. Son DSN,
 `COGES_DATABASE_URL_CLI`, est facultatif et ne va que dans le conteneur `worker` : l'API

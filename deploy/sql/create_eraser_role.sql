@@ -2,8 +2,10 @@
 -- en `neondb_owner`, AVANT la migration 0063. Relançable sans risque.
 --
 -- Dans le SQL Editor de Neon :
---   1. choisir la bonne branche et la base `neondb` (le GRANT sur le schéma ne vaut que
---      pour la base choisie) ;
+--   1. choisir la bonne branche et la base `neondb` : l'éditeur s'y connecte en
+--      `neondb_owner`, qui peut créer des rôles. Un seul passage par branche : les rôles
+--      valent pour toutes ses bases, et leurs droits dans celle de CoGes viennent de la
+--      migration 0063 ;
 --   2. NE PAS copier la ligne « \set ON_ERROR_STOP on » : c'est une commande de psql, que le
 --      SQL Editor refuse. Copier tout ce qui la suit.
 -- Avec psql, tout le fichier d'un coup :
@@ -40,4 +42,3 @@ BEGIN
 END
 $roles$;
 GRANT coges_eraser TO coges_owner WITH INHERIT FALSE;
-GRANT USAGE ON SCHEMA public TO coges_eraser, coges_cli;

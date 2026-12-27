@@ -824,3 +824,55 @@ def test_without_its_own_address_the_command_refuses_in_words(
     ):
         assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
         assert "COGES_DATABASE_URL_CLI est absent" in capsys.readouterr().err
+
+
+def _schema_rights(engine: Engine) -> dict[str, bool]:
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT rolname::text, has_schema_privilege(oid, 'public', 'USAGE') FROM pg_roles "
+                "WHERE rolname IN ('coges_eraser', 'coges_cli')"
+            )
+        ).all()
+        rights = {str(name): bool(usage) for name, usage in rows}
+        rights["PUBLIC"] = bool(
+            connection.execute(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM pg_namespace n, "
+                    "LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a "
+                    "WHERE n.nspname = 'public' AND a.grantee = 0 AND a.privilege_type = 'USAGE')"
+                )
+            ).scalar_one()
+        )
+    return rights
+
+
+def test_the_migration_alone_opens_the_schema_as_on_neon(
+    owner_engine: Engine, migrated_database: str, tmp_path: Path
+) -> None:
+    """Production : PUBLIC n'a pas USAGE sur `public`, et le script des rôles tourne dans
+    `neondb`, donc sans effet sur les droits de cette base. Tout doit venir de la 0063."""
+    config = Config(str(REPO_ROOT / "backend" / "alembic.ini"))
+    config.set_main_option("script_location", str(REPO_ROOT / "backend" / "migrations"))
+    config.set_main_option("sqlalchemy.url", migrated_database)
+    command.downgrade(config, "0062")
+    try:
+        after_downgrade = _schema_rights(owner_engine)
+        # Même si le volume local a reçu ces droits d'un ancien script : la base de Neon.
+        with owner_engine.begin() as connection:
+            connection.execute(
+                text("REVOKE ALL ON SCHEMA public FROM PUBLIC, coges_eraser, coges_cli")
+            )
+        bare = {"PUBLIC": False, "coges_cli": False, "coges_eraser": False}
+        assert _schema_rights(owner_engine) == bare
+    finally:
+        command.upgrade(config, "head")
+    assert _schema_rights(owner_engine) == {**bare, "coges_cli": True, "coges_eraser": True}
+    assert after_downgrade == bare, "le retour arrière rend les droits de schéma"
+
+    shop = _new_shop()
+    reason = ["--reason", "Effacement demandé par le client"]
+    assert cli.main(["suspend-subscription", "--slug", shop.slug, *reason]) == 0
+    _export(shop, tmp_path)
+    assert cli.main(["erase-company", "--slug", shop.slug, "--confirm"]) == 0
+    assert cli.main(["erase-company", "--slug", shop.slug]) == cli.EXIT_COMPANY_NOT_FOUND

@@ -49,7 +49,10 @@ aucune table commerciale, et des triggers interdisent de toucher aux journaux.
 - Sans `--confirm`, la même fonction tourne puis est annulée.
 
 ## Conséquences
-- `deploy/sql/create_eraser_role.sql` (les deux rôles) sur Neon **avant** 0063.
+- `deploy/sql/create_eraser_role.sql` (les deux rôles) sur Neon **avant** 0063, un seul
+  passage dans `neondb`. `USAGE` sur `public` vient de la 0063 : `PUBLIC` ne l'a pas en
+  production, et le script ne peut rien accorder dans une autre base. Les scripts locaux ne le
+  donnent pas non plus, pour que la CI voie la même chose que Neon.
 - Tests : aucune route ni tâche ne nomme l'effacement (`test_erasure_is_cli_only.py`),
   `coges_app` et `coges_app_platform` refusés par la base même boutique prête.
 - **Sur site** : une mise à jour ne peut pas créer ces rôles. La révision y change les triggers

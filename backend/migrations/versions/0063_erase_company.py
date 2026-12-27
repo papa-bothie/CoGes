@@ -284,6 +284,9 @@ def upgrade() -> None:
     if not available:
         return
 
+    # Avant tout autre droit. PUBLIC n'a pas USAGE sur `public`, et le script des rôles se
+    # lance dans `neondb` : ses droits de schéma ne vaudraient pas dans cette base-ci.
+    op.execute(f"GRANT USAGE ON SCHEMA public TO {ERASER_ROLE}, {CLI_ROLE}")
     for (table,) in op.get_bind().execute(text(_TENANT_TABLES)).all():
         op.execute(f"GRANT SELECT, DELETE ON {table} TO {ERASER_ROLE}")
     op.execute(f"GRANT SELECT, DELETE ON signup_requests, signup_email_tokens TO {ERASER_ROLE}")
@@ -322,6 +325,9 @@ def downgrade() -> None:
             op.execute(f"DROP POLICY IF EXISTS {table}_cli_read ON {table}")
             op.execute(f"DROP POLICY IF EXISTS {table}_cli_pause ON {table}")
         op.execute(f"REVOKE ALL ON companies, subscriptions, platform_audit_logs FROM {CLI_ROLE}")
+    for role in (ERASER_ROLE, CLI_ROLE):
+        if _role_exists(role):
+            op.execute(f"REVOKE USAGE ON SCHEMA public FROM {role}")
     _guard_status("coges_app_platform", "coges_owner")
     _recreate_triggers("")
     # Les traces d'export et d'effacement déjà écrites restent : contrainte pour la suite.

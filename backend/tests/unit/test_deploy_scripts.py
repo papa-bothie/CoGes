@@ -510,3 +510,5 @@ def test_the_erasure_script_runs_in_the_neon_sql_editor() -> None:
     assert [line for line in lines if line.startswith("\\")] == ["\\set ON_ERROR_STOP on"]
     header = script.split("\n\n", 1)[0]
     assert "NE PAS copier la ligne" in header and "`neondb`" in header
+    # Lancé dans `neondb`, il ne peut rien accorder dans la base de CoGes : c'est la 0063.
+    assert "ON SCHEMA" not in script

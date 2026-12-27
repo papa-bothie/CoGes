@@ -391,8 +391,6 @@ def test_the_only_database_is_coges_with_the_reference_grants() -> None:
     assert re.findall(r"^\\connect (\w+)", onprem, flags=re.M) == ["coges"]
     # Les GRANT de la base `coges` du script de référence, à l'identique.
     block = reference.split("\\connect coges\n", 1)[1].split("\\connect", 1)[0].strip()
-    for role in ("coges_eraser", "coges_cli"):
-        block = block.replace(f"\nGRANT USAGE ON SCHEMA public TO {role};", "")
     assert block in onprem
     assert "\\set ON_ERROR_STOP on" in onprem
 

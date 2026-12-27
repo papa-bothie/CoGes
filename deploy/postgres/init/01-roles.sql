@@ -104,6 +104,8 @@ CREATE DATABASE coges_test OWNER coges_owner;
 -- Parcours Playwright (ADR 0059) ; recréée avant chaque suite par `make e2e-reset`.
 CREATE DATABASE coges_e2e  OWNER coges_owner;
 
+-- coges_eraser et coges_cli reçoivent USAGE de la révision 0063, comme sur Neon : rien
+-- ici, pour que la CI voie ce que verrait la production.
 \connect coges
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO coges_app;
@@ -114,8 +116,6 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
-GRANT USAGE ON SCHEMA public TO coges_eraser;
-GRANT USAGE ON SCHEMA public TO coges_cli;
 
 \connect coges_test
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -127,8 +127,6 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
-GRANT USAGE ON SCHEMA public TO coges_eraser;
-GRANT USAGE ON SCHEMA public TO coges_cli;
 
 \connect coges_e2e
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -140,5 +138,3 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
-GRANT USAGE ON SCHEMA public TO coges_eraser;
-GRANT USAGE ON SCHEMA public TO coges_cli;
