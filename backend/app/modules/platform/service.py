@@ -21,7 +21,8 @@ from __future__ import annotations
 import hashlib
 import secrets
 from calendar import monthrange
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -30,12 +31,13 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import segno
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import clock, mailer, mfa, plan_features, queue, rate_limit, renewal, totp
 from app.core.audit import AuditAction, audit_critical
 from app.core.config import DEVELOPMENT_ENVS, get_settings
+from app.core.database import get_cli_session_factory
 from app.core.deps import PlatformAdmin, platform_transaction
 from app.core.errors import (
     AuthenticationRequiredError,
@@ -45,6 +47,7 @@ from app.core.errors import (
     NotFoundError,
     ValidationFailedError,
     constraint_name,
+    sqlstate,
 )
 from app.core.idempotency import IdempotencyKeyReusedError
 from app.core.search import normalise_term
@@ -76,6 +79,8 @@ from app.modules.platform.repository import (
     AuditReader,
     CompanyDirectory,
     CompanyRow,
+    ErasableCompany,
+    EraserRepository,
     MerchantUserDirectory,
     MfaRepository,
     PlatformAuditRepository,
@@ -1934,6 +1939,187 @@ def reminders(session: Session) -> ReminderList:
     return ReminderList(computed_at=now, items=items)
 
 
+# ----------------------------------------- effacement sur demande (ADR 0154, CLI seule)
+
+
+@contextmanager
+def _cli_transaction() -> Iterator[Session]:
+    """Transaction en `coges_cli`, contexte d'entreprise nul. Pas `platform_transaction` :
+    l'administration peut suspendre et écrire au journal, donc franchir seule les refus ;
+    la base ne la laisse pas appeler `erase_company()`."""
+    with tenant_transaction(
+        TenantContext.bootstrap(UUID(int=0)), session_factory=get_cli_session_factory()
+    ) as session:
+        yield session
+
+
+def _erasable(session: Session, slug: str) -> ErasableCompany:
+    company = EraserRepository(session).company(slug.strip().lower())
+    if company is None:
+        raise NotFoundError("Entreprise introuvable.", details={"slug": slug})
+    return company
+
+
+class CompanyNotPausedError(BusinessRuleError):
+    """Essai, abonnement (même en retard) ou licence en cours."""
+
+    code = "company_not_paused"
+    default_message = (
+        "Cette boutique n'est pas en pause : son essai, son abonnement ou sa licence est en "
+        "cours. Lancer suspend-subscription d'abord."
+    )
+
+
+class CompanyExportMissingError(BusinessRuleError):
+    code = "company_export_missing"
+    default_message = (
+        "Aucun export de cette boutique depuis sa mise en pause (30 jours au plus) : lancer "
+        "export-company d'abord."
+    )
+
+
+#: SQLSTATE levés par `erase_company()` (révision 0063) → refus de la commande.
+_ERASURE_REFUSALS: dict[str, type[BusinessRuleError]] = {
+    "CG074": CompanyNotPausedError,
+    "CG075": CompanyExportMissingError,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Erasure:
+    company_id: UUID
+    company_name: str
+    slug: str
+    log_id: int
+    erased_at: datetime
+    export_sha256: str
+    #: Table → lignes supprimées.
+    deleted: dict[str, int]
+
+
+class _RehearsalOnlyError(Exception):
+    """Annule la transaction d'un essai à blanc."""
+
+
+def paused_company(*, slug: str) -> ErasableCompany:
+    """La boutique en pause qu'on s'apprête à exporter ; refus si elle travaille encore."""
+    with _cli_transaction() as session:
+        return _paused_company(session, slug)
+
+
+def _paused_company(session: Session, slug: str) -> ErasableCompany:
+    company = _erasable(session, slug)
+    access, subscription = _lock(session, company.id)
+    if (access, subscription.status) != ("suspended", "suspended") or subscription.is_license:
+        raise CompanyNotPausedError()
+    return company
+
+
+def suspend_subscription(*, slug: str, reason: str) -> bool:
+    """Arrête l'abonnement (ou l'essai) à la demande du client, et coupe l'accès.
+
+    Le geste de l'administration (`change_subscription`), qui n'a pas de bouton : sans lui,
+    un client qui veut être effacé attendrait son échéance. Audit critique ; le gérant est
+    prévenu comme pour toute suspension. Faux : déjà arrêté, rien n'est écrit.
+    """
+    cleaned = reason.strip()
+    if len(cleaned) < 3:
+        raise ValidationFailedError("Donnez la raison.", details={"reason": reason})
+    with _cli_transaction() as session:
+        company = _erasable(session, slug)
+        access, subscription = _lock(session, company.id)
+        if subscription.is_license:
+            raise CompanyNotPausedError("Une licence sur site ne s'arrête pas par cette commande.")
+        before = subscription.status
+        if (access, before) == ("suspended", "suspended"):
+            return False
+        if before != "suspended":
+            subscription.status = "suspended"
+            subscription.updated_at = datetime.now(UTC)
+            session.flush()
+            _audit(
+                session,
+                actor_id=None,
+                action="update",
+                entity_table="subscriptions",
+                entity_id=subscription.id,
+                target_company_id=company.id,
+                diff={
+                    "before": {"status": before},
+                    "after": {"status": "suspended"},
+                    "reason": cleaned,
+                },
+            )
+        _set_access(
+            session,
+            company.id,
+            before=access,
+            after="suspended",
+            actor_id=None,
+            reason=cleaned,
+        )
+        return True
+
+
+def record_company_export(*, slug: str, sha256: str, size: int) -> None:
+    """Inscrit l'export remis au client : la preuve qu'exige l'effacement."""
+    with _cli_transaction() as session:
+        company = _paused_company(session, slug)
+        _audit(
+            session,
+            actor_id=None,
+            action="export",
+            entity_table="companies",
+            entity_id=company.id,
+            target_company_id=company.id,
+            diff={"after": {"sha256": sha256, "bytes": size}},
+        )
+
+
+def erase_company(
+    *, slug: str, confirmed: bool, before_commit: Callable[[UUID], None] | None = None
+) -> Erasure:
+    """Efface une boutique : toutes ses données, en une transaction (ADR 0154).
+
+    Les refus et la trace au journal sont dans la fonction `erase_company()` de la base,
+    propriété de `coges_eraser` : aucun appelant ne peut les sauter. Sans `confirmed`, la
+    même fonction tourne puis tout est annulé : le compte rendu est exact, rien n'est écrit.
+
+    `before_commit` reçoit l'identifiant quand la base a accepté l'effacement ; s'il lève,
+    la transaction est annulée et la commande se relance.
+    """
+    found: list[Erasure] = []
+    try:
+        with _cli_transaction() as session:
+            company = _erasable(session, slug)
+            result = EraserRepository(session).erase(company.id)
+            if result is None:
+                raise NotFoundError("Entreprise introuvable.", details={"slug": slug})
+            found.append(
+                Erasure(
+                    company_id=company.id,
+                    company_name=company.name,
+                    slug=company.slug,
+                    log_id=int(result["log_id"]),
+                    erased_at=datetime.fromisoformat(result["erased_at"]),
+                    export_sha256=str(result["export_sha256"]),
+                    deleted={str(k): int(v) for k, v in sorted(result["deleted"].items())},
+                )
+            )
+            if not confirmed:
+                raise _RehearsalOnlyError
+            if before_commit is not None:
+                before_commit(company.id)
+    except _RehearsalOnlyError:
+        pass
+    except DBAPIError as exc:
+        refusal = _ERASURE_REFUSALS.get(sqlstate(exc) or "")
+        if refusal is None:
+            raise
+        raise refusal() from exc
+    return found[0]
+
+
 # ------------------------------------------------- accès support encadré (ADR 0092)
 
 SUPPORT_NOTICE_TASK = "platform.support_notice"
@@ -2345,6 +2531,7 @@ AUDIT_FIELDS = frozenset(
         "after",
         "amount_fcfa",
         "before",
+        "bytes",
         "current_period_end",
         "device",
         "display_name",
@@ -2364,6 +2551,7 @@ AUDIT_FIELDS = frozenset(
         "recovery_codes_left",
         "revoked_sessions",
         "role",
+        "sha256",
         "started_at",
         "status",
         "subscription",

@@ -94,6 +94,8 @@ export function describeEntry(entry: AuditEntry): string {
     case "platform_auth_sessions":
       return `Les sessions de ${actor} ont été coupées : un ancien jeton a été réutilisé`;
     case "companies":
+      if (entry.action === "export") return `Les données de ${company} ont été exportées`;
+      if (entry.action === "erase") return "Une boutique a été effacée à la demande du client";
       return withReason(
         `${actor} a ${after.status === "suspended" ? "suspendu" : "réactivé"} ${company}`,
         diff,
@@ -141,4 +143,6 @@ export const ACTION_LABELS: Record<string, string> = {
   update: "Modification",
   cancel: "Annulation",
   login: "Connexion",
+  export: "Export des données",
+  erase: "Effacement",
 };

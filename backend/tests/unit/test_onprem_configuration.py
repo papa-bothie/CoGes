@@ -372,10 +372,16 @@ def test_the_roles_are_those_of_the_reference_script() -> None:
     l'un des deux scripts change sans l'autre, ce test échoue."""
     reference = REPO / "deploy" / "postgres" / "init" / "01-roles.sql"
     onprem = ONPREM / "postgres-init" / "01-roles.sql"
-    assert _roles(onprem) == _roles(reference)
+    # L'effacement d'une boutique n'existe pas sur site (ADR 0154) : une mise à jour ne
+    # peut pas créer le rôle, un PC neuf ne doit donc pas l'avoir non plus.
+    erasure = {"coges_eraser", "coges_cli"}
+    assert not any(role in onprem.read_text(encoding="utf-8") for role in erasure)
+    shared = {name: value for name, value in _roles(reference).items() if name not in erasure}
+    assert _roles(onprem) == shared
     assert len(_roles(onprem)) >= 11
     for pattern in (r"^GRANT coges_\w+\s+TO \w+ WITH INHERIT FALSE;", r"^ALTER ROLE .*;"):
-        assert _statements(onprem, pattern) == _statements(reference, pattern), pattern
+        expected = {line for line in _statements(reference, pattern) if "coges_eraser" not in line}
+        assert _statements(onprem, pattern) == expected, pattern
 
 
 def test_the_only_database_is_coges_with_the_reference_grants() -> None:

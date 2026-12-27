@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -41,3 +42,11 @@ class ArtifactStore:
             return None
         loaded: dict[str, Any] = json.loads(target.read_text(encoding="utf-8"))
         return loaded
+
+    def erase(self, company_id: UUID) -> bool:
+        """Retire tous les artefacts d'une boutique effacée (ADR 0154). Faux : aucun ici."""
+        folder = self.root / str(company_id)
+        if not folder.is_dir():
+            return False
+        shutil.rmtree(folder)
+        return True

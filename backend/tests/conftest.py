@@ -206,6 +206,34 @@ def platform_bound_to_test_database(
         patcher.undo()
 
 
+@pytest.fixture(scope="session")
+def cli_session_factory(migrated_database: str) -> Iterator[sessionmaker[Any]]:
+    """Sessions en `coges_cli` : effacement d'une boutique à la main (ADR 0154)."""
+    cli_url = get_settings().test_database_url_cli
+    if not cli_url:
+        pytest.skip("COGES_TEST_DATABASE_URL_CLI est requis pour les tests de l'effacement.")
+    engine: Engine = create_app_engine(cli_url, pool_size=2, max_overflow=0)
+    try:
+        yield sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def cli_bound_to_test_database(
+    platform_bound_to_test_database: None, cli_session_factory: sessionmaker[Any]
+) -> Iterator[None]:
+    """Fait pointer les commandes d'effacement sur `coges_test`."""
+    patcher = MonkeyPatch()
+    patcher.setattr(
+        "app.modules.platform.service.get_cli_session_factory", lambda: cli_session_factory
+    )
+    try:
+        yield
+    finally:
+        patcher.undo()
+
+
 #: Mot de passe des comptes de test. Valeur factice, sans usage hors de la suite.
 TEST_PASSWORD = "mot-de-passe-de-test-01"  # noqa: S105
 

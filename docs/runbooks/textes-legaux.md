@@ -49,9 +49,9 @@ bloqués (ADR 0153).
 ## Un client demande la suppression de ses données
 
 Les conditions (articles 8 et 9) promettent une conservation d'au moins 30 jours, puis une
-suppression **à la demande du client**. Aucun outil ne le fait : c'est un geste manuel, à
-préparer avant la première demande (base Neon, photos chez Cloudinary ; les sauvegardes
-s'effacent seules en 12 mois environ).
+suppression **à la demande du client**. Trois commandes le font, lancées à la main sur le
+VPS : arrêter l'abonnement, exporter, effacer. Suivre `effacement-boutique.md` (ADR 0154) ;
+les sauvegardes chiffrées s'effacent seules, en 13 mois au plus.
 
 ## Vérifier qui a accepté
 

@@ -663,7 +663,7 @@ class MerchantUserPage(BaseModel):
     total: int
 
 
-AuditAction = Literal["login", "update", "insert", "cancel"]
+AuditAction = Literal["login", "update", "insert", "cancel", "export", "erase"]
 
 
 class AuditEntry(BaseModel):

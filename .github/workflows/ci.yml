@@ -35,6 +35,8 @@ env:
   COGES_BACKUP_PASSWORD: ci-backup
   # Administration de la plateforme (ADR 0089), créé par 01-roles.sql.
   COGES_PLATFORM_PASSWORD: ci-platform
+  # Effacement d'une boutique (ADR 0154), créé par 01-roles.sql.
+  COGES_CLI_PASSWORD: ci-cli
   COGES_ENV: ci
   COGES_DATABASE_URL_OWNER: postgresql+psycopg://coges_owner:ci-owner@localhost:5432/coges
   COGES_DATABASE_URL_APP: postgresql+psycopg://coges_app:ci-app@localhost:5432/coges
@@ -46,6 +48,7 @@ env:
   COGES_TEST_DATABASE_URL_RELAY: postgresql+psycopg://coges_relay:ci-relay@localhost:5432/coges_test
   COGES_TEST_DATABASE_URL_ANALYTICS: postgresql+psycopg://coges_analytics:ci-analytics@localhost:5432/coges_test
   COGES_TEST_DATABASE_URL_PLATFORM: postgresql+psycopg://coges_app_platform:ci-platform@localhost:5432/coges_test
+  COGES_TEST_DATABASE_URL_CLI: postgresql+psycopg://coges_cli:ci-cli@localhost:5432/coges_test
   COGES_JWT_SECRET: ci-jwt-secret-0000000000000000000000
   COGES_REDIS_URL: redis://localhost:6379/0
   # Les quarante tests d'intégrité du § 10, sélectionnés par leur numéro.

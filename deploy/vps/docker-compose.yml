@@ -1,4 +1,4 @@
-# CoGes sur le VPS Infomaniak (ADR 0083) : tout sauf la base, qui reste chez Neon.
+# CoGes sur le VPS Hetzner (ADR 0083) : tout sauf la base, qui reste chez Neon.
 #
 # Production (profil `edge` : Caddy et autoheal en plus de l'application) :
 #   docker compose -p coges --env-file /etc/coges/coges.env --profile edge up -d
@@ -217,6 +217,9 @@ services:
       COGES_DATABASE_URL_ANALYTICS: ${COGES_DATABASE_URL_ANALYTICS:?}
       # Fin des essais (ADR 0091) : la tâche de nuit suspend sous coges_app_platform.
       COGES_DATABASE_URL_PLATFORM: ${COGES_DATABASE_URL_PLATFORM:?}
+      # Effacement d'une boutique à la main (ADR 0154), rôle coges_cli. Ici SEULEMENT, jamais
+      # dans l'API. Vide : les trois commandes refusent, le worker n'en a pas besoin.
+      COGES_DATABASE_URL_CLI: ${COGES_DATABASE_URL_CLI:-}
       COGES_ML_ARTIFACTS_DIR: /var/lib/coges/ml
       # E-mails de l'administration (ADR 0089) ; sans hôte, rien ne part.
       COGES_PLATFORM_ALERT_EMAIL: ${COGES_PLATFORM_ALERT_EMAIL:-}

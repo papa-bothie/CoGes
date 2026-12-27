@@ -29,9 +29,9 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import ipaddress
 import re
 import sys
-import ipaddress
 import urllib.parse
 from collections.abc import Iterable
 from pathlib import Path
@@ -51,8 +51,12 @@ RUNTIME_DSNS: dict[str, str] = {
     # Administration de la plateforme (ADR 0089) : métadonnées seulement.
     "COGES_DATABASE_URL_PLATFORM": "coges_app_platform",
 }
+#: DSN facultatif : effacement d'une boutique à la main (ADR 0154), conteneur worker seul.
+CLI_DSN = "COGES_DATABASE_URL_CLI"
+CLI_ROLE = "coges_cli"
+CLI_SERVICES = frozenset({"worker"})
 #: Rôles qu'un environnement d'exécution peut désigner, quelle que soit la variable.
-RUNTIME_ROLES = frozenset(RUNTIME_DSNS.values())
+RUNTIME_ROLES = frozenset({*RUNTIME_DSNS.values(), CLI_ROLE})
 #: Nom d'hôte nu : `app.exemple.sn`, sans schéma, port ni chemin.
 HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 #: Hôtes Redis du réseau Docker interne.
@@ -116,7 +120,25 @@ def compose_violations(text: str, *, source: str) -> list[str]:
         found.append(f"{source} : un DSN désigne l'utilisateur coges_owner")
     if BACKUP_IN_DSN.search(text):
         found.append(f"{source} : un DSN désigne l'utilisateur coges_backup")
-    return found
+    return found + cli_dsn_violations(text, source=source)
+
+
+def cli_dsn_violations(text: str, *, source: str) -> list[str]:
+    """Le DSN qui peut effacer une boutique (ADR 0154) ne va que dans le worker."""
+    holders: set[str] = set()
+    service = "hors d'un service"
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        header = re.match(r"^(?:  )?([\w-]+):", line)
+        if header:
+            service = header.group(1)
+        if CLI_DSN in line or f"://{CLI_ROLE}" in line:
+            holders.add(service)
+    return [
+        f"{source} : {CLI_DSN} dans « {name} » ; il n'a sa place que dans le worker"
+        for name in sorted(holders - CLI_SERVICES)
+    ]
 
 
 def read_env_file(text: str) -> list[tuple[str, str]]:
@@ -335,7 +357,10 @@ def vps_violations(
     if stack is not None and declared is not None and declared != stack:
         found.append(f"{source} : COGES_STACK vaut « {declared} » pour la pile « {stack} »")
 
-    for key, role in RUNTIME_DSNS.items():
+    expected = dict(RUNTIME_DSNS)
+    if values.get(CLI_DSN):  # facultatif : vide, les commandes d'effacement refusent
+        expected[CLI_DSN] = CLI_ROLE
+    for key, role in expected.items():
         dsn = values.get(key, "")
         if not dsn:
             found.append(f"{source} : {key} est vide")
