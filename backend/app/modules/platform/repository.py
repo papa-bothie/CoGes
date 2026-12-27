@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -162,6 +162,19 @@ class CompanyDirectory:
             )
             for row in self.session.execute(_COMPANY_USERS, {"id": company_id}).all()
         ]
+
+
+class EraserRepository:
+    """La seule porte vers l'effacement : une fonction de `coges_eraser` (ADR 0154)."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def erase(self, company_id: UUID) -> dict[str, Any] | None:
+        result = self.session.execute(
+            text("SELECT erase_company(:company_id)"), {"company_id": company_id}
+        ).scalar_one()
+        return cast(dict[str, Any] | None, result)
 
 
 class PlatformUserRepository:

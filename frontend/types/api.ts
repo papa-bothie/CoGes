@@ -4631,7 +4631,7 @@ export interface components {
        * Action
        * @enum {string}
        */
-      action: "login" | "update" | "insert" | "cancel";
+      action: "login" | "update" | "insert" | "cancel" | "export" | "erase";
       /** Entity Table */
       entity_table: string;
       /** Entity Id */
@@ -18582,7 +18582,7 @@ export interface operations {
     parameters: {
       query?: {
         actor_id?: string | null;
-        action?: ("login" | "update" | "insert" | "cancel") | null;
+        action?: ("login" | "update" | "insert" | "cancel" | "export" | "erase") | null;
         company_id?: string | null;
         entity_id?: string | null;
         start?: string | null;

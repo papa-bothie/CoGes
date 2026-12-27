@@ -80,6 +80,10 @@ CREATE ROLE coges_billing NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROL
 -- et écrivent les demandes d'inscription, appelées sous coges_app. NOLOGIN, NOBYPASSRLS.
 CREATE ROLE coges_signup NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 
+-- Effacement d'une boutique sur demande (ADR 0154) : propriétaire de la seule fonction qui
+-- supprime une boutique, appelée sous coges_app_platform. Absent du sur-site.
+CREATE ROLE coges_eraser NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+
 -- coges_owner doit pouvoir transférer la propriété des fonctions à leur rôle final.
 -- WITH INHERIT FALSE : aucune élévation implicite, il faut un SET ROLE explicite.
 GRANT coges_auth TO coges_owner WITH INHERIT FALSE;
@@ -87,6 +91,7 @@ GRANT coges_bus  TO coges_owner WITH INHERIT FALSE;
 GRANT coges_ops  TO coges_owner WITH INHERIT FALSE;
 GRANT coges_billing TO coges_owner WITH INHERIT FALSE;
 GRANT coges_signup TO coges_owner WITH INHERIT FALSE;
+GRANT coges_eraser TO coges_owner WITH INHERIT FALSE;
 
 CREATE DATABASE coges      OWNER coges_owner;
 CREATE DATABASE coges_test OWNER coges_owner;
@@ -103,6 +108,7 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
+GRANT USAGE ON SCHEMA public TO coges_eraser;
 
 \connect coges_test
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -114,6 +120,7 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
+GRANT USAGE ON SCHEMA public TO coges_eraser;
 
 \connect coges_e2e
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -125,3 +132,4 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
+GRANT USAGE ON SCHEMA public TO coges_eraser;

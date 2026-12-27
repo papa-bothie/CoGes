@@ -200,6 +200,9 @@ MONITORING_FUNCTIONS = {
     "job_runs_latest",
     "job_runs_history",
     "outbox_dead_letters",
+    # Effacement d'une boutique (ADR 0154) : la fonction de `coges_eraser`, qui refuse
+    # d'elle-même une boutique active ou jamais exportée.
+    "erase_company",
 }
 
 #: Privilèges qui existent au niveau de la colonne ; DELETE, TRUNCATE et TRIGGER ne

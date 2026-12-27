@@ -12033,7 +12033,9 @@
                     "login",
                     "update",
                     "insert",
-                    "cancel"
+                    "cancel",
+                    "export",
+                    "erase"
                   ],
                   "type": "string"
                 },
@@ -13099,7 +13101,9 @@
               "login",
               "update",
               "insert",
-              "cancel"
+              "cancel",
+              "export",
+              "erase"
             ],
             "title": "Action"
           },

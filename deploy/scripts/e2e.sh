@@ -111,6 +111,7 @@ GRANT USAGE ON SCHEMA public TO coges_bus;
 GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
+GRANT USAGE ON SCHEMA public TO coges_eraser;
 SQL
     uv run --directory backend alembic upgrade head
     seeded=$(uv run --directory backend python -m app.seed)

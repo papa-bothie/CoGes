@@ -110,6 +110,20 @@ def upload(
         raise CloudinaryError("Réponse incomplète de Cloudinary (dépôt).") from exc
 
 
+def download(
+    account: CloudinaryAccount, public_id: str, version: int, *, client: httpx.Client
+) -> bytes:
+    """L'image telle qu'elle a été déposée (JPEG), à son adresse publique."""
+    url = f"{DELIVERY_HOST}/{account.cloud_name}/image/upload/v{version}/{public_id}.jpg"
+    try:
+        response = client.get(url)
+    except httpx.HTTPError as exc:
+        raise CloudinaryError("Cloudinary injoignable (lecture).") from exc
+    if response.status_code != 200:
+        raise CloudinaryError(f"Cloudinary a refusé la lecture (HTTP {response.status_code}).")
+    return response.content
+
+
 def destroy(account: CloudinaryAccount, public_id: str, *, client: httpx.Client) -> None:
     """Supprime une image. Une image déjà absente compte comme supprimée."""
     data = _signed(account, {"public_id": public_id, "invalidate": "true"})

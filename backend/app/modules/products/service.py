@@ -39,7 +39,7 @@ from app.core.errors import (
     sqlstate,
 )
 from app.core.search import normalise_term
-from app.core.tenancy import TenantContext, on_commit
+from app.core.tenancy import TenantContext, on_commit, tenant_transaction
 from app.modules.categories import service as categories_service
 from app.modules.companies import service as companies_service
 from app.modules.products.models import Product, ProductPrice
@@ -908,3 +908,58 @@ def orphan_photos(
         for image in stored
         if image.public_id not in referenced and now - image.created_at > SWEEP_GRACE
     ]
+
+
+class PhotoStorageUnavailableError(CogesError):
+    """Des photos existent, mais ce processus n'a pas le compte Cloudinary."""
+
+    code = "photo_storage_unavailable"
+    status_code = 503
+    default_message = (
+        "Cette boutique a des photos, et le compte Cloudinary manque ici : lancer la "
+        "commande depuis le conteneur du worker."
+    )
+
+
+def _photo_references(company_id: UUID) -> list[tuple[str, int]]:
+    ctx = TenantContext.bootstrap(company_id)
+    with tenant_transaction(ctx) as session:
+        return ProductRepository(session, ctx).photo_references()
+
+
+def download_photos(company_id: UUID) -> list[tuple[str, bytes]]:
+    """Toutes les photos des articles : (nom de fichier, JPEG). Le nom est la fin de
+    `photo_public_id` dans articles.csv. Lève si une seule ne se relit pas."""
+    references = _photo_references(company_id)
+    if not references:
+        return []
+    account = cloudinary_account()
+    if account is None:
+        raise PhotoStorageUnavailableError()
+    with http_client() as client:
+        return [
+            (
+                f"{public_id.rsplit('/', 1)[-1]}.jpg",
+                cloudinary.download(account, public_id, version, client=client),
+            )
+            for public_id, version in references
+        ]
+
+
+def assert_photos_erasable(company_id: UUID) -> None:
+    """Refuse avant d'effacer quoi que ce soit si les photos ne pourraient pas l'être."""
+    if cloudinary_account() is None and _photo_references(company_id):
+        raise PhotoStorageUnavailableError()
+
+
+def erase_photos(company_id: UUID) -> int:
+    """Supprime tout le dossier d'une boutique chez Cloudinary, orphelines comprises
+    (ADR 0154). Relançable : une image déjà absente compte comme supprimée."""
+    account = cloudinary_account()
+    if account is None:
+        return 0
+    with http_client() as client:
+        stored = cloudinary.list_folder(account, photo_folder(company_id) + "/", client=client)
+        for image in stored:
+            cloudinary.destroy(account, image.public_id, client=client)
+    return len(stored)

@@ -46,6 +46,14 @@ d'offre ; `license-status` relit l'état sans rien écrire.
     python -m app.cli activate-license --slug boutique-diallo --plan business \
         --note "Contrat du 17/11/2026, maintenance jusqu'au 17/11/2027"
     python -m app.cli license-status --slug boutique-diallo
+
+Effacement d'une boutique à la demande de son gérant (ADR 0154) : boutique en pause,
+archive remise d'abord, puis effacement. Sans `--confirm`, un essai à blanc. Procédure :
+docs/runbooks/effacement-boutique.md (conteneur du worker, qui tient photos et modèles).
+
+    python -m app.cli suspend-subscription --slug boutique-diallo --reason "Demande du 27/12"
+    python -m app.cli export-company --slug boutique-diallo --output /tmp/boutique.zip
+    python -m app.cli erase-company --slug boutique-diallo --confirm
 """
 
 from __future__ import annotations
@@ -63,13 +71,17 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core import errors as core_errors
-from app.core.config import REPO_ROOT
+from app.core.cloudinary import CloudinaryError
+from app.core.config import REPO_ROOT, get_settings
 from app.core.errors import ValidationFailedError
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.core.webpush import generate_vapid_keys
+from app.modules.importexport import company_archive
+from app.modules.intelligence.estimators.artifacts import ArtifactStore
 from app.modules.inventory import service as inventory_service
 from app.modules.inventory.schemas import StockRebuildLine
 from app.modules.platform import service as platform_service
+from app.modules.products import service as products_service
 from app.modules.signup import service as signup_service
 from app.modules.users.schemas import UserCreate
 
@@ -224,6 +236,7 @@ STATUS_WORDS = {
 EXIT_COMPANY_NOT_FOUND = 3
 EXIT_PLAN_REFUSED = 4
 EXIT_DOWNGRADE_REFUSED = 5
+EXIT_ERASURE_REFUSED = 6
 
 
 def _words(status: str) -> str:
@@ -295,6 +308,93 @@ def run_license_command(args: argparse.Namespace) -> int:
             message = exc.message
         print(message, file=sys.stderr)
         return EXIT_PLAN_REFUSED
+    for line in lines:
+        print(line)
+    return 0
+
+
+def _export_company(slug: str, output: Path) -> list[str]:
+    company = platform_service.paused_company(slug=slug)
+    archive = company_archive.write_archive(
+        company.id,
+        output,
+        now=dt.datetime.now(dt.UTC),
+        photos=lambda: [
+            company_archive.Photo(filename=name, content=content)
+            for name, content in products_service.download_photos(company.id)
+        ],
+    )
+    try:
+        platform_service.record_company_export(slug=slug, sha256=archive.sha256, size=archive.size)
+    except BaseException:
+        # Sans trace au journal, cet export ne permettrait pas l'effacement.
+        output.unlink(missing_ok=True)
+        raise
+    return [
+        f"Entreprise : {company.name} ({company.slug})",
+        f"Archive    : {archive.path} ({archive.size} octets)",
+        f"SHA-256    : {archive.sha256}",
+        f"Contenu    : {sum(archive.rows.values())} lignes, {archive.photos} photo(s)",
+        "Export inscrit au journal de la plateforme. Valable 30 jours pour un effacement.",
+    ]
+
+
+def _erase_company(slug: str, *, confirmed: bool) -> list[str]:
+    photos = 0
+
+    def _erase_photos(company_id: UUID) -> None:
+        # Avant le COMMIT : une panne de Cloudinary annule tout, et la commande se relance.
+        nonlocal photos
+        photos = products_service.erase_photos(company_id)
+
+    company = platform_service.paused_company(slug=slug)
+    products_service.assert_photos_erasable(company.id)
+    erasure = platform_service.erase_company(
+        slug=slug, confirmed=confirmed, before_commit=_erase_photos
+    )
+    lines = [
+        f"Entreprise : {erasure.company_name} ({erasure.slug})",
+        f"Identifiant: {erasure.company_id}",
+        f"Export     : SHA-256 {erasure.export_sha256}",
+        *(f"  {table} : {count}" for table, count in erasure.deleted.items()),
+        f"Total      : {sum(erasure.deleted.values())} lignes",
+    ]
+    if not confirmed:
+        return [*lines, "ESSAI À BLANC : rien n'est effacé. Relancer avec --confirm."]
+    store = ArtifactStore(get_settings().ml_artifacts_dir)
+    models = "supprimés" if store.erase(erasure.company_id) else "aucun sur cette machine"
+    moment = erasure.erased_at.astimezone(dt.UTC).strftime("%d/%m/%Y %H:%M:%S UTC")
+    return [
+        *lines,
+        f"Photos     : {photos} supprimée(s) chez Cloudinary",
+        f"Prévisions : modèles {models}",
+        f"Journal    : ligne {erasure.log_id} du journal de la plateforme",
+        f"EFFACÉE le {moment}. Copier ce compte rendu dans le registre des effacements.",
+    ]
+
+
+def run_erasure_command(args: argparse.Namespace) -> int:
+    """`suspend-subscription`, `export-company`, `erase-company` : refus en mots, code non nul."""
+    try:
+        if args.command == "suspend-subscription":
+            changed = platform_service.suspend_subscription(slug=args.slug, reason=args.reason)
+            lines = [
+                "Abonnement arrêté, accès coupé." if changed else "Déjà en pause : rien à faire."
+            ]
+        elif args.command == "export-company":
+            lines = _export_company(args.slug, Path(args.output))
+        else:
+            lines = _erase_company(args.slug, confirmed=args.confirm)
+    except core_errors.NotFoundError:
+        message = f"Entreprise introuvable : « {args.slug} » (identifiant de connexion)."
+        print(message, file=sys.stderr)
+        return EXIT_COMPANY_NOT_FOUND
+    except core_errors.CogesError as exc:
+        print(f"Refusé : {exc.message}", file=sys.stderr)
+        return EXIT_ERASURE_REFUSED
+    except (CloudinaryError, FileExistsError) as exc:
+        print(f"Arrêté, rien n'est effacé en base : {exc}", file=sys.stderr)
+        return EXIT_ERASURE_REFUSED
     for line in lines:
         print(line)
     return 0
@@ -394,6 +494,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     license_state.add_argument("--slug", required=True, help="Identifiant de connexion")
 
+    suspend = subparsers.add_parser(
+        "suspend-subscription",
+        help="Arrêter l'abonnement ou l'essai d'une boutique à la demande du client (ADR 0154)",
+    )
+    suspend.add_argument("--slug", required=True, help="Identifiant de connexion")
+    suspend.add_argument("--reason", required=True, help="Raison, inscrite au journal")
+
+    archive = subparsers.add_parser(
+        "export-company",
+        help="Archive de toutes les données d'une boutique en pause, à lui remettre (ADR 0154)",
+    )
+    archive.add_argument("--slug", required=True, help="Identifiant de connexion")
+    archive.add_argument("--output", required=True, help="Fichier .zip à créer")
+
+    erase = subparsers.add_parser(
+        "erase-company",
+        help="Effacer définitivement une boutique en pause et déjà exportée (ADR 0154)",
+    )
+    erase.add_argument("--slug", required=True, help="Identifiant de connexion")
+    erase.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Effacer pour de bon ; sans cette option, essai à blanc, rien n'est effacé",
+    )
+
     openapi = subparsers.add_parser(
         "export-openapi", help="Écrire le contrat OpenAPI versionné (source des types du front)"
     )
@@ -484,6 +609,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command in ("activate-license", "license-status"):
         return run_license_command(args)
+
+    if args.command in ("suspend-subscription", "export-company", "erase-company"):
+        return run_erasure_command(args)
 
     if args.command == "export-openapi":
         Path(args.output).write_text(openapi_document(), encoding="utf-8")

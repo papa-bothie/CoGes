@@ -204,6 +204,13 @@ class ProductRepository(TenantRepository[Product]):
         )
         return int(self.session.execute(stmt).scalar_one())
 
+    def photo_references(self) -> list[tuple[str, int]]:
+        """Image et version de chaque article qui a une photo, supprimé compris."""
+        stmt = select(Product.photo_public_id, Product.photo_version).where(
+            Product.company_id == self.ctx.company_id, Product.photo_public_id.is_not(None)
+        )
+        return [(str(row[0]), int(row[1])) for row in self.session.execute(stmt).all()]
+
     def photo_public_ids(self) -> set[str]:
         """Images nommées par un article, supprimé compris (balayage, ADR 0121)."""
         stmt = select(Product.photo_public_id).where(

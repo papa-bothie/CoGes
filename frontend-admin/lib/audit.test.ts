@@ -122,6 +122,16 @@ describe("le journal en phrases", () => {
     );
   });
 
+  it("un export puis un effacement, sans nommer la boutique effacée", () => {
+    const cli = { actor_id: null, entity_table: "companies", target_company_name: "Chez Awa" };
+    expect(describeEntry(entry({ ...cli, action: "export" }))).toBe(
+      "Les données de Chez Awa ont été exportées",
+    );
+    expect(describeEntry(entry({ ...cli, action: "erase" }))).toBe(
+      "Une boutique a été effacée à la demande du client",
+    );
+  });
+
   it("jamais de JSON brut, même pour un cas inconnu", () => {
     const text = describeEntry(entry({ entity_table: "autre", diff: { x: 1 } }));
     expect(text).not.toContain("{");
