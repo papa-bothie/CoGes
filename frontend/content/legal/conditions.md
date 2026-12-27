@@ -1,7 +1,7 @@
-<!-- version: 2026-12-01 -->
+<!-- version: 2026-12-27 -->
 # Conditions générales d'utilisation et de vente
 
-**Version 1.0 — en vigueur le 1er décembre 2026**
+**Version 1.1 — en vigueur le 27 décembre 2026**
 
 ## 1. Objet et acceptation
 
@@ -9,7 +9,7 @@ Les présentes conditions encadrent l'accès et l'utilisation du logiciel de ges
 
 Le Service est réservé aux **professionnels** (commerçants, boutiques, entreprises) établis au Sénégal. Il n'est pas destiné aux consommateurs.
 
-Le client accepte ces conditions en cochant la case prévue lors de l'inscription. Sans acceptation, le compte ne peut pas être créé.
+Le client accepte ces conditions en cochant la case prévue lors de l'inscription ou, si CoGes a créé son compte, à la première connexion du gérant. Le gérant accepte au nom de l'entreprise. Sans acceptation, le Service ne peut pas être utilisé.
 
 ## 2. Éditeur du Service
 
@@ -35,45 +35,51 @@ Les chiffres et rapports produits par CoGes sont des **outils d'aide à la gesti
 
 ## 5. Essai gratuit
 
-Chaque nouvelle entreprise bénéficie d'un **essai gratuit de 30 jours** sur l'offre Premium, sans moyen de paiement à fournir. À la fin de l'essai, le client choisit une offre payante ; à défaut, l'accès est suspendu selon l'article 8.
+Chaque nouvelle entreprise bénéficie d'un **essai gratuit de 30 jours** de l'offre **Pro**, sans moyen de paiement à fournir. À la fin de l'essai, le client choisit une offre payante ; à défaut, l'accès est suspendu selon l'article 8.
 
 ## 6. Offres et prix
 
-| Offre | Prix mensuel | Utilisateurs inclus |
-| --- | --- | --- |
-| Starter | 4 900 F CFA | 3 |
-| Business | 9 900 F CFA | 7 |
-| Premium | 14 900 F CFA | 10 |
+| Offre | 1 mois | 6 mois | 1 an | Utilisateurs inclus |
+| --- | --- | --- | --- | --- |
+| Pro | 4 900 F CFA | 29 400 F CFA | 52 920 F CFA | 3 |
+| Business | 9 900 F CFA | 59 400 F CFA | 106 920 F CFA | 7 |
+| Premium | sur devis | sur devis | sur devis | jusqu'à 10 |
 
-Au-delà de 10 utilisateurs : sur devis.
+Le paiement pour 6 mois est sans remise ; le paiement pour 1 an bénéficie d'une remise de 10 %.
 
-Prix en francs CFA, **TVA non applicable** (éditeur non assujetti). Un paiement annuel ou une remise peuvent être proposés ; le cas échéant, le prix et la durée sont indiqués avant le paiement.
+L'offre Business ajoute à l'offre Pro : l'ajout des articles, clients et fournisseurs depuis un fichier Excel ou CSV, le stock en boutique et au dépôt, les devis et le support prioritaire.
 
-CoGes peut modifier ses prix. Le client en est informé **au moins 30 jours avant**. Le nouveau prix s'applique à la période suivante ; le client qui le refuse peut résilier avant cette date.
+Le détail à jour de chaque offre figure sur la page Tarifs et dans « Mon abonnement ».
+
+Prix en francs CFA, **TVA non applicable** (éditeur non assujetti).
+
+CoGes peut modifier ses prix. Le client en est informé **au moins 30 jours avant**. Le nouveau prix s'applique à partir de la période suivante : une période déjà payée (1 mois, 6 mois ou 1 an) garde son prix. Le client qui refuse le nouveau prix peut résilier avant cette date.
 
 ## 7. Paiement
 
-L'abonnement est **mensuel, sans engagement**, payable d'avance, par Wave, Orange Money, virement ou espèces contre reçu.
+L'abonnement se paie **d'avance**, pour **1 mois, 6 mois ou 1 an**, sans engagement au-delà de la période payée, par Wave, Orange Money, virement ou espèces contre reçu.
 
-Le mois commencé est dû. **Aucun remboursement** n'est fait pour un mois entamé, y compris en cas de résiliation en cours de mois. Une période payée d'avance (paiement annuel) reste acquise pour la durée prévue.
+La période commencée est due. **Aucun remboursement** n'est fait pour une période entamée, y compris en cas de résiliation en cours de période. Une période payée d'avance reste acquise jusqu'à sa fin.
 
 ## 8. Défaut de paiement
 
-Si l'abonnement n'est pas réglé à l'échéance, CoGes envoie un rappel puis peut **suspendre l'accès**.
+L'échéance est la fin de l'essai gratuit ou de la période payée. CoGes envoie des rappels au gérant la veille, le jour même et deux jours après. L'accès reste ouvert pendant ce temps.
 
-Pendant la suspension, les données sont **conservées 30 jours** et le client peut demander leur export. Le paiement rétablit l'accès. Passé ce délai sans régularisation, les données sont supprimées.
+Sans paiement, l'accès est **suspendu** à partir du **troisième jour après l'échéance**, et jamais avant l'envoi du dernier rappel. Le paiement rétablit l'accès.
+
+Pendant la suspension, les données sont **conservées au moins 30 jours** et le client peut demander leur export à CoGes. Elles sont ensuite supprimées à la demande du client.
 
 ## 9. Durée, résiliation et suspension
 
-Le client peut résilier à tout moment depuis son compte ou en contactant CoGes ; la résiliation prend effet à la fin de la période payée.
+Le client peut résilier à tout moment en contactant CoGes (coordonnées à l'article 2) ; la résiliation prend effet à la fin de la période payée.
 
 CoGes peut suspendre ou fermer un compte en cas de manquement grave (fraude, usage illicite, atteinte à la sécurité du Service), **après mise en demeure restée sans effet pendant 8 jours**, sauf urgence liée à la sécurité ou à une obligation légale.
 
-Après la fin du contrat, les données restent exportables pendant 30 jours, puis sont supprimées (hors sauvegardes, effacées selon la politique de confidentialité).
+Après la fin du contrat, les données sont conservées au moins 30 jours et exportables sur demande. Elles sont ensuite supprimées à la demande du client (hors sauvegardes, effacées selon la politique de confidentialité).
 
 ## 10. Données du client
 
-Les données saisies dans CoGes **appartiennent au client**. Il peut les exporter à tout moment.
+Les données saisies dans CoGes **appartiennent au client**. Il peut les exporter à tout moment tant que son accès est ouvert, puis sur demande (articles 8 et 9).
 
 Pour les données personnelles de ses propres clients et fournisseurs, le client est **responsable du traitement** et CoGes agit comme **sous-traitant**. À ce titre, CoGes :
 
@@ -81,7 +87,7 @@ Pour les données personnelles de ses propres clients et fournisseurs, le client
 - en assure la confidentialité et la sécurité ;
 - ne fait appel qu'aux prestataires listés dans la politique de confidentialité ;
 - signale au client toute violation de données dans les meilleurs délais ;
-- supprime les données à la fin du contrat dans les délais ci-dessus.
+- supprime les données après la fin du contrat, dans les conditions des articles 8 et 9.
 
 Le client s'engage à collecter ces données de façon licite et à informer les personnes concernées.
 

@@ -484,7 +484,9 @@ def current_identity(session: Session, ctx: TenantContext) -> MeResponse:
             phone=user.phone,
             full_name=user.full_name,
             must_change_password=user.must_change_password,
-            must_accept_legal=legal.acceptance_required(user.legal_accepted_version),
+            must_accept_legal=legal.acceptance_required(
+                user.legal_accepted_version, ctx.permissions
+            ),
             legal_accepted_version=user.legal_accepted_version,
         ),
         roles=[

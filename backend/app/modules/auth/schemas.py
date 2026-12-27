@@ -66,6 +66,7 @@ class MeUser(BaseModel):
     #: Vrai : le front ouvre « Choisissez votre mot de passe » avant tout (ADR 0074).
     must_change_password: bool
     #: Vrai : le front ouvre « Avant de continuer » (ADR 0117), après le mot de passe.
+    #: Toujours faux pour un employé : seul le gérant accepte (ADR 0153).
     must_accept_legal: bool
     #: Version acceptée (`AAAA-MM-JJ`), `None` tant que rien n'est accepté.
     legal_accepted_version: str | None

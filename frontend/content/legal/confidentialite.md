@@ -1,7 +1,7 @@
-<!-- version: 2026-12-01 -->
+<!-- version: 2026-12-27 -->
 # Politique de confidentialité
 
-**Version 1.0 — en vigueur le 1er décembre 2026**
+**Version 1.1 — en vigueur le 27 décembre 2026**
 
 Cette politique explique quelles données personnelles CoGes traite, pourquoi, combien de temps, et quels sont vos droits, conformément à la **loi sénégalaise n° 2008-12 du 25 janvier 2008** sur la protection des données à caractère personnel.
 
@@ -16,9 +16,9 @@ Cette politique explique quelles données personnelles CoGes traite, pourquoi, c
 | --- | --- |
 | Comptes utilisateurs | nom, téléphone, e-mail, rôle, mot de passe (stocké uniquement sous forme chiffrée irréversible) |
 | Entreprise et abonnement | nom de l'entreprise, offre, paiements, historique d'abonnement |
-| Demandes d'inscription | nom, téléphone, e-mail, nom et activité de l'entreprise |
-| Clients et fournisseurs du commerçant | nom, téléphone, adresse, achats, dettes et paiements |
-| Données techniques | adresse IP, navigateur, dates de connexion, journal des actions sensibles (audit) |
+| Demandes d'inscription | nom, téléphone, e-mail, nom de l'entreprise |
+| Clients et fournisseurs du commerçant | nom, téléphone, e-mail, adresse, NINEA et registre de commerce (clients entreprises), achats, dettes et paiements |
+| Données techniques | adresse IP, navigateur, dates de connexion, journal des actions sensibles (audit), adresse de notification du téléphone si les notifications sont activées |
 
 CoGes ne collecte pas de données sensibles (santé, religion, opinions…) et demande aux commerçants de ne pas en saisir.
 
@@ -28,7 +28,7 @@ CoGes ne collecte pas de données sensibles (santé, religion, opinions…) et d
 | --- | --- |
 | Créer et gérer les comptes, fournir le Service | exécution du contrat (CGU/CGV) |
 | Gérer les abonnements et paiements | exécution du contrat |
-| Envoyer les e-mails de service (inscription, mot de passe, alertes) | exécution du contrat |
+| Envoyer les e-mails de service et les notifications (inscription, alertes, rappels d'abonnement) | exécution du contrat |
 | Sécuriser le Service (connexions, double authentification admin, audit, détection d'erreurs) | intérêt légitime de sécurité |
 | Répondre aux demandes et réclamations | intérêt légitime |
 
@@ -43,13 +43,15 @@ CoGes **ne vend aucune donnée**, n'utilise **aucune publicité** ni outil de me
 | Backblaze B2 | sauvegardes chiffrées | Union européenne |
 | Sentry | suivi des erreurs techniques | Union européenne |
 | Brevo | envoi des e-mails | Union européenne |
-| Cloudflare | nom de domaine (DNS) | international |
-| GitHub | exécution automatique des sauvegardes chiffrées | États-Unis |
+| Cloudinary | stockage et affichage des photos d'articles | États-Unis |
+| Service de notification du navigateur (Google, Apple, Mozilla ou Microsoft selon l'appareil) | acheminer les notifications sur téléphone, sans contenu sensible | international |
+| Cloudflare | nom de domaine (DNS) et acheminement des e-mails reçus par CoGes | international |
+| GitHub | exécution automatique des sauvegardes chiffrées et des mises à jour | États-Unis |
 | UptimeRobot, Healthchecks | surveillance de disponibilité, sans données personnelles | UE / international |
 
 Les données sont donc **hébergées hors du Sénégal**, principalement dans l'Union européenne, dont le niveau de protection est reconnu comme suffisant. Ce transfert fait l'objet des formalités prévues auprès de la **Commission de protection des données personnelles (CDP)**.
 
-Si CoGes ajoute un prestataire (par exemple pour le stockage d'images), cette liste est mise à jour avant son utilisation.
+Si CoGes ajoute un prestataire, cette liste est mise à jour avant son utilisation.
 
 ## 5. Cookies et stockage local
 
@@ -57,9 +59,10 @@ CoGes n'utilise **que des éléments nécessaires** au fonctionnement, sans publ
 
 - **cookie de session** sécurisé, pour rester connecté ;
 - **indicateur de session** (`coges_session`), sans donnée personnelle ;
+- **indicateur d'appareil déjà utilisé** (`coges_known`, 1 an), sans donnée personnelle, pour ouvrir la page de connexion plutôt que la page d'accueil ;
 - **cookie d'appareil de confiance**, pour la double authentification de l'espace d'administration ;
-- **stockage local du navigateur** : brouillons de saisie (effacés après 24 h) et choix du thème ;
-- **service worker** : met en cache les fichiers de l'application, jamais vos données.
+- **stockage local du navigateur** : brouillons de saisie (effacés après 24 h), code de la dernière boutique, choix du thème et préférences d'affichage ;
+- **service worker** : met en cache les fichiers de l'application, jamais vos données, et affiche les notifications si vous les avez activées.
 
 Ces éléments étant indispensables, aucun consentement n'est demandé.
 
@@ -67,11 +70,12 @@ Ces éléments étant indispensables, aucun consentement n'est demandé.
 
 | Données | Durée |
 | --- | --- |
-| Compte et données de l'entreprise | durée de l'abonnement, puis **30 jours** après la fin ou la suspension pour impayé |
+| Compte et données de l'entreprise | durée de l'abonnement, puis **au moins 30 jours** après la fin ou la suspension pour impayé ; ensuite, suppression à la demande du client |
 | Demandes d'inscription refusées ou abandonnées | 30 jours |
-| Fichiers d'export | 24 heures |
-| Journaux techniques et d'audit | 12 mois |
-| Sauvegardes chiffrées | 12 mois maximum, puis effacement automatique |
+| Fichiers d'export | 24 heures, puis effacement la nuit suivante |
+| Journal des actions (audit) et dates de connexion | comme les données de l'entreprise |
+| Journaux techniques | effacés au fur et à mesure, les plus anciens d'abord |
+| Sauvegardes chiffrées | environ 12 mois, puis effacement automatique |
 
 ## 7. Sécurité
 
