@@ -202,7 +202,7 @@ majeure plus récente que lui, et `pg_restore` une archive d'un `pg_dump` plus r
       `deploy/postgres/init/01-roles.sql` adapté, voir `deploy/README-infra.md`, « Rôles
       PostgreSQL », puis `deploy/sql/create_backup_role.sql` et
       `deploy/sql/create_billing_role.sql`, puis `deploy/sql/create_signup_role.sql` et
-      `deploy/sql/create_eraser_role.sql` :
+      `deploy/sql/create_eraser_role.sql` (`coges_eraser` et `coges_cli`) :
       pg_dump ne sauvegarde pas les rôles, une restauration sans eux échoue sur les droits.)
    2. *SQL Editor* de cette branche, base **`neondb`** : l'éditeur se connecte en
       propriétaire de la base choisie, et c'est `neondb_owner` qui peut créer des rôles.

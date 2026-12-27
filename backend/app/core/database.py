@@ -204,3 +204,14 @@ def get_platform_app_session_factory() -> sessionmaker[Any]:
     """
     engine = create_app_engine(get_settings().require_platform_url(), pool_size=2, max_overflow=2)
     return sessionmaker(bind=engine, expire_on_commit=False, future=True)
+
+
+@lru_cache
+def get_cli_session_factory() -> sessionmaker[Any]:
+    """Sessions de l'effacement d'une boutique, en `coges_cli` (ADR 0154).
+
+    Seul rôle qui peut appeler `erase_company()`. Aucune route ne passe par ici
+    (`tests/architecture/test_erasure_is_cli_only.py`).
+    """
+    engine = create_app_engine(get_settings().require_cli_url(), pool_size=1, max_overflow=0)
+    return sessionmaker(bind=engine, expire_on_commit=False, future=True)

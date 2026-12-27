@@ -231,8 +231,8 @@ def test_t37_companies_is_protected_against_enumeration(app_engine: Engine) -> N
     """T37 — `companies` n'a pas de `company_id` : elle est couverte par une politique sur `id`.
 
     Une seule politique vaut pour tous les rôles ; les autres ne nomment que le rôle de
-    l'administration (ADR 0089), qui n'énumère les entreprises que par ses GRANT colonne
-    par colonne.
+    l'administration (ADR 0089) et celui des commandes d'effacement (ADR 0154), qui
+    n'énumèrent les entreprises que par leurs GRANT colonne par colonne.
     """
     with app_engine.connect() as connection:
         row = connection.execute(
@@ -243,9 +243,8 @@ def test_t37_companies_is_protected_against_enumeration(app_engine: Engine) -> N
                          WHERE p.polrelid = c.oid AND p.polroles = '{0}') AS policies,
                        (SELECT array_agg(p.polname ORDER BY p.polname) FROM pg_policy p
                          WHERE p.polrelid = c.oid AND p.polroles <> '{0}') AS role_policies,
-                       (SELECT bool_and(p.polroles = ARRAY['coges_app_platform'::regrole::oid])
-                          FROM pg_policy p
-                         WHERE p.polrelid = c.oid AND p.polroles <> '{0}') AS platform_only
+                       (SELECT array_agg(DISTINCT p.polroles::regrole[]::text) FROM pg_policy p
+                         WHERE p.polrelid = c.oid AND p.polroles <> '{0}') AS named_roles
                 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'public' AND c.relname = 'companies'
@@ -256,8 +255,13 @@ def test_t37_companies_is_protected_against_enumeration(app_engine: Engine) -> N
     assert row.relrowsecurity is True
     assert row.relforcerowsecurity is True
     assert row.policies == 1
-    assert row.role_policies == ["companies_platform_read", "companies_platform_status"]
-    assert row.platform_only is True
+    assert row.role_policies == [
+        "companies_cli_pause",
+        "companies_cli_read",
+        "companies_platform_read",
+        "companies_platform_status",
+    ]
+    assert row.named_roles == ["{coges_app_platform}", "{coges_cli}"]
 
 
 def test_t37_permissions_is_a_global_catalogue(app_engine: Engine) -> None:

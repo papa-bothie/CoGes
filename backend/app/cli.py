@@ -72,7 +72,7 @@ from sqlalchemy.orm import Session
 
 from app.core import errors as core_errors
 from app.core.cloudinary import CloudinaryError
-from app.core.config import REPO_ROOT, get_settings
+from app.core.config import REPO_ROOT, MissingCliUrlError, get_settings
 from app.core.errors import ValidationFailedError
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.core.webpush import generate_vapid_keys
@@ -391,6 +391,9 @@ def run_erasure_command(args: argparse.Namespace) -> int:
         return EXIT_COMPANY_NOT_FOUND
     except core_errors.CogesError as exc:
         print(f"Refusé : {exc.message}", file=sys.stderr)
+        return EXIT_ERASURE_REFUSED
+    except MissingCliUrlError as exc:
+        print(f"Refusé : {exc}", file=sys.stderr)
         return EXIT_ERASURE_REFUSED
     except (CloudinaryError, FileExistsError) as exc:
         print(f"Arrêté, rien n'est effacé en base : {exc}", file=sys.stderr)

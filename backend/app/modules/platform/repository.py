@@ -164,11 +164,28 @@ class CompanyDirectory:
         ]
 
 
+@dataclass(frozen=True, slots=True)
+class ErasableCompany:
+    id: UUID
+    name: str
+    slug: str
+
+
 class EraserRepository:
-    """La seule porte vers l'effacement : une fonction de `coges_eraser` (ADR 0154)."""
+    """Ce que lit et appelle `coges_cli` (ADR 0154) : une boutique, puis son effacement."""
 
     def __init__(self, session: Session) -> None:
         self.session = session
+
+    def company(self, slug: str) -> ErasableCompany | None:
+        row = self.session.execute(
+            text(
+                "SELECT id, name, slug::text AS slug FROM companies "
+                "WHERE slug = CAST(:slug AS citext) AND deleted_at IS NULL"
+            ),
+            {"slug": slug},
+        ).one_or_none()
+        return None if row is None else ErasableCompany(id=row.id, name=row.name, slug=row.slug)
 
     def erase(self, company_id: UUID) -> dict[str, Any] | None:
         result = self.session.execute(

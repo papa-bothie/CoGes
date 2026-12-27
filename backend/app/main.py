@@ -73,6 +73,7 @@ settings = get_settings()
 # L'administration exige la double authentification (ADR 0105) : sans sa clé, hors
 # `local` et `ci`, l'API refuse de démarrer plutôt que de refuser chaque connexion.
 settings.require_mfa_encryption_key()
+settings.refuse_cli_url_in_the_api()
 # Inscription ouverte (ADR 0118) : sa clé de HMAC est exigée, comme celle de la MFA.
 # Sans SMTP, elle marche quand même : toute demande passe par l'équipe, ce qu'on dit.
 if settings.signup_enabled:

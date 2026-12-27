@@ -13,10 +13,34 @@ désinstallant (`docs/runbooks/sur-site.md`). La commande n'y existe pas.
 
 ## Avant la toute première fois
 
-1. Sur Neon, en `neondb_owner`, **avant** de déployer la révision 0063 (sinon la migration
-   s'arrête sans rien toucher et nomme ce script) :
-   `psql "$NEONDB_OWNER_DSN" -f deploy/sql/create_eraser_role.sql`
-2. Ouvrir un **registre des effacements**, hors de CoGes (tableur ou cahier, à côté du
+1. **Créer les deux rôles** sur Neon, en `neondb_owner`, en préproduction puis en
+   production, **avant** de déployer la révision 0063 (sinon la migration s'arrête sans rien
+   toucher et nomme ce script) : `deploy/sql/create_eraser_role.sql`. Dans le *SQL Editor*,
+   choisir la base **`neondb`** et ne pas copier la ligne `\set ON_ERROR_STOP on`. Le script
+   se relance sans risque.
+2. **Tirer le mot de passe de `coges_cli`** : Console Neon → la branche → *Roles* →
+   `coges_cli` → *Reset password*. Le copier tout de suite. Ne pas le poser par une requête
+   SQL : l'historique du *SQL Editor* la garderait.
+3. **Poser l'adresse** dans `/etc/coges/coges.env`, sur le VPS, juste sous
+   `COGES_DATABASE_URL_PLATFORM`, avec le même hôte et la même base qu'elle :
+
+   ```
+   COGES_DATABASE_URL_CLI=postgresql+psycopg://coges_cli:<mot de passe>@<hôte du pooler>/<base>?sslmode=require
+   ```
+
+   C'est la seule variable à ajouter, et le seul endroit. Le compose ne la donne qu'au
+   conteneur `worker` ; l'API refuse de démarrer si elle la reçoit. Elle permet d'effacer une
+   boutique : ne la copier ni dans GitHub, ni sur un poste.
+4. **Déployer** (`deploy.sh`) : le worker est recréé avec la variable. Vérifier, sans rien
+   changer, avec une boutique qui n'existe pas :
+
+   ```bash
+   docker compose -p coges exec worker python -m app.cli erase-company --slug aucune-boutique
+   ```
+
+   « Entreprise introuvable » : l'adresse est bonne. « COGES_DATABASE_URL_CLI est absent » :
+   la variable n'est pas posée, ou le worker date d'avant.
+5. Ouvrir un **registre des effacements**, hors de CoGes (tableur ou cahier, à côté du
    gestionnaire de mots de passe). Une ligne par effacement, voir l'étape 5.
 
 ## 1. Vérifier la demande
@@ -77,7 +101,8 @@ passe, ni secret de connexion.
 2. La remettre au gérant par un lien **privé et qui expire**, ou en main propre. Elle
    contient les noms, téléphones et dettes de ses clients : jamais dans un groupe.
 3. Attendre qu'il écrive l'avoir **reçue et ouverte**.
-4. Supprimer ensuite les copies du VPS et du poste.
+4. Supprimer ensuite les copies : `rm "$slug.zip"` sur le VPS, le fichier de votre poste, et
+   le lien de partage. Aucune ne s'efface seule.
 
 L'export est inscrit au journal de la plateforme avec son empreinte. Il vaut **30 jours**,
 et ne vaut plus si la boutique a été rouverte entre-temps : recommencer cette étape.
@@ -104,6 +129,7 @@ docker compose -p coges exec worker python -m app.cli erase-company --slug "$slu
 | « Aucun export… » | Étape 3 : jamais fait, plus de 30 jours, ou boutique rouverte depuis. |
 | « Cloudinary injoignable… rien n'est effacé en base » | Relancer la même commande plus tard. Des photos peuvent déjà être parties, c'est sans conséquence. |
 | « le compte Cloudinary manque ici » | Lancée hors du conteneur `worker`. |
+| « COGES_DATABASE_URL_CLI est absent » | Étape 3 de « Avant la toute première fois », ou commande lancée hors du conteneur `worker`. |
 | « Entreprise introuvable » | Faute de frappe, ou déjà effacée. |
 
 ## 5. Garder la preuve
@@ -132,8 +158,13 @@ docker compose -p coges exec worker python -m app.cli erase-company --slug "$slu
 | Sauvegardes chiffrées (Backblaze B2) | **Toutes les données**, telles qu'avant l'effacement | Quotidiennes 7 jours, dimanche 4 semaines, 1er du mois **12 mois**, plus 7 jours de versions masquées : 13 mois au plus |
 | Historique de Neon (retour à un instant) | Toutes les données | La fenêtre réglée : Console Neon → projet → *Settings* → *Instant restore* |
 | Branches Neon créées à la main | Toutes les données | Jusqu'à leur suppression : en chercher dans *Branches* et les supprimer |
-| Images des photos | Copies dans les caches de Cloudinary | Invalidation demandée à la suppression ; quelques heures au plus en général |
-| Journaux techniques du VPS, Sentry | Identifiants, sans contenu commercial | Effacés au fur et à mesure |
+| Photos chez Cloudinary | Supprimées par `erase-company`, avant la base. Restent un moment les copies de leur réseau de diffusion | Invalidation demandée avec la suppression : quelques minutes en général. **À vérifier une fois** dans la console Cloudinary : si l'option de sauvegarde (*Backup*) est active, une copie y reste jusqu'à ce qu'on l'y supprime |
+| Navigateurs et téléphones de la boutique | Vignettes et saisies en cours | Hors de notre portée : saisies oubliées au bout de 24 h ou à la déconnexion |
+| Sentry | Des erreurs techniques, étiquetées par l'**identifiant** de la boutique. Ni nom, ni e-mail, ni adresse IP, ni contenu de requête | Seules, après 30 jours (offre gratuite) ou 90 jours (offres payantes). Plus tôt : chercher `company_id:<uuid>` et supprimer ; une erreur peut regrouper plusieurs boutiques |
+| Redis (VPS) | Chiffres du tableau de bord en cache, compteurs, tâches en attente | Seuls : une minute pour le cache, 48 h au plus pour les compteurs ; une tâche disparaît une fois traitée. Rien à faire |
+| Journaux des conteneurs (VPS) | Identifiants et horaires, sans contenu commercial | Seuls : 5 fichiers de 10 Mo par service, les plus anciens écrasés |
+| Archive de l'export | **Toutes les données, en clair** : `/tmp/<slug>.zip` dans le conteneur `worker`, `./<slug>.zip` sur le VPS, la copie de votre poste, le lien envoyé au client | **À supprimer à la main**, étape 3. Celle du conteneur part aussi au déploiement suivant |
+| Fichiers exportés depuis les écrans | Ils sont en base (`export_files`) | Effacés avec la boutique |
 | Boîtes e-mail et WhatsApp | Les échanges avec le client | À vous de les trier |
 
 On ne retire **pas** une boutique d'une sauvegarde : c'est un fichier chiffré d'un bloc, et

@@ -500,16 +500,15 @@ rien toucher et nomme ce script) :
 psql "$NEONDB_OWNER_DSN" -f deploy/sql/create_eraser_role.sql
 ```
 
-Il possède `erase_company(uuid)`, appelée sous `coges_app_platform` par la commande
-`erase-company`. Procédure : `docs/runbooks/effacement-boutique.md`. Absent du sur-site. En
-local, sans recréer le volume :
+Il possède `erase_company(uuid)`. Le même script crée **`coges_cli`** (LOGIN, NOBYPASSRLS),
+seul rôle qui peut l'appeler : ni `coges_app`, ni `coges_app_platform`. Il ne sert qu'à
+`suspend-subscription`, `export-company` et `erase-company`. Son DSN,
+`COGES_DATABASE_URL_CLI`, est facultatif et ne va que dans le conteneur `worker` : l'API
+refuse de démarrer avec, et `check_runtime_env.py` refuse un compose qui le donne ailleurs.
+Mot de passe et procédure : `docs/runbooks/effacement-boutique.md`. Absents du sur-site.
 
-```bash
-docker compose exec -T postgres psql -U postgres -c "CREATE ROLE coges_eraser NOLOGIN NOBYPASSRLS" \
-  -c "GRANT coges_eraser TO coges_owner WITH INHERIT FALSE"
-# puis, dans chaque base (coges, coges_test, coges_e2e) :
-#   GRANT USAGE ON SCHEMA public TO coges_eraser;
-```
+En local, `make up` les crée : par `deploy/postgres/init/` sur un volume neuf, par
+`deploy/scripts/local_roles.sh` sur un volume existant.
 
 ### Rôle `coges_signup` et inscription libre-service (révision 0039, ADR 0118)
 

@@ -2,8 +2,12 @@
 
 * `coges_eraser` (NOLOGIN, NOBYPASSRLS, `deploy/sql/create_eraser_role.sql`, à lancer
   **avant** cette révision) possède `erase_company(uuid)`, `SECURITY DEFINER`, exécutable
-  par `coges_app_platform` seul. La RLS s'applique à lui : la fonction pose le contexte de
+  par `coges_cli` seul. La RLS s'applique à lui : la fonction pose le contexte de
   la boutique visée et ne voit qu'elle.
+* `coges_cli` (même script) est le rôle de connexion des trois commandes de la procédure :
+  lire une boutique, arrêter son abonnement, inscrire l'export, effacer. L'administration
+  (`coges_app_platform`) peut suspendre et écrire au journal : elle franchirait seule les
+  refus, elle n'a donc **pas** EXECUTE.
 * La fonction refuse (`CG074`) une boutique qui n'est pas en pause, (`CG075`) sans export
   de moins de 30 jours fait pendant cette pause ; elle supprime toutes les lignes de toute
   table portant `company_id` sauf l'abonnement, vide la fiche de l'entreprise, et écrit la
@@ -13,7 +17,7 @@
   aucun réglage de session ne les lève, et `coges_app` reste tenu par eux.
 * `platform_audit_logs.action` accepte `export` et `erase`.
 
-Sur site (ADR 0124), le rôle n'existe pas et ne peut pas être créé par une mise à jour :
+Sur site (ADR 0124), ces rôles n'existent pas et ne peuvent pas être créés par une mise à jour :
 la fonction n'y est pas posée. Une boutique sur site s'efface en désinstallant.
 Une migration qui ajoute une table à `company_id` y accorde `SELECT, DELETE` à
 `coges_eraser`, **si le rôle existe** (`test_erase_company` le vérifie).
@@ -33,7 +37,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 ERASER_ROLE = "coges_eraser"
-PLATFORM_ROLE = "coges_app_platform"
+CLI_ROLE = "coges_cli"
 FUNCTION = "erase_company(uuid)"
 
 #: (trigger, moment et événements, table, fonction) : ceux que déclenche un DELETE.
@@ -204,14 +208,15 @@ def _role_exists(role: str) -> bool:
 
 
 def _eraser_is_available() -> bool:
-    """Vrai si le rôle existe. Absent : refus, sauf sur site, où la commande n'existe pas."""
-    if _role_exists(ERASER_ROLE):
+    """Vrai si les deux rôles existent. Absents : refus, sauf sur site, sans la commande."""
+    missing = [role for role in (ERASER_ROLE, CLI_ROLE) if not _role_exists(role)]
+    if not missing:
         return True
     # Production sans `neondb_owner` : un PostgreSQL qui n'est pas Neon, donc le sur-site.
     if os.environ.get("COGES_ENV") == "production" and not _role_exists("neondb_owner"):
         return False
     raise RuntimeError(
-        f"rôle {ERASER_ROLE} absent : lancer deploy/sql/create_eraser_role.sql sur ce "
+        f"rôle(s) absent(s) : {', '.join(missing)} ; lancer deploy/sql/create_eraser_role.sql sur ce "
         "cluster (en neondb_owner) avant la révision 0063"
     )
 
@@ -232,6 +237,43 @@ def _allow_actions(actions: Sequence[str], *, valid: bool = True) -> None:
         "ALTER TABLE platform_audit_logs ADD CONSTRAINT platform_audit_logs_action_check "
         f"CHECK (action IN ({allowed})){'' if valid else ' NOT VALID'}"
     )
+
+
+def _guard_status(*roles: str) -> None:
+    """`companies.status` ne change que sous ces rôles (révision 0026)."""
+    allowed = ", ".join(f"'{role}'" for role in roles)
+    op.execute(
+        f"""
+        CREATE OR REPLACE FUNCTION companies_status_guard() RETURNS trigger
+        LANGUAGE plpgsql AS $fn$
+        BEGIN
+          IF NEW.status IS DISTINCT FROM OLD.status
+             AND current_user NOT IN ({allowed}) THEN
+            RAISE EXCEPTION 'le statut d''une entreprise ne change que par l''administration'
+              USING ERRCODE = 'CG006';
+          END IF;
+          RETURN NEW;
+        END
+        $fn$
+        """
+    )
+
+
+def _open_the_commands() -> None:
+    """Ce que les trois commandes font sous `coges_cli`, colonne par colonne."""
+    op.execute(f"GRANT SELECT (id, name, slug, status, deleted_at) ON companies TO {CLI_ROLE}")
+    op.execute(f"GRANT UPDATE (status) ON companies TO {CLI_ROLE}")
+    op.execute(f"GRANT SELECT ON subscriptions TO {CLI_ROLE}")
+    op.execute(f"GRANT UPDATE (status, updated_at) ON subscriptions TO {CLI_ROLE}")
+    # Écrire au journal, pas le relire : seules les colonnes que rend l'INSERT.
+    op.execute(f"GRANT INSERT, SELECT (id, occurred_at) ON platform_audit_logs TO {CLI_ROLE}")
+    for table in ("companies", "subscriptions"):
+        op.execute(f"CREATE POLICY {table}_cli_read ON {table} FOR SELECT TO {CLI_ROLE} USING (true)")
+        op.execute(
+            f"CREATE POLICY {table}_cli_pause ON {table} FOR UPDATE TO {CLI_ROLE} "
+            "USING (true) WITH CHECK (true)"
+        )
+    _guard_status("coges_app_platform", "coges_owner", CLI_ROLE)
 
 
 def upgrade() -> None:
@@ -256,10 +298,11 @@ def upgrade() -> None:
     op.execute(
         f"GRANT SELECT, INSERT, UPDATE (diff, ip_address) ON platform_audit_logs TO {ERASER_ROLE}"
     )
+    _open_the_commands()
     op.execute(_ERASE_COMPANY)
     # REVOKE et GRANT avant le transfert de propriété, comme en 0039.
     op.execute(f"REVOKE ALL ON FUNCTION {FUNCTION} FROM PUBLIC")
-    op.execute(f"GRANT EXECUTE ON FUNCTION {FUNCTION} TO {PLATFORM_ROLE}")
+    op.execute(f"GRANT EXECUTE ON FUNCTION {FUNCTION} TO {CLI_ROLE}")
     op.execute(f"GRANT CREATE ON SCHEMA public TO {ERASER_ROLE}")
     op.execute(f"ALTER FUNCTION {FUNCTION} OWNER TO {ERASER_ROLE}")
     op.execute(f"REVOKE CREATE ON SCHEMA public FROM {ERASER_ROLE}")
@@ -274,6 +317,12 @@ def downgrade() -> None:
             "REVOKE ALL ON companies, subscriptions, subscription_payments, "
             f"platform_audit_logs, signup_requests, signup_email_tokens FROM {ERASER_ROLE}"
         )
+    if _role_exists(CLI_ROLE):
+        for table in ("companies", "subscriptions"):
+            op.execute(f"DROP POLICY IF EXISTS {table}_cli_read ON {table}")
+            op.execute(f"DROP POLICY IF EXISTS {table}_cli_pause ON {table}")
+        op.execute(f"REVOKE ALL ON companies, subscriptions, platform_audit_logs FROM {CLI_ROLE}")
+    _guard_status("coges_app_platform", "coges_owner")
     _recreate_triggers("")
     # Les traces d'export et d'effacement déjà écrites restent : contrainte pour la suite.
     _allow_actions(_ACTIONS, valid=False)

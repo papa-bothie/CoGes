@@ -25,8 +25,9 @@ install: ## Installe les dépendances Python et les hooks de pré-commit
 	uv sync --directory backend
 	$(UV) pre-commit install
 
-up: ## Démarre PostgreSQL 18 et Redis 7 et attend leur bonne santé
+up: ## Démarre PostgreSQL 18 et Redis 7, attend leur bonne santé, complète les rôles
 	docker compose up -d --wait
+	bash deploy/scripts/local_roles.sh
 
 down: ## Arrête les services (les volumes sont conservés)
 	docker compose down

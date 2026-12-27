@@ -21,7 +21,8 @@ from __future__ import annotations
 import hashlib
 import secrets
 from calendar import monthrange
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -36,6 +37,7 @@ from sqlalchemy.orm import Session
 from app.core import clock, mailer, mfa, plan_features, queue, rate_limit, renewal, totp
 from app.core.audit import AuditAction, audit_critical
 from app.core.config import DEVELOPMENT_ENVS, get_settings
+from app.core.database import get_cli_session_factory
 from app.core.deps import PlatformAdmin, platform_transaction
 from app.core.errors import (
     AuthenticationRequiredError,
@@ -77,6 +79,7 @@ from app.modules.platform.repository import (
     AuditReader,
     CompanyDirectory,
     CompanyRow,
+    ErasableCompany,
     EraserRepository,
     MerchantUserDirectory,
     MfaRepository,
@@ -1939,6 +1942,24 @@ def reminders(session: Session) -> ReminderList:
 # ----------------------------------------- effacement sur demande (ADR 0154, CLI seule)
 
 
+@contextmanager
+def _cli_transaction() -> Iterator[Session]:
+    """Transaction en `coges_cli`, contexte d'entreprise nul. Pas `platform_transaction` :
+    l'administration peut suspendre et écrire au journal, donc franchir seule les refus ;
+    la base ne la laisse pas appeler `erase_company()`."""
+    with tenant_transaction(
+        TenantContext.bootstrap(UUID(int=0)), session_factory=get_cli_session_factory()
+    ) as session:
+        yield session
+
+
+def _erasable(session: Session, slug: str) -> ErasableCompany:
+    company = EraserRepository(session).company(slug.strip().lower())
+    if company is None:
+        raise NotFoundError("Entreprise introuvable.", details={"slug": slug})
+    return company
+
+
 class CompanyNotPausedError(BusinessRuleError):
     """Essai, abonnement (même en retard) ou licence en cours."""
 
@@ -1980,14 +2001,14 @@ class _RehearsalOnlyError(Exception):
     """Annule la transaction d'un essai à blanc."""
 
 
-def paused_company(*, slug: str) -> CompanyRow:
+def paused_company(*, slug: str) -> ErasableCompany:
     """La boutique en pause qu'on s'apprête à exporter ; refus si elle travaille encore."""
-    with platform_transaction() as session:
+    with _cli_transaction() as session:
         return _paused_company(session, slug)
 
 
-def _paused_company(session: Session, slug: str) -> CompanyRow:
-    company = _company_by_slug(session, slug)
+def _paused_company(session: Session, slug: str) -> ErasableCompany:
+    company = _erasable(session, slug)
     access, subscription = _lock(session, company.id)
     if (access, subscription.status) != ("suspended", "suspended") or subscription.is_license:
         raise CompanyNotPausedError()
@@ -2004,8 +2025,8 @@ def suspend_subscription(*, slug: str, reason: str) -> bool:
     cleaned = reason.strip()
     if len(cleaned) < 3:
         raise ValidationFailedError("Donnez la raison.", details={"reason": reason})
-    with platform_transaction() as session:
-        company = _company_by_slug(session, slug)
+    with _cli_transaction() as session:
+        company = _erasable(session, slug)
         access, subscription = _lock(session, company.id)
         if subscription.is_license:
             raise CompanyNotPausedError("Une licence sur site ne s'arrête pas par cette commande.")
@@ -2042,7 +2063,7 @@ def suspend_subscription(*, slug: str, reason: str) -> bool:
 
 def record_company_export(*, slug: str, sha256: str, size: int) -> None:
     """Inscrit l'export remis au client : la preuve qu'exige l'effacement."""
-    with platform_transaction() as session:
+    with _cli_transaction() as session:
         company = _paused_company(session, slug)
         _audit(
             session,
@@ -2069,8 +2090,8 @@ def erase_company(
     """
     found: list[Erasure] = []
     try:
-        with platform_transaction() as session:
-            company = _company_by_slug(session, slug)
+        with _cli_transaction() as session:
+            company = _erasable(session, slug)
             result = EraserRepository(session).erase(company.id)
             if result is None:
                 raise NotFoundError("Entreprise introuvable.", details={"slug": slug})

@@ -12,13 +12,24 @@ aucune table commerciale, et des triggers interdisent de toucher aux journaux.
 
 ## Options envisagées
 1. **Rôle dédié `coges_eraser` (retenue)** : NOLOGIN, soumis à la RLS, une seule fonction.
-2. Rôle propriétaire `coges_owner` : RLS et triggers à lever, et il est interdit sur le VPS.
+2. Appelant `coges_app_platform` : écarté en relecture. Il peut suspendre une boutique et
+   écrire au journal, donc fabriquer la pause et la trace d'export qui le retiendraient.
+3. Appelant `coges_ops` : écarté, il est NOLOGIN et BYPASSRLS.
+4. Rôle propriétaire `coges_owner` : RLS et triggers à lever, et il est interdit sur le VPS.
 
 ## Décision
 - `erase_company(uuid)` (révision 0063), `SECURITY DEFINER`, propriété de `coges_eraser`,
-  exécutable par `coges_app_platform` seul. Elle pose le contexte de la boutique : la RLS lui
+  exécutable par `coges_cli` seul. Elle pose le contexte de la boutique : la RLS lui
   cache les autres. Elle porte elle-même les refus (`CG074` : pas en pause ; `CG075` : pas
   d'export) et la trace au journal : aucun appelant ne peut les sauter.
+- **`coges_cli`** (LOGIN, NOBYPASSRLS) : le rôle des trois commandes, et d'elles seules. Il
+  lit cinq colonnes de `companies` et l'abonnement, change leur statut, écrit une ligne au
+  journal et appelle la fonction ; aucune table commerciale, aucun DELETE. Son adresse,
+  `COGES_DATABASE_URL_CLI`, ne va que dans le conteneur `worker` : le contrôle du compose la
+  refuse ailleurs, l'API déployée refuse de démarrer avec. Les données de l'archive et les
+  références des photos se lisent en `coges_app`, sous la RLS de la boutique.
+- **Limite** : qui tient cette adresse peut aussi suspendre et écrire la trace d'export. Les
+  refus protègent d'une erreur ; contre un vol, c'est la rareté de l'adresse qui protège.
 - **Refus** : essai, actif, en retard, licence, ou accès ouvert. Export de moins de 30 jours,
   sans changement d'accès depuis. La renonciation du client aux 30 jours de conservation se
   vérifie à la main (runbook).
@@ -38,9 +49,11 @@ aucune table commerciale, et des triggers interdisent de toucher aux journaux.
 - Sans `--confirm`, la même fonction tourne puis est annulée.
 
 ## Conséquences
-- `deploy/sql/create_eraser_role.sql` sur Neon **avant** 0063.
-- **Sur site** : une mise à jour ne peut pas créer un rôle. La révision y change les triggers
-  et ne pose ni droits ni fonction ; la commande n'y marche pas. Le rôle est donc absent de
+- `deploy/sql/create_eraser_role.sql` (les deux rôles) sur Neon **avant** 0063.
+- Tests : aucune route ni tâche ne nomme l'effacement (`test_erasure_is_cli_only.py`),
+  `coges_app` et `coges_app_platform` refusés par la base même boutique prête.
+- **Sur site** : une mise à jour ne peut pas créer ces rôles. La révision y change les triggers
+  et ne pose ni droits ni fonction ; la commande n'y marche pas. Ils sont donc absents de
   `deploy/onprem/postgres-init/`, pour que PC neufs et anciens restent identiques.
 - Une table neuve à `company_id` se classe dans `company_archive.py` et accorde
   `SELECT, DELETE` à `coges_eraser` **si le rôle existe** ; un trigger neuf sur DELETE porte

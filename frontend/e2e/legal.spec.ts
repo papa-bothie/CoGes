@@ -7,12 +7,15 @@ import { E2E, LEGAL_HEADING, loginThroughUi, managerApi, type Credentials } from
 
 /**
  * Pages légales (prompt 36, ADR 0117) : `/conditions` et `/confidentialite` s'ouvrent sans
- * connexion et sans un appel à l'API ; `/cgu` et `/cgv` y mènent ; un compte accepte une fois
- * les textes au premier login, plus ensuite, et de nouveau quand la version change. Lot A
+ * connexion et sans un appel à l'API ; `/cgu` et `/cgv` y mènent ; un gérant accepte une fois
+ * les textes au premier login, plus ensuite, et de nouveau quand la version change ; un
+ * vendeur n'est jamais arrêté (ADR 0153). Lot A
  * (ADR 0130) : plus de liens ailleurs qu'au moment d'accepter (et « Confidentialité » au pied
  * de la vitrine).
  */
 test.describe.configure({ timeout: 90_000 });
+
+const WHAT_CHANGED = /^Nos conditions sont à jour : nouvelles offres Pro et Business/;
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -101,22 +104,27 @@ test.describe("textes publics", () => {
 test.describe("acceptation", () => {
   test.describe.configure({ mode: "serial" });
   const created: string[] = [];
+  let manager: Credentials;
   let seller: Credentials;
 
   test.beforeAll(async ({ request }) => {
     const client = await managerApi(request);
     const roles = await client.get("/roles?page_size=50");
-    const role = roles.items.find((item: { name: string }) => item.name === "vendeur");
-    const email = `legal-${Date.now()}@${E2E.slug}.example.com`;
-    const password = `${E2E.slug}-vendeur-textes-2026`;
-    const user = await client.post("/users", {
-      email,
-      full_name: "Vendeur des textes",
-      password,
-      role_ids: [role.id],
-    });
-    created.push(user.id as string);
-    seller = { slug: E2E.slug, email, password };
+    const create = async (name: string): Promise<Credentials> => {
+      const role = roles.items.find((item: { name: string }) => item.name === name);
+      const email = `legal-${name}-${Date.now()}@${E2E.slug}.example.com`;
+      const password = `${E2E.slug}-${name}-textes-2026`;
+      const user = await client.post("/users", {
+        email,
+        full_name: "Compte des textes",
+        password,
+        role_ids: [role.id],
+      });
+      created.push(user.id as string);
+      return { slug: E2E.slug, email, password };
+    };
+    manager = await create("gerant");
+    seller = await create("vendeur");
   });
 
   test.afterAll(async ({ request }) => {
@@ -124,15 +132,34 @@ test.describe("acceptation", () => {
     for (const id of created) await client.patch(`/users/${id}`, { is_active: false });
   });
 
-  async function signIn(page: Page) {
+  async function signIn(page: Page, who = manager) {
     await page.goto("/login");
-    await loginThroughUi(page, seller, { acceptLegal: false });
+    await loginThroughUi(page, who, { acceptLegal: false });
   }
+
+  function acceptedAnOldVersion(who: Credentials) {
+    execFileSync("../deploy/scripts/e2e.sh", ["system", "legal-stale", who.email], {
+      stdio: "inherit",
+    });
+  }
+
+  test("un vendeur n'est jamais arrêté, même avec une ancienne version", async ({ page }) => {
+    await signIn(page, seller);
+    await expect(page.getByRole("heading", { level: 1, name: /^Bonjour / })).toBeVisible({
+      timeout: 30_000,
+    });
+    acceptedAnOldVersion(seller);
+    await page.goto("/sales");
+    await expect(page.locator("#contenu")).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/sales$/);
+  });
 
   test("premier login : « Avant de continuer », puis l'application", async ({ page }) => {
     await signIn(page);
     await expect(page).toHaveURL(/\/acceptation$/, { timeout: 30_000 });
     await expect(page.getByRole("heading", { level: 1, name: LEGAL_HEADING })).toBeVisible();
+    // Première acceptation : rien à comparer.
+    await expect(page.getByText(WHAT_CHANGED)).toHaveCount(0);
 
     // Rien d'autre n'est accessible : une page de l'application y ramène.
     await page.goto("/sales");
@@ -179,24 +206,23 @@ test.describe("acceptation", () => {
     await expect(page.getByRole("menuitem", { name: /Conditions|Confidentialité/ })).toHaveCount(0);
   });
 
-  test("nouvelle version : l'écran revient", async ({ page }) => {
-    execFileSync("../deploy/scripts/e2e.sh", ["system", "legal-stale", seller.email], {
-      stdio: "inherit",
-    });
+  test("nouvelle version : l'écran revient et dit ce qui change", async ({ page }) => {
+    acceptedAnOldVersion(manager);
     await signIn(page);
     await expect(page).toHaveURL(/\/acceptation$/, { timeout: 30_000 });
+    await expect(page.getByText(WHAT_CHANGED)).toBeVisible();
     await page.getByRole("checkbox", { name: /J'ai lu et j'accepte/ }).check();
     await page.getByRole("button", { name: "Accepter et continuer" }).click();
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
   });
 
   test("à 360 px, l'écran tient sans défilement de côté", async ({ page }) => {
-    execFileSync("../deploy/scripts/e2e.sh", ["system", "legal-stale", seller.email], {
-      stdio: "inherit",
-    });
+    acceptedAnOldVersion(manager);
     await page.setViewportSize({ width: 360, height: 780 });
     await signIn(page);
     await expect(page).toHaveURL(/\/acceptation$/, { timeout: 30_000 });
+    await expect(page.getByText(WHAT_CHANGED)).toBeVisible();
+    await axe(page);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

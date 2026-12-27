@@ -15,6 +15,7 @@
 \set analytics_password `echo "$COGES_ANALYTICS_PASSWORD"`
 \set backup_password    `echo "${COGES_BACKUP_PASSWORD:-}"`
 \set platform_password  `echo "${COGES_PLATFORM_PASSWORD:-change-me-platform}"`
+\set cli_password       `echo "${COGES_CLI_PASSWORD:-change-me-cli}"`
 
 -- Propriétaire du schéma et des migrations : ni superutilisateur, ni BYPASSRLS.
 CREATE ROLE coges_owner LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE
@@ -81,8 +82,13 @@ CREATE ROLE coges_billing NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROL
 CREATE ROLE coges_signup NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
 
 -- Effacement d'une boutique sur demande (ADR 0154) : propriétaire de la seule fonction qui
--- supprime une boutique, appelée sous coges_app_platform. Absent du sur-site.
+-- supprime une boutique, appelée sous coges_cli. Absents du sur-site, l'un et l'autre.
 CREATE ROLE coges_eraser NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+
+-- Commandes suspend-subscription, export-company et erase-company, et rien d'autre : seul
+-- rôle qui peut appeler erase_company(). Jamais dans l'API (ADR 0154).
+CREATE ROLE coges_cli LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE
+    PASSWORD :'cli_password';
 
 -- coges_owner doit pouvoir transférer la propriété des fonctions à leur rôle final.
 -- WITH INHERIT FALSE : aucune élévation implicite, il faut un SET ROLE explicite.
@@ -109,6 +115,7 @@ GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
 GRANT USAGE ON SCHEMA public TO coges_eraser;
+GRANT USAGE ON SCHEMA public TO coges_cli;
 
 \connect coges_test
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -121,6 +128,7 @@ GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
 GRANT USAGE ON SCHEMA public TO coges_eraser;
+GRANT USAGE ON SCHEMA public TO coges_cli;
 
 \connect coges_e2e
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -133,3 +141,4 @@ GRANT USAGE ON SCHEMA public TO coges_app_platform;
 GRANT USAGE ON SCHEMA public TO coges_billing;
 GRANT USAGE ON SCHEMA public TO coges_signup;
 GRANT USAGE ON SCHEMA public TO coges_eraser;
+GRANT USAGE ON SCHEMA public TO coges_cli;

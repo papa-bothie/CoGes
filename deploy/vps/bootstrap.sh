@@ -130,7 +130,7 @@ if ! id "$DEPLOY_USER" >/dev/null 2>&1; then
   run adduser --disabled-password --gecos "Déploiement CoGes (GitHub Actions)" "$DEPLOY_USER"
 fi
 
-# Reprend la clé de l'utilisateur d'origine (root ou ubuntu chez Infomaniak) si
+# Reprend la clé de l'utilisateur d'origine (root chez Hetzner, ubuntu ailleurs) si
 # l'administrateur n'en a pas encore.
 admin_keys="/home/$ADMIN_USER/.ssh/authorized_keys"
 if [[ ! -s "$admin_keys" ]]; then

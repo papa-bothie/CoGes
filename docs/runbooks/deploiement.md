@@ -1,6 +1,6 @@
 # Déployer CoGes — le pipeline (ADR 0083)
 
-CoGes tourne sur un VPS Infomaniak (Caddy, front, API, Redis, worker, beat, relais) ; la
+CoGes tourne sur un VPS Hetzner (Caddy, front, API, Redis, worker, beat, relais) ; la
 base est chez Neon. Plus rien ne passe par Vercel. Ce guide dit qui fait quoi quand on
 déploie, comment revenir en arrière, et que faire si une migration échoue. Pour
 l'intervention sur la machine elle-même : `docs/runbooks/vps.md`.

@@ -8,6 +8,8 @@ from types import ModuleType
 
 import pytest
 
+from app.core.config import Settings
+
 SCRIPT = Path(__file__).resolve().parents[3] / "deploy" / "scripts" / "check_runtime_env.py"
 
 
@@ -452,3 +454,59 @@ def test_half_or_test_cloudinary_settings_are_refused(
 ) -> None:
     assert _module().main(_env(tmp_path, _GOOD_ENV + extra)) == 1
     assert reason in capsys.readouterr().err
+
+
+# ------------------------------------------------ effacement d'une boutique (ADR 0154)
+
+_CLI_DSN = (
+    "COGES_DATABASE_URL_CLI=postgresql+psycopg://coges_cli:x@ep-1.eu-central-1.aws.neon.tech"
+    "/coges?sslmode=require\n"
+)
+
+
+def test_the_erasure_dsn_is_optional_and_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _module().main(_env(tmp_path, _GOOD_ENV + _CLI_DSN)) == 0
+    assert _module().main(_env(tmp_path, _GOOD_ENV + "COGES_DATABASE_URL_CLI=\n")) == 0
+    for wrong, reason in (
+        (_CLI_DSN.replace("coges_cli:", "coges_app_platform:"), "sous coges_cli"),
+        (_CLI_DSN.replace("sslmode=require", "sslmode=disable"), "sslmode=require"),
+    ):
+        capsys.readouterr()
+        assert _module().main(_env(tmp_path, _GOOD_ENV + wrong)) == 1
+        assert reason in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("service", ["api", "beat", "relay", "front"])
+def test_the_erasure_dsn_belongs_to_the_worker_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], service: str
+) -> None:
+    real = (SCRIPT.parents[1] / "vps" / "docker-compose.yml").read_text(encoding="utf-8")
+    line = "      COGES_DATABASE_URL_CLI: ${COGES_DATABASE_URL_CLI:-}\n"
+    assert real.count(line) == 1
+    head, tail = real.split(f"\n  {service}:\n", 1)
+    moved = f"{head}\n  {service}:\n" + tail.replace(
+        "    environment:\n", f"    environment:\n{line}", 1
+    )
+    compose = tmp_path / "compose.yml"
+    compose.write_text(moved, encoding="utf-8")
+    assert _module().main(["--compose", str(compose)]) == 1
+    assert f"« {service} »" in capsys.readouterr().err
+
+
+def test_the_deployed_api_refuses_to_start_with_the_erasure_dsn() -> None:
+    dsn = "postgresql+psycopg://coges_cli:x@h/db"
+    Settings(env="ci", database_url_cli=dsn).refuse_cli_url_in_the_api()
+    Settings(env="production", database_url_cli=None).refuse_cli_url_in_the_api()
+    with pytest.raises(RuntimeError, match="COGES_DATABASE_URL_CLI"):
+        Settings(env="production", database_url_cli=dsn).refuse_cli_url_in_the_api()
+
+
+def test_the_erasure_script_runs_in_the_neon_sql_editor() -> None:
+    """Une seule commande de psql, annoncée en tête comme à ne pas copier."""
+    script = (SCRIPT.parents[1] / "sql" / "create_eraser_role.sql").read_text(encoding="utf-8")
+    lines = script.splitlines()
+    assert [line for line in lines if line.startswith("\\")] == ["\\set ON_ERROR_STOP on"]
+    header = script.split("\n\n", 1)[0]
+    assert "NE PAS copier la ligne" in header and "`neondb`" in header

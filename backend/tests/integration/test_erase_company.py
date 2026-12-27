@@ -29,7 +29,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import sessionmaker
 
 from app import cli
-from app.core.config import REPO_ROOT
+from app.core.config import REPO_ROOT, Settings
 from app.core.errors import sqlstate
 from app.main import app
 from app.modules.importexport.company_archive import (
@@ -51,7 +51,7 @@ from tests.integration.test_stock_locations import _activate, _locations, _trans
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("platform_bound_to_test_database"),
+    pytest.mark.usefixtures("cli_bound_to_test_database"),
 ]
 
 _TENANT_TABLES = text(
@@ -323,6 +323,7 @@ def test_everything_goes_and_the_neighbour_does_not_move(
     shops: tuple[Shop, Shop],
     owner_engine: Engine,
     platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -403,7 +404,7 @@ def test_everything_goes_and_the_neighbour_does_not_move(
     assert (
         cli.main(["erase-company", "--slug", gone.slug, "--confirm"]) == cli.EXIT_COMPANY_NOT_FOUND
     )
-    assert _refusal(platform_session_factory, gone.company_id) is None
+    assert _refusal(cli_session_factory, gone.company_id) is None
 
     with zipfile.ZipFile(archive) as content:
         names = set(content.namelist())
@@ -424,6 +425,7 @@ def test_everything_goes_and_the_neighbour_does_not_move(
 @pytest.mark.parametrize("status", ["trial", "active", "past_due"])
 def test_the_database_refuses_a_running_subscription(
     platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     status: str,
@@ -431,17 +433,19 @@ def test_the_database_refuses_a_running_subscription(
     shop = _new_shop()
     _pause(platform_session_factory, shop)
     _export(shop, tmp_path)
-    assert _refusal(platform_session_factory, shop.company_id) is None  # effaçable : témoin
+    assert _refusal(cli_session_factory, shop.company_id) is None  # effaçable : témoin
     # L'accès reste coupé : c'est bien l'abonnement qui refuse.
     set_subscription(platform_session_factory, shop.company_id, status=status)
-    assert _refusal(platform_session_factory, shop.company_id) == "CG074"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG074"
     arguments = ["erase-company", "--slug", shop.slug, "--confirm"]
     assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
     assert "n'est pas en pause" in capsys.readouterr().err
 
 
 def test_a_paying_shop_is_stopped_at_the_clients_request_then_erasable(
-    platform_session_factory: sessionmaker[Any], tmp_path: Path
+    platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
+    tmp_path: Path,
 ) -> None:
     shop = _new_shop()
     set_subscription(platform_session_factory, shop.company_id, status="active")
@@ -455,31 +459,34 @@ def test_a_paying_shop_is_stopped_at_the_clients_request_then_erasable(
     assert cli.main(arguments) == 0  # relancée : rien de plus
     assert len(_journal(platform_session_factory, shop.company_id)) == len(journal)
     _export(shop, tmp_path)
-    assert _refusal(platform_session_factory, shop.company_id) is None
+    assert _refusal(cli_session_factory, shop.company_id) is None
 
     set_subscription(platform_session_factory, shop.company_id, is_license=True)
     assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
 
 
 def test_the_database_refuses_a_licence_and_an_open_shop(
-    platform_session_factory: sessionmaker[Any], tmp_path: Path
+    platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
+    tmp_path: Path,
 ) -> None:
     shop = _new_shop()
     _pause(platform_session_factory, shop)
     _export(shop, tmp_path)
     set_subscription(platform_session_factory, shop.company_id, is_license=True)
-    assert _refusal(platform_session_factory, shop.company_id) == "CG074"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG074"
     set_subscription(platform_session_factory, shop.company_id, is_license=False)
     _platform(
         platform_session_factory,
         "UPDATE companies SET status = 'active' WHERE id = :id",
         id=shop.company_id,
     )
-    assert _refusal(platform_session_factory, shop.company_id) == "CG074"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG074"
 
 
 def test_the_export_is_required_recent_and_made_during_this_pause(
     platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
     owner_engine: Engine,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -492,24 +499,24 @@ def test_the_export_is_required_recent_and_made_during_this_pause(
     assert not output.exists()
 
     _pause(platform_session_factory, shop)
-    assert _refusal(platform_session_factory, shop.company_id) == "CG075"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG075"
     capsys.readouterr()
     arguments = ["erase-company", "--slug", shop.slug, "--confirm"]
     assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
     assert "export-company" in capsys.readouterr().err
 
     path = _export(shop, tmp_path)
-    assert _refusal(platform_session_factory, shop.company_id) is None
+    assert _refusal(cli_session_factory, shop.company_id) is None
     # Jamais par-dessus une archive déjà faite.
     arguments = ["export-company", "--slug", shop.slug, "--output", str(path)]
     assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
 
     # Rouverte puis remise en pause : elle a pu vendre entre-temps, l'export ne vaut plus.
     _pause(platform_session_factory, shop)
-    assert _refusal(platform_session_factory, shop.company_id) == "CG075"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG075"
     path.unlink()
     _export(shop, tmp_path)
-    assert _refusal(platform_session_factory, shop.company_id) is None
+    assert _refusal(cli_session_factory, shop.company_id) is None
     with owner_engine.begin() as connection:
         connection.execute(
             text(
@@ -518,7 +525,7 @@ def test_the_export_is_required_recent_and_made_during_this_pause(
             ),
             {"id": shop.company_id},
         )
-    assert _refusal(platform_session_factory, shop.company_id) == "CG075"
+    assert _refusal(cli_session_factory, shop.company_id) == "CG075"
 
 
 def test_photos_are_handed_over_then_erased_or_nothing_is(
@@ -644,9 +651,88 @@ def test_the_eraser_reaches_every_table_of_a_shop_and_nothing_can_become_it(
     expected = set(_tenant_tables(owner_engine)) - {"subscriptions"}
     assert deletable == expected | {"signup_requests", "signup_email_tokens"}
     assert [tuple(row) for row in members] == [("coges_owner", False)]
-    assert callers == {"coges_eraser", "coges_app_platform"}
+    assert callers == {"coges_eraser", "coges_cli"}
     assert (function.owner, function.prosecdef) == ("coges_eraser", True)
     assert function.proconfig == ["search_path=pg_catalog, public"]
+
+
+def test_neither_the_api_nor_the_administration_can_erase(
+    session_factory: sessionmaker[Any],
+    platform_session_factory: sessionmaker[Any],
+    cli_session_factory: sessionmaker[Any],
+    tmp_path: Path,
+) -> None:
+    """L'administration peut suspendre et écrire une fausse trace d'export : elle franchirait
+    les refus. C'est le droit d'appeler la fonction qui lui manque, même boutique prête."""
+    shop = _new_shop()
+    _pause(platform_session_factory, shop)
+    _export(shop, tmp_path)
+    assert _refusal(cli_session_factory, shop.company_id) is None  # effaçable : témoin
+    for factory in (session_factory, platform_session_factory):
+        assert _refusal(factory, shop.company_id) == "42501"
+        with factory() as session, pytest.raises(DBAPIError) as refused:
+            session.execute(text("SET ROLE coges_cli"))
+        assert sqlstate(refused.value) == "42501"
+
+
+def test_the_command_role_has_exactly_what_the_commands_need(owner_engine: Engine) -> None:
+    """T36 — `coges_cli` : aucune table commerciale, aucun DELETE, une seule fonction."""
+    privileges = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
+    with owner_engine.connect() as connection:
+        role = connection.execute(
+            text(
+                "SELECT rolcanlogin, rolbypassrls, rolsuper, rolcreaterole FROM pg_roles "
+                "WHERE rolname = 'coges_cli'"
+            )
+        ).one()
+        links = connection.execute(
+            text(
+                "SELECT count(*) FROM pg_auth_members "
+                "WHERE 'coges_cli'::regrole IN (roleid, member) AND member <> 10"
+            )
+        ).scalar_one()
+        granted: dict[tuple[str, str], set[str]] = {}
+        for table, privilege, column in connection.execute(
+            text(
+                "SELECT c.relname, p, a.attname FROM pg_class c JOIN pg_attribute a "
+                "ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+                "CROSS JOIN unnest(CAST(:privileges AS text[])) p "
+                "WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v') "
+                "AND has_column_privilege('coges_cli', c.oid, a.attnum, p)"
+            ),
+            {"privileges": list(privileges)},
+        ):
+            granted.setdefault((table, privilege), set()).add(column)
+        deletable = connection.execute(
+            text(
+                "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace "
+                "AND relkind IN ('r', 'p') "
+                "AND has_table_privilege('coges_cli', oid, 'DELETE, TRUNCATE, TRIGGER')"
+            )
+        ).scalar_one()
+        definer = connection.execute(
+            text(
+                "SELECT array_agg(proname::text) FROM pg_proc WHERE prosecdef "
+                "AND pronamespace = 'public'::regnamespace "
+                "AND has_function_privilege('coges_cli', oid, 'EXECUTE')"
+            )
+        ).scalar_one()
+    assert tuple(role) == (True, False, False, False)
+    assert links == 0, "coges_cli ne prend aucun rôle, et aucun rôle ne le prend"
+    assert set(granted) == {
+        ("companies", "SELECT"),
+        ("companies", "UPDATE"),
+        ("subscriptions", "SELECT"),
+        ("subscriptions", "UPDATE"),
+        ("platform_audit_logs", "SELECT"),
+        ("platform_audit_logs", "INSERT"),
+    }
+    assert granted["companies", "SELECT"] == {"id", "name", "slug", "status", "deleted_at"}
+    assert granted["companies", "UPDATE"] == {"status"}
+    assert granted["subscriptions", "UPDATE"] == {"status", "updated_at"}
+    assert granted["platform_audit_logs", "SELECT"] == {"id", "occurred_at"}
+    assert deletable == 0
+    assert definer == ["erase_company"]
 
 
 def test_the_journal_still_refuses_any_other_deletion(
@@ -698,7 +784,8 @@ def test_the_revision_goes_down_and_up_again(alembic_config: Config, owner_engin
 @pytest.mark.parametrize(
     ("environment", "roles", "outcome"),
     [
-        ("production", {"coges_eraser", "neondb_owner"}, True),
+        ("production", {"coges_eraser", "coges_cli", "neondb_owner"}, True),
+        ("production", {"coges_eraser", "neondb_owner"}, "refus"),  # script d'avant coges_cli
         ("production", {"neondb_owner"}, "refus"),  # Neon : le script a été oublié
         ("production", set(), False),  # PC sur site : ni rôle, ni commande
         ("ci", set(), "refus"),
@@ -719,3 +806,21 @@ def test_the_revision_wants_the_role_except_on_site(
             revision._eraser_is_available()
     else:
         assert revision._eraser_is_available() is outcome
+
+
+def test_without_its_own_address_the_command_refuses_in_words(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Jamais de repli sur l'adresse de l'administration."""
+
+    def missing() -> Any:
+        return Settings(env="ci", database_url_cli=None).require_cli_url()
+
+    monkeypatch.setattr("app.modules.platform.service.get_cli_session_factory", missing)
+    for arguments in (
+        ["suspend-subscription", "--slug", "x-x", "--reason", "Demande du client"],
+        ["export-company", "--slug", "x-x", "--output", "/nulle/part.zip"],
+        ["erase-company", "--slug", "x-x", "--confirm"],
+    ):
+        assert cli.main(arguments) == cli.EXIT_ERASURE_REFUSED
+        assert "COGES_DATABASE_URL_CLI est absent" in capsys.readouterr().err

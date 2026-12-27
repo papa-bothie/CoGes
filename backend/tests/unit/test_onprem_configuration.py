@@ -374,8 +374,9 @@ def test_the_roles_are_those_of_the_reference_script() -> None:
     onprem = ONPREM / "postgres-init" / "01-roles.sql"
     # L'effacement d'une boutique n'existe pas sur site (ADR 0154) : une mise à jour ne
     # peut pas créer le rôle, un PC neuf ne doit donc pas l'avoir non plus.
-    assert "coges_eraser" not in onprem.read_text(encoding="utf-8")
-    shared = {name: value for name, value in _roles(reference).items() if name != "coges_eraser"}
+    erasure = {"coges_eraser", "coges_cli"}
+    assert not any(role in onprem.read_text(encoding="utf-8") for role in erasure)
+    shared = {name: value for name, value in _roles(reference).items() if name not in erasure}
     assert _roles(onprem) == shared
     assert len(_roles(onprem)) >= 11
     for pattern in (r"^GRANT coges_\w+\s+TO \w+ WITH INHERIT FALSE;", r"^ALTER ROLE .*;"):
@@ -390,7 +391,9 @@ def test_the_only_database_is_coges_with_the_reference_grants() -> None:
     assert re.findall(r"^\\connect (\w+)", onprem, flags=re.M) == ["coges"]
     # Les GRANT de la base `coges` du script de référence, à l'identique.
     block = reference.split("\\connect coges\n", 1)[1].split("\\connect", 1)[0].strip()
-    assert block.replace("\nGRANT USAGE ON SCHEMA public TO coges_eraser;", "") in onprem
+    for role in ("coges_eraser", "coges_cli"):
+        block = block.replace(f"\nGRANT USAGE ON SCHEMA public TO {role};", "")
+    assert block in onprem
     assert "\\set ON_ERROR_STOP on" in onprem
 
 

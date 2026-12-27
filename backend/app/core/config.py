@@ -55,6 +55,10 @@ def decode_mfa_key(value: str) -> bytes | None:
     return key
 
 
+class MissingCliUrlError(RuntimeError):
+    """Commande d'effacement lancée là où son adresse n'est pas posée (ADR 0154)."""
+
+
 class Settings(BaseSettings):
     """Paramètres du processus (API ou worker)."""
 
@@ -82,12 +86,16 @@ class Settings(BaseSettings):
     # DSN de l'administration (`/api/v1/platform/*`, ADR 0089). Absent : ces routes
     # échouent à l'usage, le reste de l'API n'en sait rien.
     database_url_platform: str | None = None
+    # DSN des commandes suspend-subscription, export-company et erase-company (ADR 0154),
+    # rôle `coges_cli`. Conteneur worker seulement : l'API déployée refuse de démarrer avec.
+    database_url_cli: str | None = None
     # Bases de test, alimentées par la suite pytest.
     test_database_url_owner: str | None = None
     test_database_url_app: str | None = None
     test_database_url_relay: str | None = None
     test_database_url_analytics: str | None = None
     test_database_url_platform: str | None = None
+    test_database_url_cli: str | None = None
 
     redis_url: str = "redis://localhost:6379/0"
 
@@ -545,6 +553,23 @@ class Settings(BaseSettings):
                 "l'administration de la plateforme."
             )
         return self.database_url_platform
+
+    def refuse_cli_url_in_the_api(self) -> None:
+        """L'API déployée ne porte jamais l'adresse qui peut effacer une boutique (ADR 0154)."""
+        if self.database_url_cli and self.env not in ("local", "ci"):
+            raise RuntimeError(
+                "COGES_DATABASE_URL_CLI ne doit pas exister dans l'API : sa place est dans le "
+                "seul conteneur worker."
+            )
+
+    def require_cli_url(self) -> str:
+        """DSN de l'effacement d'une boutique, ou une erreur explicite : jamais de repli."""
+        if not self.database_url_cli:
+            raise MissingCliUrlError(
+                "COGES_DATABASE_URL_CLI est absent : cette commande se lance dans le conteneur "
+                "worker (docs/runbooks/effacement-boutique.md)."
+            )
+        return self.database_url_cli
 
 
 @lru_cache
