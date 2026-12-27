@@ -1,6 +1,6 @@
 # Guide d'intervention — le VPS de CoGes (ADR 0083)
 
-Une seule machine (VPS Infomaniak, Ubuntu 24.04) porte tout CoGes sauf la base : Caddy
+Une seule machine (VPS Hetzner, Ubuntu 24.04) porte tout CoGes sauf la base : Caddy
 (HTTPS), le site (front), l'API, Redis, le worker, beat et le relais. La base est chez
 Neon. Ce guide dit, pour chaque situation : ce qu'on voit, ce que vivent les commerçants,
 les commandes exactes, et quand c'est urgent. Les alertes des workers ont leur propre
@@ -54,12 +54,12 @@ jamais dans git, jamais copiés ailleurs que dans le gestionnaire de mots de pas
 
 **Faire.**
 
-1. Manager Infomaniak → le VPS → état (arrêté ? disque plein ? facturation ?).
-2. **Console de secours** (Manager → VPS → Console) : se connecter avec l'utilisateur
+1. Console Hetzner → le serveur → état (arrêté ? disque plein ? facturation ?).
+2. **Console de secours** (Console Hetzner → le serveur → console) : se connecter avec l'utilisateur
    `coges`… qui n'a pas de mot de passe. Pour cela, gardez un **mot de passe de secours**
    pour `coges` dans le gestionnaire (`sudo passwd coges` une fois) : SSH reste par clé
    seulement, la console accepte le mot de passe.
-3. Redémarrer depuis le Manager si la machine est figée. Docker relance tout seul
+3. Redémarrer depuis la Console Hetzner si la machine est figée. Docker relance tout seul
    (`restart: unless-stopped`). Puis `/opt/coges/check.sh`.
 4. Machine perdue : « Reconstruire le VPS de zéro » ci-dessous.
 
@@ -115,7 +115,7 @@ c'est l'API).
 
 **Faire.** `docker stats --no-stream` pour voir qui consomme. La préprod tourne-t-elle ?
 `sudo -u deploy /opt/coges/deploy.sh preprod stop`. Si c'est le worker pendant le
-calcul de nuit (ML), c'est attendu sur 4 Go : passer le VPS à 8 Go (Manager Infomaniak,
+calcul de nuit (ML), c'est attendu sur 4 Go : passer le VPS à 8 Go (Console Hetzner,
 redémarrage de quelques minutes, à faire hors heures d'ouverture).
 
 ## Redis perdu
@@ -163,7 +163,7 @@ voir `docs/runbooks/deploiement.md`.
 ou `/etc/coges`, trafic anormal. **Urgence : immédiat.**
 
 **Faire, dans cet ordre :**
-1. **Couper** : Manager Infomaniak → pare-feu / arrêt du VPS. Ne pas « nettoyer » la
+1. **Couper** : Console Hetzner → pare-feu / arrêt du serveur. Ne pas « nettoyer » la
    machine : elle n'est plus digne de confiance.
 2. **Changer TOUS les secrets**, depuis un poste sain :
    - `COGES_JWT_SECRET` (nouvelle valeur ; les sessions repartent) ;
@@ -182,18 +182,18 @@ ou `/etc/coges`, trafic anormal. **Urgence : immédiat.**
 ## Reconstruire le VPS de zéro (moins de 30 minutes)
 
 Ce qu'il faut avoir sous la main : la clé SSH de l'administrateur, le gestionnaire de mots
-de passe (contenu de `coges.env`, jeton ghcr), l'accès au Manager Infomaniak et au DNS.
+de passe (contenu de `coges.env`, jeton ghcr), l'accès à la Console Hetzner et au DNS.
 
-1. **(5 min)** Manager Infomaniak : nouveau VPS (ou réinstallation), Ubuntu 24.04 LTS,
+1. **(5 min)** Console Hetzner : nouveau serveur (ou réinstallation), Ubuntu 24.04 LTS,
    votre clé SSH publique. Noter l'IP.
 2. **(2 min)** DNS : enregistrements A de `<domaine>` et `preprod.<domaine>` vers la
    nouvelle IP (TTL court).
 3. **(1 min)** Copier les scripts :
    ```bash
-   scp deploy/vps/{bootstrap.sh,deploy.sh,check.sh} ubuntu@<ip>:/tmp/
+   scp deploy/vps/{bootstrap.sh,deploy.sh,check.sh} root@<ip>:/tmp/
    ```
-4. **(10 min)** `ssh ubuntu@<ip> 'sudo bash /tmp/bootstrap.sh --dry-run'` pour relire, puis
-   `sudo bash /tmp/bootstrap.sh --ssh-port <port> --hostname coges-prod`.
+4. **(10 min)** `ssh root@<ip> 'bash /tmp/bootstrap.sh --dry-run'` pour relire, puis, sur le serveur,
+   `bash /tmp/bootstrap.sh --ssh-port <port> --hostname coges-prod`.
 5. **(1 min)** Dans un NOUVEAU terminal (garder l'ancien ouvert) : `ssh -p <port> coges@<ip>`.
    Ça marche ? Alors seulement fermer l'ancien.
 6. **(3 min)** Déposer les secrets :
