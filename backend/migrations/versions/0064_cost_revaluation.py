@@ -14,7 +14,7 @@ Ajouts seuls, rétrocompatibles (ADR 0083) : l'ancienne API n'écrit jamais ce m
 - Il ne s'annule pas (`CG076`) : on change de nouveau le prix.
 - `value_unknown_cost` le rejoue aussi. Douzième événement `cost.revalued`.
 
-Retour arrière : ces mouvements quittent le journal, donc le recalcul de nuit revient au
+Retour arrière : ces mouvements et leurs événements partent, donc le recalcul de nuit revient au
 coût moyen d'avant.
 
 Revision ID: 0064
@@ -113,13 +113,12 @@ def _value_0058(before: ModuleType, origin: ModuleType) -> str:
     return _insert(source, before._VALUE_ANCHOR, before._VALUE_TRANSFER)
 
 
-def _event_check(events: Sequence[str], *, validate: bool = True) -> None:
+def _event_check(events: Sequence[str]) -> None:
     values = ", ".join(f"'{event}'" for event in events)
     name = "business_events_event_type_check"
     op.execute(f"ALTER TABLE business_events DROP CONSTRAINT IF EXISTS {name}")
     op.execute(
         f"ALTER TABLE business_events ADD CONSTRAINT {name} CHECK (event_type IN ({values}))"
-        + ("" if validate else " NOT VALID")
     )
 
 
@@ -165,7 +164,12 @@ def upgrade() -> None:
 def downgrade() -> None:
     before = _revision("0058", "0058_stock_locations.py")
     origin = _revision("0050", "0050_unknown_purchase_cost.py")
-    _event_check(origin.EVENTS_AFTER, validate=False)
+    # Un type que les versions d'avant ne connaissent pas : ni le relais, ni la remontée par
+    # une révision qui revalide la liste (0050) ne sauraient quoi en faire.
+    op.execute("ALTER TABLE business_events NO FORCE ROW LEVEL SECURITY")
+    op.execute(f"DELETE FROM business_events WHERE event_type = '{EVENT}'")
+    op.execute("ALTER TABLE business_events FORCE ROW LEVEL SECURITY")
+    _event_check(origin.EVENTS_AFTER)
 
     op.execute(_replace_function(_value_0058(before, origin)))
     op.execute(before._REVERSAL)

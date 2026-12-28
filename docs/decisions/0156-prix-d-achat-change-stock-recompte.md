@@ -67,5 +67,5 @@ article au prix d'achat inconnu (le chemin « À compléter » de l'ADR 0138 res
 - **Écran** : un prix d'achat non touché repart avec sa valeur exacte (412,5), jamais
   arrondi au franc : il passerait pour un prix changé.
 - La livraison suivante est préremplie avec le nouveau prix (`last_purchase_cost`).
-- **Retour arrière** : ces mouvements quittent le journal et le recalcul de nuit revient au
+- **Retour arrière** : ces mouvements et leurs événements partent, et le recalcul de nuit revient au
   coût moyen d'avant.

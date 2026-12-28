@@ -643,7 +643,12 @@ def test_the_migration_goes_back_and_forth(
                 text("SELECT qty_ecart, avg_ecart FROM rebuild_product_stock(:c)"),
                 {"c": company},
             ).all()
+            # Une révision plus ancienne qui revalide la liste refuserait ce type.
+            events = connection.execute(
+                text("SELECT count(*) FROM business_events WHERE event_type = 'cost.revalued'")
+            ).scalar_one()
         assert [tuple(row) for row in rows] == [(0, -100)], "le coût d'avant revient"
+        assert events == 0
     finally:
         command.upgrade(alembic_config, "head")
     line = _line(api_client, depot.token, rice)
