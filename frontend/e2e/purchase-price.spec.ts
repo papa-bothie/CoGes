@@ -56,7 +56,8 @@ for (const scheme of ["light", "dark"] as const) {
     // « Annuler » n'écrit rien.
     await dialog.getByRole("button", { name: "Annuler" }).click();
     await expect(dialog).toHaveCount(0);
-    expect((await client.get(`/products/${product.id}`)).cost_price).toMatch(/^600/);
+    const [untouched] = (await client.get(`/inventory/stock?product_id=${product.id}`)).items;
+    expect(untouched.avg_cost).toMatch(/^600/);
 
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await dialog.getByRole("button", { name: "Confirmer" }).click();
