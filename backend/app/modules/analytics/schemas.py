@@ -10,12 +10,13 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from app.core.money import Amount, Quantity
+from app.core.costs import ARTICLE_COST
+from app.core.money import Amount, Quantity, UnitCost
 from app.modules.finance.schemas import StoredPaymentMethod
 from app.modules.inventory.schemas import MovementType, StockReason
 from app.modules.sales.schemas import ReceiptCompany, ReceiptCustomer
@@ -227,6 +228,9 @@ class ProductHistoryItem(BaseModel):
     counterparty: str | None
     #: Annulation d'un autre mouvement (ADR 0017).
     is_reversal: bool
+    #: « Prix d'achat changé : 500 F → 600 F » (`cost_revaluation`, ADR 0156), au gérant seul.
+    previous_unit_cost: Annotated[UnitCost | None, ARTICLE_COST] = None
+    new_unit_cost: Annotated[UnitCost | None, ARTICLE_COST] = None
 
 
 class ProductHistory(BaseModel):

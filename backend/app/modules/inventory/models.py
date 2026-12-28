@@ -35,6 +35,8 @@ MOVEMENT_TYPE = PG_ENUM(
     # Les deux moitiés d'un transfert entre lieux (révision 0058, ADR 0148).
     "transfer_out",
     "transfer_in",
+    # Prix d'achat changé : quantité 0, nouveau coût moyen (révision 0064, ADR 0156).
+    "cost_revaluation",
     name="movement_type",
     create_type=False,
 )
@@ -75,6 +77,10 @@ class InventoryMovement(IdentifiedTenantBase):
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     reason_code: Mapped[str | None] = mapped_column(STOCK_REASON, nullable=True)
+    #: Prix d'achat changé (`cost_revaluation`, ADR 0156) : le coût moyen d'avant, posé par
+    #: le trigger, et le motif donné. `None` sur tout autre mouvement.
+    previous_unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    cost_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: Le lieu du mouvement (ADR 0148). Laissé vide, `t20_inv_apply` y met le Magasin ; un
     #: inverse reprend celui de son origine. Toujours rempli une fois écrit.
     location_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)

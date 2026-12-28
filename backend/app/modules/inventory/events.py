@@ -54,6 +54,18 @@ def stock_updated_payload(
     return payload
 
 
+def cost_revalued_payload(
+    *, product_id: UUID, movement_id: UUID, previous_cost: Decimal, new_cost: Decimal
+) -> dict[str, object]:
+    """Corps de `cost.revalued` (ADR 0156) : aucune journée passée ne change."""
+    return {
+        "product_id": str(product_id),
+        "movement_id": str(movement_id),
+        "previous_cost": serialize(previous_cost),
+        "new_cost": serialize(new_cost),
+    }
+
+
 def cost_valued_payload(
     *,
     product_id: UUID,

@@ -46,6 +46,8 @@ COST_FLAGS: frozenset[tuple[str, str]] = frozenset(
         ("SaleReturnItemRead", "cost_unknown"),
         ("app__modules__inventory__schemas__DeliveryLineRead", "cost_unknown"),
         ("StockLine", "cost_pending"),
+        # Le motif du changement de prix d'achat, sans montant (ADR 0156).
+        ("MovementRead", "cost_reason"),
         ("CostPendingRow", "cost_pending"),
         ("FinanceOverview", "unknown_cost_products"),
         ("MoneyOverview", "unknown_cost_products"),
@@ -74,6 +76,8 @@ COST_ROUTES: frozenset[str] = frozenset(
         "GET /api/v1/inventory/products/by-barcode/{code}",
         "POST /api/v1/inventory/products",
         "POST /api/v1/inventory/deliveries",
+        # « Prix d'achat changé : 500 F → 600 F » (ADR 0156).
+        "GET /api/v1/analytics/products/{product_id}/history",
         "POST /api/v1/inventory/products/{product_id}/purchase-cost",
         "POST /api/v1/sales",
         "GET /api/v1/sales/{sale_id}",

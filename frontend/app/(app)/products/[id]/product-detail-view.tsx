@@ -15,6 +15,7 @@ import { FieldError } from "@/components/field-error";
 import { cleanAmount } from "@/components/kit/amount-field";
 import { articleTone } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
+import { PriceEditor } from "@/components/products/price-editor";
 import { Ean13Barcode } from "@/components/products/ean13-barcode";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +43,6 @@ import { compareDecimal, subtractDecimal } from "@/lib/decimal";
 import { formatAmount, formatDateLong, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { photoUrl } from "@/lib/photo";
-import { wholeUnits } from "@/lib/payment-amount";
 import { historyKind, historyPhrase, historyQty, historyWhen } from "@/lib/stock-history";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -248,7 +248,14 @@ export function ProductDetailView({ productId }: { productId: string }) {
       )}
 
       {editing && (
-        <PriceEditor product={data} withCost={canSeeCosts} onDone={() => setEditing(false)} />
+        <PriceEditor
+          product={data}
+          line={line}
+          stockReady={!data.is_stock_tracked || stock.isSuccess}
+          hasReserve={places.hasReserve}
+          withCost={canSeeCosts}
+          onDone={() => setEditing(false)}
+        />
       )}
       <DeleteProductDialog product={deleting ? data : null} onClose={() => setDeleting(false)} />
 
@@ -358,14 +365,16 @@ export function ProductDetailView({ productId }: { productId: string }) {
                         {KIND_SIGN[kind]}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-bold">{historyPhrase(item)}</span>
+                        <span className="block font-bold">{historyPhrase(item, currency)}</span>
                         <span className="block text-muted-foreground">
                           {historyWhen(item.occurred_at, timeZone)}
                         </span>
                       </span>
-                      <span className={cn("text-lg font-extrabold numeric", KIND_INK[kind])}>
-                        {historyQty(item, data.unit)}
-                      </span>
+                      {item.type !== "cost_revaluation" && (
+                        <span className={cn("text-lg font-extrabold numeric", KIND_INK[kind])}>
+                          {historyQty(item, data.unit)}
+                        </span>
+                      )}
                     </div>
                   );
                 })
@@ -479,85 +488,6 @@ function Info({ label, value }: { label: string; value: string }) {
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-bold numeric">{value}</dd>
     </div>
-  );
-}
-
-/**
- * « Changer les prix » : vente et achat tapés librement, un nouvel intervalle de prix. Sans
- * `costs:read`, le prix de vente seul : le serveur garde le prix d'achat en cours (ADR 0137).
- */
-function PriceEditor({
-  product,
-  withCost,
-  onDone,
-}: {
-  product: Product;
-  withCost: boolean;
-  onDone: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const [price, setPrice] = useState(wholeUnits(product.unit_price).toString());
-  const [cost, setCost] = useState(
-    product.cost_price ? wholeUnits(product.cost_price).toString() : "",
-  );
-  const [error, setError] = useState<string | null>(null);
-
-  const change = useMutation({
-    meta: { toastError: false },
-    mutationFn: () =>
-      unwrap(
-        api.POST("/api/v1/products/{product_id}/prices", {
-          params: { path: { product_id: product.id } },
-          body: withCost ? { unit_price: price, cost_price: cost || null } : { unit_price: price },
-        }),
-      ),
-    onSuccess: () => {
-      for (const key of [queryKeys.products.all, queryKeys.stock.all]) {
-        void queryClient.invalidateQueries({ queryKey: key });
-      }
-      toast.success(t.saved);
-      onDone();
-    },
-    onError: (failure) => setError(errorMessage(failure)),
-  });
-
-  return (
-    <section className="flex flex-wrap items-end gap-4 rounded-carte border-2 border-stock-anneau bg-card p-carte">
-      <label className="flex-[1_1_200px]">
-        <span className="mb-1.5 block font-bold">{t.salePrice}</span>
-        <input
-          inputMode="numeric"
-          autoComplete="off"
-          value={price}
-          onChange={(event) => setPrice(cleanAmount(event.target.value))}
-          className={cn(fieldClasses("stock"), "min-h-[58px] px-4 text-[22px] font-bold numeric")}
-        />
-      </label>
-      {withCost && (
-        <label className="flex-[1_1_200px]">
-          <span className="mb-1.5 block font-bold">{t.buyPrice}</span>
-          <input
-            inputMode="numeric"
-            autoComplete="off"
-            value={cost}
-            onChange={(event) => setCost(cleanAmount(event.target.value))}
-            className={cn(fieldClasses("stock"), "min-h-[58px] px-4 text-[22px] font-bold numeric")}
-          />
-        </label>
-      )}
-      <button
-        type="button"
-        className={PRIMARY}
-        disabled={!price || change.isPending}
-        onClick={() => {
-          setError(null);
-          change.mutate();
-        }}
-      >
-        {t.save}
-      </button>
-      <FieldError message={error} />
-    </section>
   );
 }
 

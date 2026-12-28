@@ -63,6 +63,18 @@ export function addDecimal(a: string, b: string): string | null {
   return subtractDecimal(a, negated);
 }
 
+/** `a × b` en chaîne, sans `float` (valeur d'un stock **annoncée** avant l'envoi). */
+export function multiplyDecimal(a: string, b: string): string | null {
+  const [left, right] = [fractionDigits(a), fractionDigits(b)];
+  const [x, y] = [scaled(a, left), scaled(b, right)];
+  if (x === null || y === null) return null;
+  const digits = left + right;
+  const product = x * y;
+  const text = (product < 0n ? -product : product).toString().padStart(digits + 1, "0");
+  const integer = text.slice(0, text.length - digits);
+  return `${product < 0n ? "-" : ""}${integer}${digits ? `.${text.slice(-digits)}` : ""}`;
+}
+
 /** Somme d'une liste de décimaux, « 0 » pour une liste vide ; `null` si l'un est illisible. */
 export function sumDecimals(values: readonly string[]): string | null {
   let total: string | null = "0";

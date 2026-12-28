@@ -153,7 +153,8 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
         return self.session.execute(stmt).scalar_one_or_none()
 
     def last_entry_cost(self, product_id: UUID) -> Decimal | None:
-        """Coût de la dernière entrée d'achat ou d'ouverture encore valable (ADR 0106).
+        """Coût de la dernière entrée d'achat ou d'ouverture encore valable (ADR 0106), ou
+        le prix d'achat donné depuis par le gérant (ADR 0156).
 
         Une entrée annulée depuis (son inverse existe) ne compte pas : son prix n'a
         jamais été payé.
@@ -168,7 +169,7 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
             .where(
                 InventoryMovement.company_id == self.ctx.company_id,
                 InventoryMovement.product_id == product_id,
-                InventoryMovement.type.in_(("purchase_in", "initial")),
+                InventoryMovement.type.in_(("purchase_in", "initial", "cost_revaluation")),
                 InventoryMovement.reversal_of_movement_id.is_(None),
                 # Une entrée sans prix n'en propose aucun (ADR 0138).
                 InventoryMovement.cost_unknown.is_(False),

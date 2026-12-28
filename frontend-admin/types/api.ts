@@ -860,6 +860,11 @@ export interface paths {
     /**
      * Change Price
      * @description Ferme le prix courant et en ouvre un nouveau, au même instant, sous audit.
+     *
+     *     Un prix d'achat nouveau (`costs:read`) devient aussitôt le coût du stock en place, dans
+     *     la même transaction (ADR 0156) ; les ventes déjà faites gardent leur coût. Avec
+     *     `Idempotency-Key`, un rejeu rend la première réponse ; facultative, pour les écrans
+     *     pas encore à jour.
      */
     post: operations["change_price_api_v1_products__product_id__prices_post"];
     delete?: never;
@@ -5216,6 +5221,8 @@ export interface components {
     };
     "CostPrice-Input": components["schemas"]["UnitCost-Input"];
     "CostPrice-Output": components["schemas"]["UnitCost-Output"];
+    /** @enum {string} */
+    CostReason: "typing_error" | "supplier_price" | "other";
     "CreditLimit-Input": components["schemas"]["Amount-Input"];
     "CreditLimit-Output": components["schemas"]["Amount-Output"];
     /**
@@ -7119,6 +7126,8 @@ export interface components {
       /** Note */
       note: string | null;
       reason_code: components["schemas"]["StockReason"] | null;
+      previous_unit_cost?: components["schemas"]["UnitCost-Output"] | null;
+      cost_reason?: components["schemas"]["CostReason"] | null;
       /**
        * Occurred At
        * Format: date-time
@@ -7144,7 +7153,8 @@ export interface components {
       | "adjustment"
       | "loss"
       | "transfer_out"
-      | "transfer_in";
+      | "transfer_in"
+      | "cost_revaluation";
     MovementUnitCost: components["schemas"]["UnitCost-Input"];
     /**
      * NewProductCreate
@@ -7971,6 +7981,8 @@ export interface components {
       counterparty: string | null;
       /** Is Reversal */
       is_reversal: boolean;
+      previous_unit_cost?: components["schemas"]["UnitCost-Output"] | null;
+      new_unit_cost?: components["schemas"]["UnitCost-Output"] | null;
     };
     /**
      * ProductMetric
@@ -8024,14 +8036,6 @@ export interface components {
       /** Height */
       height: number;
     };
-    /**
-     * ProductPriceCreate
-     * @description Nouveau prix. L'intervalle courant est fermé au même instant.
-     */
-    ProductPriceCreate: {
-      unit_price: components["schemas"]["SellingPrice-Input"];
-      cost_price?: components["schemas"]["CostPrice-Input"] | null;
-    };
     /** ProductPricePage */
     ProductPricePage: {
       /** Items */
@@ -8069,6 +8073,17 @@ export interface components {
       valid_to: string | null;
       /** Created By */
       created_by: string | null;
+    };
+    /**
+     * ProductPriceUpdate
+     * @description « Changer les prix » (ADR 0156). Un prix d'achat nouveau recompte le stock en place.
+     */
+    ProductPriceUpdate: {
+      unit_price: components["schemas"]["SellingPrice-Input"];
+      cost_price?: components["schemas"]["CostPrice-Input"] | null;
+      cost_reason?: components["schemas"]["CostReason"] | null;
+      /** Revalue Stock */
+      revalue_stock?: boolean | null;
     };
     /**
      * ProductRankRow
@@ -12881,7 +12896,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["ProductPriceCreate"];
+        "application/json": components["schemas"]["ProductPriceUpdate"];
       };
     };
     responses: {

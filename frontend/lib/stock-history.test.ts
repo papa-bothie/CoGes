@@ -31,6 +31,16 @@ describe("historique d'un article en phrases", () => {
     );
   });
 
+  it("raconte un prix d'achat changé, sans montant pour qui ne voit pas les coûts", () => {
+    const changed = item({ type: "cost_revaluation", qty_delta: "0.000" });
+    expect(historyPhrase(changed)).toBe("Prix d'achat changé");
+    expect(historyKind(changed)).toBe("fix");
+    const seen = { ...changed, previous_unit_cost: "500.0000", new_unit_cost: "600.0000" };
+    expect(historyPhrase(seen).replace(/[\u202f\u00a0]/g, " ")).toBe(
+      "Prix d'achat changé : 500 F → 600 F",
+    );
+  });
+
   it("donne la quantité signée avec son unité et la teinte", () => {
     expect(historyQty(item({}), "sac")).toBe("−1 sac");
     expect(historyQty(item({ qty_delta: "10.000" }), "sac")).toBe("+10 sacs");

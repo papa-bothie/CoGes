@@ -1,5 +1,5 @@
 import type { Schemas } from "@/lib/api/schema";
-import { formatClock, formatDayLong } from "@/lib/format";
+import { formatAmount, formatClock, formatDayLong } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { addDays, todayIn } from "@/lib/period";
 import { qtyWithUnit } from "@/lib/units";
@@ -12,7 +12,7 @@ export type HistoryKind = "out" | "loss" | "in" | "fix";
 const t = labels.stockScreens.sheet.history;
 
 /** « Vendu à Awa Diop », « Livraison de Grossiste Sandaga », « Abîmé »… (maquette 08). */
-export function historyPhrase(item: Item): string {
+export function historyPhrase(item: Item, currency = "XOF"): string {
   if (item.is_reversal) {
     return item.type === "customer_return_in" ? t.saleCancelled : t.reversed;
   }
@@ -38,11 +38,27 @@ export function historyPhrase(item: Item): string {
       return t.transferOut;
     case "transfer_in":
       return t.transferIn;
+    case "cost_revaluation":
+      return costChange(item.previous_unit_cost, item.new_unit_cost, currency);
   }
 }
 
+/**
+ * « Prix d'achat changé : 500 F → 600 F » (ADR 0156). Sans `costs:read`, le serveur n'envoie
+ * pas les montants : la phrase reste, sans eux.
+ */
+export function costChange(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  currency = "XOF",
+): string {
+  if (!from || !to) return labels.purchasePrice.changed;
+  return labels.purchasePrice.changedFrom(formatAmount(from, currency), formatAmount(to, currency));
+}
+
 export function historyKind(item: Item): HistoryKind {
-  if (item.type === "adjustment" || item.is_reversal) return "fix";
+  if (item.type === "cost_revaluation" || item.type === "adjustment" || item.is_reversal)
+    return "fix";
   if (item.type === "loss") return "loss";
   return Number(item.qty_delta) < 0 ? "out" : "in";
 }

@@ -690,6 +690,8 @@ def product_history(
                 qty_delta=movement.qty_delta,
                 counterparty=counterparty(movement),
                 is_reversal=movement.reversal_of_movement_id is not None,
+                previous_unit_cost=movement.previous_unit_cost,
+                new_unit_cost=(movement.unit_cost if movement.type == "cost_revaluation" else None),
             )
             for movement in movements
         ],

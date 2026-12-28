@@ -420,6 +420,28 @@ export const labels = {
     delete: "Supprimer",
   },
   // Article entré sans prix d'achat (prompt 46, bloc P ; ADR 0138).
+  /** Prix d'achat changé : le stock en place est recompté tout de suite (ADR 0156). */
+  purchasePrice: {
+    changed: "Prix d'achat changé",
+    changedFrom: (from: string, to: string) => `Prix d'achat changé : ${from} → ${to}`,
+    title: "Changer le prix d'achat ?",
+    places: (qty: string, store: string, depot: string) =>
+      `${qty} : ${store} en boutique, ${depot} au dépôt`,
+    effect: (stock: string, to: string, from: string) =>
+      `Le stock en place (${stock}) sera compté à ${to} au lieu de ${from}.`,
+    value: (from: string, to: string) => `Valeur du stock : ${from} → ${to}.`,
+    past: "Les ventes déjà faites ne changent pas.",
+    why: "Pourquoi ? (facultatif)",
+    reasons: {
+      typing_error: "Erreur de saisie",
+      supplier_price: "Nouveau prix du fournisseur",
+      other: "Autre",
+    },
+    confirm: "Confirmer",
+    done: (to: string) => `Prix d'achat changé. Le stock est maintenant compté à ${to}.`,
+    countedAt: (from: string) => `Le stock est compté à ${from}.`,
+    countAt: (to: string) => `Compter le stock à ${to}`,
+  },
   purchaseCost: {
     optional: "Prix d'achat (facultatif)",
     help: "Laissez vide si vous ne le connaissez pas : le bénéfice sera calculé quand le gérant l'aura renseigné.",
@@ -1363,6 +1385,7 @@ export const labels = {
       loss: "Perte",
       transfer_out: "Sortie vers un autre lieu",
       transfer_in: "Entrée depuis un autre lieu",
+      cost_revaluation: "Prix d'achat changé",
     },
     form: {
       title: "Corriger le stock",
