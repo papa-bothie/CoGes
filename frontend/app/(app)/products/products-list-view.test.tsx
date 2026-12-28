@@ -172,11 +172,11 @@ const follows = (first: Element, second: Element) =>
   Node.DOCUMENT_POSITION_FOLLOWING;
 
 describe("Stock : l'écran est la boutique (point 7.1)", () => {
-  it("l'étiquette « Boutique » à côté du titre, la ligne du total, aucun onglet", async () => {
+  it("l'étiquette « Boutique » à côté du titre, une seule ligne, aucun onglet", async () => {
     renderWithClient(<ProductsListView />);
     const title = screen.getByRole("heading", { level: 1 });
     expect(title.parentElement).toHaveTextContent(d.storeTag);
-    expect(await screen.findByText(d.totalLine(2))).toBeInTheDocument();
+    expect(await screen.findByText("2 articles", { selector: "p" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 
@@ -221,23 +221,24 @@ describe("Stock : l'écran est la boutique (point 7.1)", () => {
 });
 
 describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
-  it("à côté de « Nouvel article » : articles, unités, valeur et la pastille à sortir", async () => {
+  it("à droite de « Nouvel article » : seulement les articles et la valeur", async () => {
     renderWithClient(<ProductsListView />);
     const card = await screen.findByRole("link", {
-      name: /^Dépôt : 1 article, 30 unités, valeur 420\s000\sF, 1 à sortir, ouvrir$/,
+      name: /^Dépôt : 1 article, 420\s000\sF, ouvrir$/,
     });
     expect(card).toHaveAttribute("href", "/inventory/depot");
     expect(card).toHaveClass("bg-depot");
-    expect(card).toHaveTextContent(d.card.title);
-    expect(card).toHaveTextContent(/1 article · 30 unités\s?· Valeur 420\s000\sF/);
+    expect(card.textContent).toMatch(/^Dépôt1 article ·420\s000\sF$/);
     const newArticle = screen.getByRole("link", { name: labels.stockScreens.list.newArticle });
-    // Même rangée que « Nouvel article », à sa droite, avant les raccourcis.
     expect(card.parentElement).toBe(newArticle.parentElement);
     expect(follows(newArticle, card)).toBe(true);
+    // Tout à droite, sur la ligne du titre ; sous 768 px, dessous et sur toute la largeur.
+    expect(card.parentElement).toHaveClass("w-full", "md:w-auto");
+    expect(card.parentElement!.parentElement).toHaveClass("flex-col", "md:justify-between");
     expect(follows(card, screen.getByRole("link", { name: /Recevoir une livraison/ }))).toBe(true);
   });
 
-  it("sans article à sortir, pas de pastille", async () => {
+  it("sans valeur envoyée, le nombre d'articles seul", async () => {
     vi.mocked(api.GET).mockImplementation((async (path: string) =>
       path === "/api/v1/inventory/stock/summary"
         ? {
@@ -251,9 +252,8 @@ describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
           }
         : { items: [], page: 1, page_size: 50, total: 0 }) as never);
     renderWithClient(<ProductsListView />);
-    // Sans le droit de voir les coûts, le serveur n'envoie aucune valeur.
-    const card = await screen.findByRole("link", { name: d.card.name(2, "30", null, 0) });
-    expect(card.textContent).toBe(`${d.card.title}${d.summary(2, "30")}`);
+    const card = await screen.findByRole("link", { name: "Dépôt : 2 articles, ouvrir" });
+    expect(card.textContent).toBe("Dépôt2 articles");
   });
 
   it("Business sans dépôt activé : ni carte, ni étiquette ; la carte d'activation au gérant", async () => {
@@ -284,8 +284,6 @@ describe("Stock d'une boutique Pro (point 5)", () => {
       );
       const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
       expect(row).not.toHaveTextContent("En boutique");
-      // Sans dépôt, la ligne sous le titre reste comme avant.
-      expect(screen.queryByText(/Au total \(boutique/)).toBeNull();
       await userEvent.click(within(card).getByRole("button", { name: d.proCard.dismiss }));
       expect(screen.queryByRole("region", { name: d.proCard.title })).toBeNull();
       first.unmount();
@@ -342,33 +340,41 @@ describe("Stock : la valeur par lieu (prompt 53, ADR 0155)", () => {
           }
         : { items: [], page: 1, page_size: 50, total: 0 }) as never);
 
-  it("en boutique, au dépôt et total, tels que le serveur les rend", async () => {
-    // Des chiffres qui ne s'additionnent pas : l'écran n'en recalcule aucun.
-    summaryIs({ stock_value: "7.00" });
+  const header = async () =>
+    (await screen.findByRole("heading", { level: 1 })).parentElement!.parentElement!;
+
+  it("une ligne : les articles et la valeur en boutique, en vert, sans total", async () => {
+    summaryIs({});
     renderWithClient(<ProductsListView />);
-    const title = await screen.findByText(d.values.title);
-    const list = title.parentElement!;
-    expect(list).toHaveTextContent(
-      /En boutique\s?1\s250\s000\sF\s?Au dépôt\s?3\s400\s000\sF\s?Total\s?7\sF/,
-    );
-    // Les uns sous les autres sur téléphone, en ligne ensuite.
-    expect(list.querySelector("dl")).toHaveClass("flex-col", "sm:flex-row");
-    expect(screen.getByText(d.totalLine(12))).toBeInTheDocument();
+    const value = await screen.findByText(/^1\s250\s000\sF$/);
+    expect(value).toHaveClass("text-ventes-encre");
+    expect(value.parentElement).toHaveTextContent(/^12 articles · 1\s250\s000\sF$/);
+    const head = await header();
+    expect(head).not.toHaveTextContent(/4\s650\s000|3\s400\s000|Au total|Valeur du stock/);
+    // Aucun chiffre en rouge dans l'en-tête.
+    expect(head.querySelector(".text-stock-encre, .text-depenses-encre")).toBeNull();
   });
 
-  it("le comptable garde la ligne du total, sans les lieux", async () => {
-    summaryIs({ store_value: null, reserve_value: null });
+  it("sans le droit de voir les coûts : « 12 articles », même si le total est envoyé", async () => {
+    manager = false;
+    summaryIs({ store_value: null, reserve_value: null, incomplete_count: 3 });
     renderWithClient(<ProductsListView />);
-    expect(await screen.findByText(/^4\s650\s000\sF$/)).toBeInTheDocument();
-    expect(screen.queryByText(d.values.title)).toBeNull();
+    expect(await screen.findByText("12 articles", { selector: "p" })).toBeInTheDocument();
+    expect(await header()).not.toHaveTextContent(/\sF\b|sans prix/);
   });
 
-  it("« Valeur incomplète » dit le lieu concerné", async () => {
+  it("« 3 sans prix d'achat » : icône, lien vers « À compléter », détail par lieu", async () => {
     summaryIs({ incomplete_count: 3, store_incomplete_count: 1, reserve_incomplete_count: 2 });
     renderWithClient(<ProductsListView />);
-    expect(
-      await screen.findByText(/3 articles sans prix d'achat, dont 2 au dépôt/),
-    ).toBeInTheDocument();
+    const link = await screen.findByRole("link", {
+      name: "3 sans prix d'achat. Valeur incomplète : 3 articles sans prix d'achat, dont 2 au dépôt",
+    });
+    expect(link).toHaveAttribute("href", "/inventory/a-completer");
+    expect(link).toHaveTextContent(/^3 sans prix d'achat$/);
+    expect(link).toHaveClass("text-attention-encre");
+    expect(link.querySelector("svg")).not.toBeNull();
+    await userEvent.hover(link);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("dont 2 au dépôt");
   });
 
   it("les autres cas de la phrase, et l'accord des unités", () => {
@@ -379,14 +385,14 @@ describe("Stock : la valeur par lieu (prompt 53, ADR 0155)", () => {
     expect(d.summary(3, "1 500")).toBe("3 articles · 1 500 unités");
   });
 
-  it("sans dépôt, la ligne d'avant", async () => {
+  it("sans dépôt, le même en-tête sans la carte", async () => {
     places = { ...base, reserve: null, hasReserve: false };
     summaryIs({ store_value: null, reserve_value: null, incomplete_count: 3 });
     renderWithClient(<ProductsListView />);
-    expect(await screen.findByText(/^4\s650\s000\sF$/)).toBeInTheDocument();
-    expect(screen.queryByText(d.values.title)).toBeNull();
-    expect(
-      screen.getByText((text) => text.includes(labels.purchaseCost.valueIncompleteHint(3))),
-    ).toBeInTheDocument();
+    const value = await screen.findByText(/^4\s650\s000\sF$/);
+    expect(value).toHaveClass("text-ventes-encre");
+    expect(value.parentElement).toHaveTextContent(/^12 articles · 4\s650\s000\sF$/);
+    expect(screen.getByRole("link", { name: /^3 sans prix d'achat\. / })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Dépôt :/ })).toBeNull();
   });
 });

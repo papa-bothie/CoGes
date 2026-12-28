@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+
 /**
- * Rend un composant sous un `QueryClient` neuf, sans nouvel essai. Le client est posé en
+ * Rend un composant sous un `QueryClient` neuf, sans nouvel essai, et le fournisseur
+ * d'infobulles de l'application. Le client est posé en
  * `wrapper` : `rerender` le garde.
  */
 export function renderWithClient(ui: ReactElement) {
@@ -12,7 +15,9 @@ export function renderWithClient(ui: ReactElement) {
   });
   return render(ui, {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </QueryClientProvider>
     ),
   });
 }

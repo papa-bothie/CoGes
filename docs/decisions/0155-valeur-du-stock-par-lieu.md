@@ -54,6 +54,22 @@ totale :
   - Fiche article : la valeur suit la quantité de chaque lieu et du total.
 - Boutique sans dépôt : rien ne change.
 
+### Amendement du 2026-12-28 : l'en-tête du Stock (demande du propriétaire)
+Remplace, pour l'écran Stock, la ligne des trois valeurs et le texte de la carte Dépôt.
+- Une ligne sous le titre : « 21 articles · 1 029 220 F ». Le nombre est celui des articles de
+  la liste ; la valeur est celle **de la boutique**, en vert, avec `costs:read` seulement. Le
+  comptable n'a donc plus le total sur cet écran : il le garde dans l'état du stock (PDF, Excel).
+- Le total et la valeur du dépôt restent dans la réponse de l'API.
+- « 4 sans prix d'achat » : icône et mots en `attention-encre` (ambre sombre, ni rouge ni
+  couleur seule), lien vers « À compléter » ; le détail par lieu est dans l'infobulle et le nom
+  accessible.
+- « Nouvel article » et la carte Dépôt à droite, sur la ligne du titre ; sous 768 px, dessous,
+  côte à côte sur toute la largeur.
+- La carte dit « 7 articles · 204 100 F », sans unités ni pastille « à sortir » (blanc sur
+  rouge orangé) : la liste montre déjà « À sortir du dépôt (N) » en tête.
+- Sans dépôt : même en-tête, sans la carte.
+- La page Dépôt et la fiche article ne changent pas.
+
 ## Conséquences
 - Pas de révision de base ni de route nouvelle ; aucun calcul de stock ou de coût ne change.
 - La somme des lignes d'un état par lieu peut différer de son total de quelques francs : chaque

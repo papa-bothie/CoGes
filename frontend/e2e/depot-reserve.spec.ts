@@ -114,9 +114,7 @@ test("le gérant Business active le dépôt depuis le Stock et les réglages", a
 
   await page.goto("/products");
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: /^Dépôt : 0 article, 0 unité, ouvrir$/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Dépôt : 0 article, 0\sF, ouvrir$/ })).toBeVisible();
   await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Transférer" })).toBeVisible();
 });
@@ -213,8 +211,7 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   await expect(page.getByRole("link", { name: /^Dépôt :/ })).toHaveCount(0);
   await expect(page.getByText("Boutique", { exact: true })).toHaveCount(0);
   // Sans dépôt, la ligne sous le titre reste comme avant.
-  await expect(page.getByText(/votre stock vaut/)).toBeVisible();
-  await expect(page.getByText(/Au total \(boutique/)).toHaveCount(0);
+  await expect(page.getByText(/^\d+ articles? · [\d\s]+F$/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Transférer" })).toHaveCount(0);
   const card = page.getByRole("region", { name: "Vous avez un dépôt ?" });
@@ -300,24 +297,34 @@ for (const scheme of ["light", "dark"] as const) {
     // Stock = la boutique, la carte Dépôt sous « Nouvel article », au-dessus des raccourcis.
     await page.goto("/products");
     await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
-    const card = page.getByRole("link", {
-      name: /^Dépôt : 2 articles, 36 unités, valeur .+, 1 à sortir, ouvrir$/,
-    });
+    const card = page.getByRole("link", { name: /^Dépôt : 2 articles, 21\s600\sF, ouvrir$/ });
     await expect(card).toBeVisible();
-    await expect(card).toContainText("2 articles · 36 unités");
-    await expect(card).toContainText("Valeur");
-    expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // La valeur par lieu (ADR 0155) : les trois chiffres l'un sous l'autre, et ils tombent juste.
-    const values = page.locator("dl[aria-labelledby=stock-values]");
-    const figures = await values.locator("dd").allInnerTexts();
-    const [store, depot, total] = figures.map((text) => Number(text.replace(/\D/g, "")));
-    expect(store! + depot!).toBe(total);
-    const rows = await values.locator(":scope > div").all();
-    const tops = await Promise.all(rows.map(async (row) => (await row.boundingBox())!.y));
-    expect(tops).toHaveLength(3);
-    expect(tops[1]).toBeGreaterThan(tops[0]!);
-    expect(tops[2]).toBeGreaterThan(tops[1]!);
+    await expect(card).not.toContainText("unités");
+    // Une ligne sous le titre : les articles et la valeur en boutique, sans total (ADR 0155).
+    const line = page.getByText(/^\d+ articles · [\d\s]+F$/);
+    await expect(line).toBeVisible();
+    const inStore = await line.innerText();
+    await expect(page.getByText(/Au total|Valeur du stock/)).toHaveCount(0);
+    // Sous le titre, côte à côte, sur toute la largeur.
+    const create = page.getByRole("link", { name: "Nouvel article" });
+    const cardBox = (await card.boundingBox())!;
+    const newBox = (await create.boundingBox())!;
+    expect(Math.abs(cardBox.y - newBox.y)).toBeLessThan(2);
+    expect(newBox.x).toBeLessThanOrEqual(17);
+    expect(cardBox.x).toBeGreaterThan(newBox.x + newBox.width);
+    expect(cardBox.x + cardBox.width).toBeGreaterThanOrEqual(343);
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(360);
+    // Dès 768 px : sur la ligne du titre, tout à droite.
+    for (const width of [768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const wide = (await card.boundingBox())!;
+      const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+      const search = (await page.getByLabel("Chercher un article").first().boundingBox())!;
+      expect(wide.y).toBeLessThan(title.y + title.height);
+      expect(Math.abs(wide.x + wide.width - (search.x + search.width))).toBeLessThan(2);
+      await noHorizontalScroll(page);
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
     await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
@@ -363,11 +370,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("link", { name: new RegExp(rice.name) })).toHaveCount(0);
     await expect(page.getByText(/1 article · 30 unités/)).toBeVisible();
     await page.getByRole("link", { name: "Stock" }).first().click();
-    // La marchandise est revenue en boutique : le total n'a pas bougé.
-    await expect(values.locator("dd").nth(1)).not.toHaveText(figures[1]!);
-    await expect(values.locator("dd").nth(2)).toHaveText(figures[2]!);
+    // La marchandise est revenue en boutique : sa valeur aussi.
+    await expect(line).toBeVisible();
+    await expect(line).not.toHaveText(inStore);
     await expect(
-      page.getByRole("link", { name: /^Dépôt : 1 article, 30 unités, valeur .+, ouvrir$/ }),
+      page.getByRole("link", { name: /^Dépôt : 1 article, 18\s000\sF, ouvrir$/ }),
     ).toBeVisible();
 
     // La fiche d'un article : chaque lieu avec son icône et sa couleur.

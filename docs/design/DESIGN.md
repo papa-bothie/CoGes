@@ -157,20 +157,22 @@ différence voulue est notée dans `docs/design/maquette-v2/ecarts.md`, et
 ## Colors
 
 ### Marque
+
 Les verts viennent du logo : **vert de marque** `#024A2C` (textes sur teinte verte, nom
 « CoGes »), **vert d'action** `#117A3C` (boutons principaux, texte blanc dessus, 5,4:1),
 **vert éclat** `#1A9A4C` (graphiques et icônes de succès, jamais du texte).
 
 ### Une couleur par rubrique
+
 Chaque rubrique a un trio **plein / teinte / encre** : le plein pour un bouton ou un disque
 d'icône, la teinte pour une tuile ou un encart, l'encre pour le texte posé sur la teinte.
 
-| Rubrique | Plein | Teinte | Encre |
-|---|---|---|---|
-| Ventes | `#117A3C` | `#E6F4EC` | `#024A2C` |
-| Stock | `#C2410C` | `#FFF0E3` | `#9A3412` |
-| Argent | `#1F5BD8` | `#EAF1FD` | `#1747AE` |
-| Clients | `#6D3FC8` | `#F2ECFC` | `#5530A3` |
+| Rubrique | Plein     | Teinte    | Encre     |
+| -------- | --------- | --------- | --------- |
+| Ventes   | `#117A3C` | `#E6F4EC` | `#024A2C` |
+| Stock    | `#C2410C` | `#FFF0E3` | `#9A3412` |
+| Argent   | `#1F5BD8` | `#EAF1FD` | `#1747AE` |
+| Clients  | `#6D3FC8` | `#F2ECFC` | `#5530A3` |
 | Dépenses | `#A51D24` | `#FDECEC` | `#A51D24` |
 | Conseils | `#0E7490` | `#E3F3F6` | `#0B5566` |
 
@@ -179,26 +181,33 @@ L'anneau de focus d'un champ prend la couleur claire de sa rubrique (`outline-ve
 relevée dans les pages de la maquette.
 
 ### Fond et texte
+
 Papier `#FBF8F3` (page), carte `#FFFFFF`, bordure `#ECE6DC`, bordure de champ `#E3DCD0`,
 filet `#F0EBE2`, voile `#F3EEE5` (survol, fond neutre). Encre `#1E2320`, encre secondaire
 `#3C4440`, sourdine `#5B625E` (6:1 sur papier).
 
 ### Carrés d'article
+
 Douze couleurs pleines relevées dans la maquette (`bg-article-1` à `bg-article-12`), lettre
 blanche. La couleur d'un article est **tirée de son nom** (ADR 0064) : aucune colonne en base.
 
 ### Rôles des composants
+
 Les composants shadcn lisent des rôles (`background`, `primary`, `muted-foreground`,
 `success-ink`…) qui pointent vers ces jetons dans `globals.css`. Les encres d'état de
 l'ADR 0056 sont les encres de rubrique : succès = ventes, alerte = stock, danger = dépenses.
+`attention-encre` (`#855300`, sombre `#F5C451`) écrit une mention d'attention qui ne doit pas se
+lire comme un rouge (« 4 sans prix d'achat », ADR 0155), toujours avec une icône.
 
 ### Mode sombre (dérivé, soumis à l'accord du propriétaire)
+
 La maquette n'en a pas : il est dérivé des mêmes jetons. Fond vert-noir chaud `#111612`,
 cartes `#19201B`, teintes de rubrique assombries (`#15301F` pour ventes…), encres éclaircies
 (`#8FDCAE`…), pleins éclaircis avec texte sombre dessus. Le logo y prend la silhouette du vert
 de marque éclairci. Contraste AA vérifié par axe, en clair et en sombre.
 
 ### Named Rules
+
 - **Aucune couleur en dur.** Tout vient du thème ; un test d'architecture
   (`lib/no-hardcoded-colors.test.ts`) refuse `#hex`, `rgb()`, `hsl()` et les palettes Tailwind
   dans `app/` et `components/`.
@@ -232,6 +241,7 @@ de marque éclairci. Contraste AA vérifié par axe, en clair et en sombre.
 élargit alors certaines lettres.
 
 ### Hierarchy
+
 - **Titre de page** (`text-titre-page`) : 30 px, gras 800.
 - **Titre de carte** (`text-titre-carte`) : 20 px, gras 700.
 - **Libellé de champ** (`text-libelle`) : 17 px, gras 700.
@@ -354,12 +364,14 @@ personne, case de la grille), `lib/files.ts` (périodes, nom d'un fichier, tél�
 ## Do's and Don'ts
 
 ### Do:
+
 - Reprendre les textes de la maquette mot pour mot, sans abréviation.
 - Garder toute cible cliquable à 48 px au moins.
 - Laisser taper tout nombre librement.
 - Noter dans `ecarts.md` toute différence voulue, avec l'accord du propriétaire.
 
 ### Don't:
+
 - Écrire une couleur, un rayon ou une taille hors du thème.
 - Expliquer une formule en texte : elle se montre.
 - Utiliser le vert éclat pour du texte.
