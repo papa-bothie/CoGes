@@ -3052,8 +3052,9 @@ export const labels = {
     value: (amount: string) => `Valeur ${amount}`,
     card: {
       title: "Dépôt",
-      name: (count: string, amount: string | null) =>
-        `Dépôt : ${count}${amount ? `, ${amount}` : ""}, ouvrir`,
+      toMove: (count: number) => `${count} à sortir`,
+      name: (count: string, amount: string | null, toMove: number) =>
+        `Dépôt : ${count}${amount ? `, ${amount}` : ""}${toMove > 0 ? `, ${toMove} à sortir` : ""}, ouvrir`,
     },
     page: {
       title: "Dépôt",
