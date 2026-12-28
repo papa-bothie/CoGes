@@ -19,7 +19,7 @@ test("corriger le stock avec une raison en tuile, puis l'annuler", async ({ page
 
   // L'écran Stock (maquette 07) mène à la correction (maquette 10).
   await page.goto("/products");
-  await expect(page.getByText(/\d+ articles? · votre stock vaut/)).toBeVisible({
+  await expect(page.getByText(/^\d+ articles? · [\d\s]+F$/)).toBeVisible({
     timeout: 30_000,
   });
   await page.screenshot({ path: `${CAPTURES}/stock.png`, fullPage: true, animations: "disabled" });

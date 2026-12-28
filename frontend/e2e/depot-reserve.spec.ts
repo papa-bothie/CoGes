@@ -114,7 +114,7 @@ test("le gérant Business active le dépôt depuis le Stock et les réglages", a
 
   await page.goto("/products");
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Dépôt : 0 article, ouvrir$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Dépôt : 0 article, 0\sF, ouvrir$/ })).toBeVisible();
   await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Transférer" })).toBeVisible();
 });
@@ -211,8 +211,7 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   await expect(page.getByRole("link", { name: /^Dépôt :/ })).toHaveCount(0);
   await expect(page.getByText("Boutique", { exact: true })).toHaveCount(0);
   // Sans dépôt, la ligne sous le titre reste comme avant.
-  await expect(page.getByText(/votre stock vaut/)).toBeVisible();
-  await expect(page.getByText(/Au total \(boutique/)).toHaveCount(0);
+  await expect(page.getByText(/^\d+ articles? · [\d\s]+F$/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Voir le réglage" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Transférer" })).toHaveCount(0);
   const card = page.getByRole("region", { name: "Vous avez un dépôt ?" });
@@ -226,7 +225,7 @@ test("une boutique Pro voit le dépôt comme une possibilité, sans être gêné
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.screenshot({
-      path: `../docs/design/captures/prompt-49/${scheme}/stock-pro.png`,
+      path: `../docs/design/captures/prompt-53/${scheme}/stock-pro.png`,
       fullPage: false,
     });
   }
@@ -275,7 +274,7 @@ for (const scheme of ["light", "dark"] as const) {
       stdio: "inherit",
     });
     const client = await ensureReserve(request, DEPOT);
-    const dir = `../docs/design/captures/prompt-49/${scheme}`;
+    const dir = `../docs/design/captures/prompt-53/${scheme}`;
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 360, height: 800 });
     await login(page, DEPOT);
@@ -298,18 +297,34 @@ for (const scheme of ["light", "dark"] as const) {
     // Stock = la boutique, la carte Dépôt sous « Nouvel article », au-dessus des raccourcis.
     await page.goto("/products");
     await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^Au total \(boutique \+ dépôt\) : \d+ articles/)).toBeVisible();
-    const card = page.getByRole("link", { name: "Dépôt : 2 articles, 1 à sortir, ouvrir" });
+    const card = page.getByRole("link", { name: /^Dépôt : 2 articles, 21\s600\sF, ouvrir$/ });
     await expect(card).toBeVisible();
-    await expect(card.getByText("2 art.")).toBeVisible();
-    await expect(card).not.toContainText("Valeur");
-    // Petite, sur la ligne de « Nouvel article », à sa droite et de sa hauteur (point 7.6).
+    await expect(card).not.toContainText("unités");
+    // Une ligne sous le titre : les articles et la valeur en boutique, sans total (ADR 0155).
+    const line = page.getByText(/^\d+ articles · [\d\s]+F$/);
+    await expect(line).toBeVisible();
+    const inStore = await line.innerText();
+    await expect(page.getByText(/Au total|Valeur du stock/)).toHaveCount(0);
+    // Sous le titre, côte à côte, sur toute la largeur.
+    const create = page.getByRole("link", { name: "Nouvel article" });
     const cardBox = (await card.boundingBox())!;
-    const newBox = (await page.getByRole("link", { name: "Nouvel article" }).boundingBox())!;
+    const newBox = (await create.boundingBox())!;
     expect(Math.abs(cardBox.y - newBox.y)).toBeLessThan(2);
+    expect(newBox.x).toBeLessThanOrEqual(17);
     expect(cardBox.x).toBeGreaterThan(newBox.x + newBox.width);
-    expect(Math.abs(cardBox.height - newBox.height)).toBeLessThan(2);
-    expect(cardBox.height).toBeGreaterThanOrEqual(44);
+    expect(cardBox.x + cardBox.width).toBeGreaterThanOrEqual(343);
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(360);
+    // Dès 768 px : sur la ligne du titre, tout à droite.
+    for (const width of [768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const wide = (await card.boundingBox())!;
+      const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+      const search = (await page.getByLabel("Chercher un article").first().boundingBox())!;
+      expect(wide.y).toBeLessThan(title.y + title.height);
+      expect(Math.abs(wide.x + wide.width - (search.x + search.width))).toBeLessThan(2);
+      await noHorizontalScroll(page);
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
     await expect(page.getByRole("heading", { name: /^À sortir du dépôt \(\d+\)$/ })).toBeVisible();
     await noAxeViolation(page);
     await noHorizontalScroll(page);
@@ -355,7 +370,12 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("link", { name: new RegExp(rice.name) })).toHaveCount(0);
     await expect(page.getByText(/1 article · 30 unités/)).toBeVisible();
     await page.getByRole("link", { name: "Stock" }).first().click();
-    await expect(page.getByRole("link", { name: "Dépôt : 1 article, ouvrir" })).toBeVisible();
+    // La marchandise est revenue en boutique : sa valeur aussi.
+    await expect(line).toBeVisible();
+    await expect(line).not.toHaveText(inStore);
+    await expect(
+      page.getByRole("link", { name: /^Dépôt : 1 article, 18\s000\sF, ouvrir$/ }),
+    ).toBeVisible();
 
     // La fiche d'un article : chaque lieu avec son icône et sa couleur.
     await page.goto(`/products/${oil.id}`);
@@ -363,6 +383,8 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(places.getByText("En boutique 8")).toBeVisible();
     await expect(places.getByText("Au dépôt 30")).toBeVisible();
     await expect(places.getByText("Total 38")).toBeVisible();
+    // Une valeur par lieu et le total, au gérant.
+    await expect(places.getByText(/^·\s.+\sF$/)).toHaveCount(3);
     await noAxeViolation(page);
     await noHorizontalScroll(page);
     await places.scrollIntoViewIfNeeded();

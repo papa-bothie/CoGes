@@ -257,7 +257,8 @@ boutique » sur l'écran Stock (points 2 et 5 en partie)**. `StockPlaceTabs`, la
    invalidées). La fiche article montre « En boutique 8 · Au dépôt 30 · Total 38 » avec
    icône et couleur de chaque lieu, et son retour suit `?from=`.
 
-6. **Carte plus petite** (point 7.6, après les captures) : elle se place sur la ligne de
+6. **Carte plus petite** (point 7.6, après les captures ; unités et valeur y reviennent,
+   ADR 0155) : elle se place sur la ligne de
    « Nouvel article », à sa droite et de sa hauteur (60 px), à sa largeur naturelle (sous
    le bouton si la place manque, jamais pleine largeur) : icône carton, « Dépôt », « 2
    art. », et le nombre d'articles à sortir en pastille ronde, au style de la pastille des

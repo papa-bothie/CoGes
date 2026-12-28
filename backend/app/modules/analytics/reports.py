@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.core import clock, costs, money
+from app.core import clock, costs
 from app.core.display import PAYMENT_METHODS
 from app.core.errors import BusinessRuleError, ValidationFailedError
 from app.core.tenancy import NIL_USER_ID, TenantContext
@@ -389,11 +389,12 @@ def check_stock_place(
     raise DepotNotActiveError(details={"location": place})
 
 
-def _place_value(qty: Decimal, line: StockLine) -> Decimal | None:
-    """Valeur d'un lieu = sa quantité × le coût moyen de l'article (un seul CMP)."""
-    if line.avg_cost is None or line.stock_value is None:
-        return None
-    return money.amount(qty * line.avg_cost)
+def _place_value(line: StockLine, place: StockPlace) -> Decimal | None:
+    """Valeur d'un lieu, celle de l'écran (ADR 0155) ; un article qui n'a pas de lieu (non
+    suivi) est compté en boutique."""
+    if place == "reserve":
+        return line.reserve_value
+    return line.stock_value if line.store_value is None else line.store_value
 
 
 def _kind_qty(line: StockLine, kind: str) -> Decimal:
@@ -410,7 +411,7 @@ def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> S
             qty=qty,
             unit=line.unit,
             avg_cost=line.avg_cost if detailed else None,
-            value=_place_value(qty, line) if detailed else None,
+            value=_place_value(line, place) if detailed else None,
             tracked=line.is_stock_tracked,
         )
     return StockReportLine(

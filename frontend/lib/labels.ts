@@ -5,6 +5,11 @@
  */
 import { TRIAL_DAYS } from "@/lib/trial";
 
+/** « 1 500 unités », « 1,5 unité » : la quantité est déjà écrite à la française. */
+function unitCount(qty: string): string {
+  return `${qty} ${/^[01](,\d+)?$/.test(qty) ? "unité" : "unités"}`;
+}
+
 export const labels = {
   /** TVA par client entreprise (ADR 0147). */
   vat: {
@@ -424,6 +429,7 @@ export const labels = {
     seeList: "Voir les articles à compléter",
     soldWithout: "Vendu sans prix d'achat",
     valueIncomplete: "Valeur incomplète",
+    missingShort: (count: number) => `${count} sans prix d'achat`,
     valueIncompleteHint: (count: number) =>
       `${count} ${count === 1 ? "article n'a" : "articles n'ont"} pas encore de prix d'achat : ${count === 1 ? "il n'est" : "ils ne sont"} pas compté${count === 1 ? "" : "s"}.`,
     fill: "Renseigner le prix d'achat",
@@ -1407,12 +1413,6 @@ export const labels = {
   stockScreens: {
     list: {
       title: "Stock",
-      summary: (count: string, value: string) => [
-        count,
-        "· votre stock vaut",
-        value,
-        "au prix d'achat",
-      ],
       count: (count: number) => `${count} article${count > 1 ? "s" : ""}`,
       newArticle: "Nouvel article",
       receive: "Recevoir une livraison",
@@ -3029,6 +3029,15 @@ export const labels = {
     places: (store: string, reserve: string, total: string) =>
       `En boutique ${store} · Au dépôt ${reserve} · Total ${total}`,
     pill: (place: string, qty: string) => `${place} ${qty}`,
+    // Le détail de « 4 sans prix d'achat » : infobulle et nom accessible (ADR 0155).
+    noCost: (count: number, inStore: number, inReserve: number) => {
+      const articles = `${count} ${count > 1 ? "articles" : "article"} sans prix d'achat`;
+      if (inReserve === 0) return `${articles}, en boutique`;
+      if (inStore === 0) return `${articles}, au dépôt`;
+      return count === 1
+        ? `${articles}, en boutique et au dépôt`
+        : `${articles}, dont ${inReserve} au dépôt`;
+    },
     total: (qty: string) => `Total ${qty}`,
     placeQty: (place: string, qty: string) => `${place} : ${qty}`,
     empty: "Vide",
@@ -3038,19 +3047,13 @@ export const labels = {
     plusReserve: (qty: string) => `+ ${qty} au dépôt`,
     moveOut: "Sortir du dépôt",
     toMoveGroup: (count: number) => `À sortir du dépôt (${count})`,
-    totalLine: (count: number) =>
-      `Au total (boutique + dépôt) : ${count} ${count > 1 ? "articles" : "article"}`,
     summary: (count: number, qty: string) =>
-      `${count} ${count > 1 ? "articles" : "article"} · ${qty} ${Number(qty) > 1 ? "unités" : "unité"}`,
+      `${count} ${count > 1 ? "articles" : "article"} · ${unitCount(qty)}`,
     value: (amount: string) => `Valeur ${amount}`,
     card: {
       title: "Dépôt",
-      short: (count: number) => `${count} art.`,
-      toMove: (count: number) => `${count} ${count > 1 ? "articles" : "article"} à sortir`,
-      name: (count: number, toMove: number) =>
-        `Dépôt : ${count} ${count > 1 ? "articles" : "article"}${
-          toMove > 0 ? `, ${toMove} à sortir` : ""
-        }, ouvrir`,
+      name: (count: string, amount: string | null) =>
+        `Dépôt : ${count}${amount ? `, ${amount}` : ""}, ouvrir`,
     },
     page: {
       title: "Dépôt",

@@ -105,11 +105,13 @@ def stock_summary(
     """Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.
 
     `location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa
-    valeur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).
+    valeur. Avec un dépôt, `store_value` + `reserve_value` = la valeur totale (ADR 0155).
+    La valeur d'un lieu est au gérant seul ; le total aussi à qui voit les bénéfices.
     """
-    return costs.mask(
-        service.stock_summary(tenant.session, tenant.ctx, location=location), tenant.ctx
-    )
+    summary = service.stock_summary(tenant.session, tenant.ctx, location=location)
+    if location is not None and not costs.can_see_costs(tenant.ctx):
+        summary.stock_value = None
+    return costs.mask(summary, tenant.ctx)
 
 
 @router.get("/movements", response_model=MovementPage)

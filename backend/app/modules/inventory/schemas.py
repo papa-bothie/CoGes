@@ -256,6 +256,10 @@ class StockLine(BaseModel):
     #: Réserve garnie et Magasin au seuil magasin (à 0 sans seuil) : « Sortir du dépôt »
     #: (ADR 0148). `null` sans Réserve.
     to_move: bool | None = None
+    #: Valeur en boutique et au dépôt, dont la somme vaut `stock_value` (ADR 0155) : au
+    #: gérant seul. `null` sans dépôt ou en attente d'un prix d'achat.
+    store_value: Annotated[Amount | None, ARTICLE_COST] = None
+    reserve_value: Annotated[Amount | None, ARTICLE_COST] = None
     #: La vue d'un lieu (`?location=`, amendement du 17 décembre) : sa quantité, son état
     #: (au Magasin contre le seuil magasin, sinon celui de l'article ; dans la Réserve, vide
     #: ou pas) et son niveau. `null` hors de cette vue.
@@ -394,6 +398,13 @@ class StockSummary(BaseModel):
     out_count: int
     #: Articles « À sortir du dépôt » (ADR 0148) : `null` sans Réserve.
     to_move_count: int | None = None
+    #: Avec un dépôt (ADR 0155) : la valeur de chaque lieu, dont la somme vaut le total, et
+    #: ses articles sans prix d'achat (un article présent aux deux compte dans les deux).
+    #: Au gérant seul ; `null` sans dépôt.
+    store_value: Annotated[Amount | None, ARTICLE_COST] = None
+    reserve_value: Annotated[Amount | None, ARTICLE_COST] = None
+    store_incomplete_count: Annotated[int | None, ARTICLE_COST] = None
+    reserve_incomplete_count: Annotated[int | None, ARTICLE_COST] = None
     #: Quantité rangée dans le lieu demandé (`?location=`), toutes unités confondues.
     place_qty: Quantity | None = None
 

@@ -3109,7 +3109,7 @@
           "inventory"
         ],
         "summary": "Stock Summary",
-        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.\n\n`location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa\nvaleur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).",
+        "description": "Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.\n\n`location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa\nvaleur. Avec un dépôt, `store_value` + `reserve_value` = la valeur totale (ADR 0155).\nLa valeur d'un lieu est au gérant seul ; le total aussi à qui voit les bénéfices.",
         "operationId": "stock_summary_api_v1_inventory_stock_summary_get",
         "parameters": [
           {
@@ -28647,6 +28647,28 @@
             ],
             "title": "To Move"
           },
+          "store_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "reserve_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
           "place_qty": {
             "anyOf": [
               {
@@ -28810,6 +28832,52 @@
               }
             ],
             "title": "To Move Count"
+          },
+          "store_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "reserve_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "store_incomplete_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Incomplete Count",
+            "x-coges-cost": "article"
+          },
+          "reserve_incomplete_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Incomplete Count",
+            "x-coges-cost": "article"
           },
           "place_qty": {
             "anyOf": [

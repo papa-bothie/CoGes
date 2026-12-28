@@ -1095,7 +1095,8 @@ export interface paths {
      * @description Nombre d'articles, valeur du stock au prix d'achat, bientôt épuisés et épuisés.
      *
      *     `location` donne le résumé d'un lieu (ADR 0148) : ses articles, sa quantité et sa
-     *     valeur (quantité du lieu × coût moyen, au gérant seul comme la valeur totale).
+     *     valeur. Avec un dépôt, `store_value` + `reserve_value` = la valeur totale (ADR 0155).
+     *     La valeur d'un lieu est au gérant seul ; le total aussi à qui voit les bénéfices.
      */
     get: operations["stock_summary_api_v1_inventory_stock_summary_get"];
     put?: never;
@@ -10198,6 +10199,8 @@ export interface components {
       locations?: components["schemas"]["LocationQty"][];
       /** To Move */
       to_move?: boolean | null;
+      store_value?: components["schemas"]["Amount-Output"] | null;
+      reserve_value?: components["schemas"]["Amount-Output"] | null;
       place_qty?: components["schemas"]["Quantity-Output"] | null;
       place_status?: components["schemas"]["StockStatus"] | null;
       /** Place Level */
@@ -10248,6 +10251,12 @@ export interface components {
       out_count: number;
       /** To Move Count */
       to_move_count?: number | null;
+      store_value?: components["schemas"]["Amount-Output"] | null;
+      reserve_value?: components["schemas"]["Amount-Output"] | null;
+      /** Store Incomplete Count */
+      store_incomplete_count?: number | null;
+      /** Reserve Incomplete Count */
+      reserve_incomplete_count?: number | null;
       place_qty?: components["schemas"]["Quantity-Output"] | null;
     };
     /** @enum {string} */

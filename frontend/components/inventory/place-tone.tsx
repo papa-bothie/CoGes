@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Chip } from "@/components/kit/chip";
 
-import { formatQty } from "@/lib/format";
+import { formatAmount, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { placeIn, placeQty, type Place } from "@/lib/locations";
 import type { Schemas } from "@/lib/api/schema";
@@ -57,10 +57,19 @@ export function StoreTag() {
 }
 
 /**
- * « En boutique 8 · Au dépôt 30 · Total 38 » sur la fiche d'un article : chaque lieu avec
- * son icône et sa couleur.
+ * « En boutique 8 · 40 000 F », « Au dépôt 30 · 150 000 F », « Total 38 · 190 000 F » sur la
+ * fiche d'un article : chaque lieu avec son icône et sa couleur. Les valeurs ne viennent du
+ * serveur que pour le gérant (ADR 0155) ; sans elles, les quantités seules.
  */
-export function PlaceFigures({ line }: { line: Schemas["StockLine"] | null | undefined }) {
+export function PlaceFigures({
+  line,
+  currency,
+}: {
+  line: Schemas["StockLine"] | null | undefined;
+  currency: string;
+}) {
+  const amount = (value: string | null | undefined) =>
+    value ? <span>· {formatAmount(value, currency)}</span> : null;
   return (
     <ul className="flex flex-wrap items-center gap-2 numeric">
       {(["store", "reserve"] as const).map((kind) => {
@@ -70,19 +79,21 @@ export function PlaceFigures({ line }: { line: Schemas["StockLine"] | null | und
           <li
             key={kind}
             className={cn(
-              "inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-lg font-bold",
+              "inline-flex min-h-11 flex-wrap items-center gap-x-2 rounded-[22px] border px-3.5 py-1 text-lg font-bold",
               tone.tint,
               tone.ink,
               tone.ring,
             )}
           >
             <Icon className="size-5" aria-hidden />
-            {labels.depot.pill(placeIn(kind), formatQty(placeQty(line, kind)))}
+            <span>{labels.depot.pill(placeIn(kind), formatQty(placeQty(line, kind)))}</span>
+            {amount(kind === "store" ? line?.store_value : line?.reserve_value)}
           </li>
         );
       })}
-      <li className="text-lg font-bold text-foreground">
-        {labels.depot.total(formatQty(line?.qty_on_hand ?? "0"))}
+      <li className="inline-flex flex-wrap gap-x-2 text-lg font-bold text-foreground">
+        <span>{labels.depot.total(formatQty(line?.qty_on_hand ?? "0"))}</span>
+        {amount(line?.stock_value)}
       </li>
     </ul>
   );

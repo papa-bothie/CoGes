@@ -172,11 +172,11 @@ const follows = (first: Element, second: Element) =>
   Node.DOCUMENT_POSITION_FOLLOWING;
 
 describe("Stock : l'écran est la boutique (point 7.1)", () => {
-  it("l'étiquette « Boutique » à côté du titre, la ligne du total, aucun onglet", async () => {
+  it("l'étiquette « Boutique » à côté du titre, une seule ligne, aucun onglet", async () => {
     renderWithClient(<ProductsListView />);
     const title = screen.getByRole("heading", { level: 1 });
     expect(title.parentElement).toHaveTextContent(d.storeTag);
-    expect(await screen.findByText(d.totalLine(2))).toBeInTheDocument();
+    expect(await screen.findByText("2 articles", { selector: "p" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 
@@ -221,24 +221,24 @@ describe("Stock : l'écran est la boutique (point 7.1)", () => {
 });
 
 describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
-  it("petite, à côté de « Nouvel article » : « Dépôt », « 1 art. » et la pastille à sortir", async () => {
+  it("à droite de « Nouvel article » : seulement les articles et la valeur", async () => {
     renderWithClient(<ProductsListView />);
-    const card = await screen.findByRole("link", { name: d.card.name(1, 1) });
+    const card = await screen.findByRole("link", {
+      name: /^Dépôt : 1 article, 420\s000\sF, ouvrir$/,
+    });
     expect(card).toHaveAttribute("href", "/inventory/depot");
     expect(card).toHaveClass("bg-depot");
-    expect(card).toHaveTextContent(d.card.title);
-    expect(await within(card).findByText(d.card.short(1))).toBeInTheDocument();
-    // Unités et valeur restent sur la page Dépôt.
-    expect(card).not.toHaveTextContent("unités");
-    expect(card).not.toHaveTextContent("Valeur");
+    expect(card.textContent).toMatch(/^Dépôt1 article ·420\s000\sF$/);
     const newArticle = screen.getByRole("link", { name: labels.stockScreens.list.newArticle });
-    // Même rangée que « Nouvel article », à sa droite, avant les raccourcis.
     expect(card.parentElement).toBe(newArticle.parentElement);
     expect(follows(newArticle, card)).toBe(true);
+    // Tout à droite, sur la ligne du titre ; sous 768 px, dessous et sur toute la largeur.
+    expect(card.parentElement).toHaveClass("w-full", "md:w-auto");
+    expect(card.parentElement!.parentElement).toHaveClass("flex-col", "md:justify-between");
     expect(follows(card, screen.getByRole("link", { name: /Recevoir une livraison/ }))).toBe(true);
   });
 
-  it("sans article à sortir, pas de pastille", async () => {
+  it("sans valeur envoyée, le nombre d'articles seul", async () => {
     vi.mocked(api.GET).mockImplementation((async (path: string) =>
       path === "/api/v1/inventory/stock/summary"
         ? {
@@ -252,9 +252,8 @@ describe("Stock : la carte Dépôt (points 7.2 et 7.6)", () => {
           }
         : { items: [], page: 1, page_size: 50, total: 0 }) as never);
     renderWithClient(<ProductsListView />);
-    const card = await screen.findByRole("link", { name: d.card.name(2, 0) });
-    expect(await within(card).findByText(d.card.short(2))).toBeInTheDocument();
-    expect(card.textContent).toBe(`${d.card.title}${d.card.short(2)}`);
+    const card = await screen.findByRole("link", { name: "Dépôt : 2 articles, ouvrir" });
+    expect(card.textContent).toBe("Dépôt2 articles");
   });
 
   it("Business sans dépôt activé : ni carte, ni étiquette ; la carte d'activation au gérant", async () => {
@@ -285,8 +284,6 @@ describe("Stock d'une boutique Pro (point 5)", () => {
       );
       const row = (await screen.findByText("Riz brisé 25 kg")).closest("a")!;
       expect(row).not.toHaveTextContent("En boutique");
-      // Sans dépôt, la ligne sous le titre reste comme avant.
-      expect(screen.queryByText(/Au total \(boutique/)).toBeNull();
       await userEvent.click(within(card).getByRole("button", { name: d.proCard.dismiss }));
       expect(screen.queryByRole("region", { name: d.proCard.title })).toBeNull();
       first.unmount();
@@ -320,5 +317,82 @@ describe("Stock d'une boutique Pro (point 5)", () => {
       "href",
       "/inventory/transfer",
     );
+  });
+});
+
+describe("Stock : la valeur par lieu (prompt 53, ADR 0155)", () => {
+  const summaryIs = (over: Record<string, unknown>) =>
+    vi.mocked(api.GET).mockImplementation((async (path: string) =>
+      path === "/api/v1/inventory/stock/summary"
+        ? {
+            product_count: 12,
+            stock_value: "4650000.00",
+            store_value: "1250000.00",
+            reserve_value: "3400000.00",
+            store_incomplete_count: 0,
+            reserve_incomplete_count: 0,
+            incomplete_count: 0,
+            low_count: 0,
+            out_count: 0,
+            to_move_count: 0,
+            place_qty: null,
+            ...over,
+          }
+        : { items: [], page: 1, page_size: 50, total: 0 }) as never);
+
+  const header = async () =>
+    (await screen.findByRole("heading", { level: 1 })).parentElement!.parentElement!;
+
+  it("une ligne : les articles et la valeur en boutique, en vert, sans total", async () => {
+    summaryIs({});
+    renderWithClient(<ProductsListView />);
+    const value = await screen.findByText(/^1\s250\s000\sF$/);
+    expect(value).toHaveClass("text-ventes-encre");
+    expect(value.parentElement).toHaveTextContent(/^12 articles · 1\s250\s000\sF$/);
+    const head = await header();
+    expect(head).not.toHaveTextContent(/4\s650\s000|3\s400\s000|Au total|Valeur du stock/);
+    // Aucun chiffre en rouge dans l'en-tête.
+    expect(head.querySelector(".text-stock-encre, .text-depenses-encre")).toBeNull();
+  });
+
+  it("sans le droit de voir les coûts : « 12 articles », même si le total est envoyé", async () => {
+    manager = false;
+    summaryIs({ store_value: null, reserve_value: null, incomplete_count: 3 });
+    renderWithClient(<ProductsListView />);
+    expect(await screen.findByText("12 articles", { selector: "p" })).toBeInTheDocument();
+    expect(await header()).not.toHaveTextContent(/\sF\b|sans prix/);
+  });
+
+  it("« 3 sans prix d'achat » : icône, lien vers « À compléter », détail par lieu", async () => {
+    summaryIs({ incomplete_count: 3, store_incomplete_count: 1, reserve_incomplete_count: 2 });
+    renderWithClient(<ProductsListView />);
+    const link = await screen.findByRole("link", {
+      name: "3 sans prix d'achat. Valeur incomplète : 3 articles sans prix d'achat, dont 2 au dépôt",
+    });
+    expect(link).toHaveAttribute("href", "/inventory/a-completer");
+    expect(link).toHaveTextContent(/^3 sans prix d'achat$/);
+    expect(link).toHaveClass("text-attention-encre");
+    expect(link.querySelector("svg")).not.toBeNull();
+    await userEvent.hover(link);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("dont 2 au dépôt");
+  });
+
+  it("les autres cas de la phrase, et l'accord des unités", () => {
+    expect(d.noCost(1, 1, 0)).toBe("1 article sans prix d'achat, en boutique");
+    expect(d.noCost(2, 0, 2)).toBe("2 articles sans prix d'achat, au dépôt");
+    expect(d.noCost(1, 1, 1)).toBe("1 article sans prix d'achat, en boutique et au dépôt");
+    expect(d.summary(1, "1")).toBe("1 article · 1 unité");
+    expect(d.summary(3, "1 500")).toBe("3 articles · 1 500 unités");
+  });
+
+  it("sans dépôt, le même en-tête sans la carte", async () => {
+    places = { ...base, reserve: null, hasReserve: false };
+    summaryIs({ store_value: null, reserve_value: null, incomplete_count: 3 });
+    renderWithClient(<ProductsListView />);
+    const value = await screen.findByText(/^4\s650\s000\sF$/);
+    expect(value).toHaveClass("text-ventes-encre");
+    expect(value.parentElement).toHaveTextContent(/^12 articles · 4\s650\s000\sF$/);
+    expect(screen.getByRole("link", { name: /^3 sans prix d'achat\. / })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Dépôt :/ })).toBeNull();
   });
 });

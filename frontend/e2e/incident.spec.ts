@@ -38,7 +38,7 @@ test("API coupée pendant une lecture : bandeau, puis retour à la normale", asy
 
   await page.unroute("**/api/v1/**", cut);
   await expect(banner).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByText(/votre stock vaut/)).toBeVisible();
+  await expect(page.getByText(/^\d+ articles? · [\d\s]+F$/)).toBeVisible();
 });
 
 test("500 sur la confirmation : panier gardé, et le rejeu n'enregistre qu'une vente", async ({

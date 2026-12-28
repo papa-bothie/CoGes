@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   SlidersVertical,
+  TriangleAlert,
   Truck,
   X,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { SecondaryLink } from "@/components/kit/secondary-action";
 import { PLACE_TONE, StoreTag } from "@/components/inventory/place-tone";
 import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
@@ -105,6 +107,7 @@ export function ProductsListView() {
   const places = useStockPlaces();
   const canTransfer = usePermission("inventory:transfer");
   const isManager = usePermission("company:update");
+  const canSeeCosts = usePermission("costs:read");
   // Avec un dépôt, l'écran Stock est la boutique (prompt 49, point 7) : tous les articles,
   // la quantité en boutique en grand, état et puces lus sur la boutique.
   const atStore = places.hasReserve;
@@ -187,15 +190,10 @@ export function ProductsListView() {
   const lines = stock.data?.pages.flatMap((page) => page.items) ?? [];
   const hints = productHints(lines.map((line) => ({ ...line, id: line.product_id })));
   const counts = summary.data;
+  // La valeur de la boutique, au gérant seul (ADR 0155) ; le total des deux lieux n'est plus
+  // qu'à l'état du stock. Sans dépôt, tout le stock est en boutique.
+  const shopValue = canSeeCosts ? (atStore ? counts?.store_value : counts?.stock_value) : null;
   const chipCounts = atStore ? storeSummary.data : counts;
-  // La valeur totale du stock : au gérant et à qui voit les bénéfices (ADR 0137) ; le vendeur
-  // n'a que le nombre d'articles.
-  const [countText, prefix, value, suffix] = counts
-    ? counts.stock_value
-      ? t.summary(t.count(counts.product_count), formatAmount(counts.stock_value, currency))
-      : [t.count(counts.product_count)]
-    : [];
-
   // « À sortir du dépôt » en tête, sous son titre (le serveur les met d'abord).
   const grouped = atStore && lines.some((line) => line.to_move);
   const moving = grouped ? lines.filter((line) => line.to_move) : [];
@@ -301,71 +299,55 @@ export function ProductsListView() {
 
   return (
     <div className="mx-auto flex max-w-page flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      {/* Titre à gauche, actions tout à droite ; sous 768 px, elles passent dessous. */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-titre-page leading-[1.45] tracking-[-0.01em]">{t.title}</h1>
             {atStore && <StoreTag />}
           </div>
-          <p className="text-lg text-muted-foreground">
-            {counts && atStore ? (
-              // Avec un dépôt, la ligne dit que c'est le total des deux lieux.
-              <>
-                {d.totalLine(counts.product_count)}
-                {counts.stock_value && (
-                  <>
-                    {" · "}
-                    <span className="font-extrabold numeric text-stock-encre">
-                      {formatAmount(counts.stock_value, currency)}
-                    </span>
-                  </>
-                )}
-              </>
-            ) : counts ? (
-              <>
-                {countText}
-                {value && (
-                  <>
-                    {" "}
-                    {prefix}{" "}
-                    <span className="font-extrabold numeric text-stock-encre">{value}</span>{" "}
-                    {suffix}
-                  </>
-                )}
-              </>
-            ) : (
-              " "
-            )}
-          </p>
-          {/* Stock entré sans prix d'achat : la valeur ne le compte pas (ADR 0138). */}
-          {counts?.stock_value && counts.incomplete_count > 0 && (
-            <p className="text-petit text-stock-encre">
-              <span className="font-bold">{labels.purchaseCost.valueIncomplete}</span>
-              {" · "}
-              {labels.purchaseCost.valueIncompleteHint(counts.incomplete_count)}
+          <div className="flex flex-wrap items-center gap-x-4 text-lg text-muted-foreground">
+            <p>
+              {counts ? t.count(counts.product_count) : " "}
+              {shopValue && (
+                <>
+                  {" · "}
+                  <span className="font-extrabold numeric text-ventes-encre">
+                    {formatAmount(shopValue, currency)}
+                  </span>
+                </>
+              )}
             </p>
-          )}
+            {shopValue && counts && counts.incomplete_count > 0 && (
+              <MissingCosts
+                count={counts.incomplete_count}
+                detail={
+                  atStore
+                    ? d.noCost(
+                        counts.incomplete_count,
+                        counts.store_incomplete_count ?? 0,
+                        counts.reserve_incomplete_count ?? 0,
+                      )
+                    : labels.purchaseCost.valueIncompleteHint(counts.incomplete_count)
+                }
+              />
+            )}
+          </div>
         </div>
-        {/* « Nouvel article » et, à sa droite, la petite carte Dépôt (point 7.6). */}
-        <div className="flex flex-wrap items-stretch gap-3">
+        <div className="flex w-full items-stretch gap-3 md:w-auto md:shrink-0">
           <Can permission="products:create">
             <Link
               href="/products/new"
               className={cn(
-                "inline-flex min-h-[60px] items-center gap-2.5 rounded-bouton bg-stock px-[22px] text-[19px] font-bold text-primary-foreground",
+                "inline-flex min-h-[60px] flex-1 items-center justify-center gap-2 rounded-bouton bg-stock px-3 text-[17px] font-bold whitespace-nowrap text-primary-foreground md:flex-none md:gap-2.5 md:px-[22px] md:text-[19px]",
                 "outline-none hover:bg-stock/90 focus-visible:ring-3 focus-visible:ring-ring/50",
               )}
             >
-              <Plus className="size-6" aria-hidden />
+              <Plus className="size-5 shrink-0 md:size-6" aria-hidden />
               {t.newArticle}
             </Link>
           </Can>
-          {atStore && (
-            <DepotCard
-              count={reserveSummary.data?.product_count}
-              toMove={counts?.to_move_count ?? 0}
-            />
-          )}
+          {atStore && <DepotCard info={reserveSummary.data} currency={currency} />}
         </div>
       </div>
 
@@ -558,37 +540,63 @@ export function ProductsListView() {
 }
 
 /**
- * La carte Dépôt (prompt 49, points 7.2 et 7.6) : un lieu, pas un raccourci. Petite, à côté
- * de « Nouvel article » et de sa hauteur, fond ambre (la seule carte colorée de l'écran) ;
- * le nombre d'articles en petit, et en pastille ceux à sortir. Unités et valeur sont sur la
- * page Dépôt.
+ * « 4 sans prix d'achat » : la valeur ne les compte pas (ADR 0138). Une mention courte,
+ * icône et mots, vers « À compléter » ; le détail par lieu dans l'infobulle et le nom
+ * accessible.
  */
-function DepotCard({ count, toMove }: { count: number | undefined; toMove: number }) {
+function MissingCosts({ count, detail }: { count: number; detail: string }) {
+  const short = labels.purchaseCost.missingShort(count);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link
+          href="/inventory/a-completer"
+          aria-label={`${short}. ${labels.purchaseCost.valueIncomplete} : ${detail}`}
+          className="inline-flex min-h-12 items-center gap-1.5 rounded-md text-petit font-bold text-attention-encre underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <TriangleAlert className="size-4 shrink-0" aria-hidden />
+          {short}
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>{detail}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * La carte Dépôt (prompt 49, point 7.2 ; ADR 0155) : un lieu, pas un raccourci. À droite de
+ * « Nouvel article », fond ambre (la seule carte colorée de l'écran) ; « 7 articles ·
+ * 204 100 F », la valeur au gérant seul. Les articles à sortir sont dans la liste.
+ */
+function DepotCard({
+  info,
+  currency,
+}: {
+  info: Schemas["StockSummary"] | undefined;
+  currency: string;
+}) {
+  const count = t.count(info?.product_count ?? 0);
+  const value = info?.stock_value ? formatAmount(info.stock_value, currency) : null;
   return (
     <Link
       href={DEPOT_PATH}
-      aria-label={d.card.name(count ?? 0, toMove)}
+      aria-label={d.card.name(count, value)}
       className={cn(
-        "relative inline-flex min-h-[60px] items-center gap-2 rounded-bouton bg-depot py-1.5 pr-3.5 pl-3 text-sur-depot",
+        "inline-flex min-h-[60px] min-w-0 flex-1 items-center gap-2 rounded-bouton bg-depot px-3 py-1.5 text-sur-depot md:flex-none",
         "outline-none hover:bg-depot/90 focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
     >
       <Package className="size-6 shrink-0" strokeWidth={2} aria-hidden />
-      <span className="flex flex-col leading-tight">
+      <span className="flex min-w-0 flex-col leading-tight">
         <span className="text-[17px] font-extrabold">{d.card.title}</span>
-        <span className="text-petit numeric">
-          {count === undefined ? " " : d.card.short(count)}
+        <span className="flex flex-wrap gap-x-1 text-petit">
+          <span className="numeric">
+            {info ? count : " "}
+            {value && " ·"}
+          </span>
+          {value && <span className="font-bold numeric">{value}</span>}
         </span>
       </span>
-      {toMove > 0 && (
-        // Comme la pastille des alertes : le nombre à sortir, dit en entier dans le nom.
-        <span
-          aria-hidden
-          className="absolute -top-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full bg-stock px-1 text-mini leading-none font-extrabold numeric text-primary-foreground ring-2 ring-background"
-        >
-          {toMove}
-        </span>
-      )}
     </Link>
   );
 }

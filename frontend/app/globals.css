@@ -47,6 +47,8 @@
   --coges-stock: #c2410c;
   --coges-stock-teinte: #fff0e3;
   --coges-stock-encre: #9a3412;
+  /* Mention d'attention qui ne doit pas se lire comme un rouge (ADR 0155). */
+  --coges-attention-encre: #855300;
   --coges-argent: #1f5bd8;
   --coges-argent-teinte: #eaf1fd;
   --coges-argent-encre: #1747ae;
@@ -179,6 +181,7 @@
   --coges-stock: #f07a3a;
   --coges-stock-teinte: #3a2316;
   --coges-stock-encre: #fdba8c;
+  --coges-attention-encre: #f5c451;
   --coges-argent: #6b97f0;
   --coges-argent-teinte: #182744;
   --coges-argent-encre: #adc6fa;
@@ -280,6 +283,7 @@
   --color-stock: var(--coges-stock);
   --color-stock-teinte: var(--coges-stock-teinte);
   --color-stock-encre: var(--coges-stock-encre);
+  --color-attention-encre: var(--coges-attention-encre);
   --color-argent: var(--coges-argent);
   --color-argent-teinte: var(--coges-argent-teinte);
   --color-argent-encre: var(--coges-argent-encre);

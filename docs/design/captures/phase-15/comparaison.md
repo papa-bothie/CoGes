@@ -18,7 +18,7 @@ page HTML). Images : maquette | front | différences.
 | 05 | Reçu, petit ticket 80 mm | 3a | 5.5 % | 12.4 % | 0 | [1280](comparaison/05-recu-ticket.png) [390](comparaison/05-recu-ticket-390.png) |
 | 05b | Reçu, facture A4 | 3a | 5.8 % | 12.6 % | — | [1280](comparaison/05b-recu-facture-a4.png) [390](comparaison/05b-recu-facture-a4-390.png) |
 | 06 | Retour d'articles | 3a | 5.7 % | 11.0 % | 0 | [1280](comparaison/06-retour-articles.png) [390](comparaison/06-retour-articles-390.png) |
-| 07 | Liste des articles (Stock) | 3b | 4.6 % | 11.2 % | 0 | [1280](comparaison/07-liste-articles.png) [390](comparaison/07-liste-articles-390.png) |
+| 07 | Liste des articles (Stock) | 3b | 4.6 % | 12.4 % | 0 | [1280](comparaison/07-liste-articles.png) [390](comparaison/07-liste-articles-390.png) |
 | 08 | Fiche article et étiquette | 3b | 8.3 % | 12.1 % | 0 | [1280](comparaison/08-fiche-article.png) [390](comparaison/08-fiche-article-390.png) |
 | 09 | Nouvel article | 3b | 7.6 % | 11.2 % | 0 | [1280](comparaison/09-nouvel-article.png) [390](comparaison/09-nouvel-article-390.png) |
 | 10 | Corriger le stock | 3b | 11.6 % | 15.3 % | 0 | [1280](comparaison/10-corriger-stock.png) [390](comparaison/10-corriger-stock-390.png) |
