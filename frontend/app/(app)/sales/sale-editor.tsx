@@ -910,7 +910,7 @@ export function SaleEditor({
                 setGiven("");
                 setSettlementError(null);
               }}
-              className="min-h-11 self-start font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="min-h-12 self-start font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {split ? labels.payment.split.close : labels.payment.split.open}
             </button>
