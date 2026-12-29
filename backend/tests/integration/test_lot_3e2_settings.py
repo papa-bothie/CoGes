@@ -62,7 +62,7 @@ def _set(client: TestClient, token: str, role_id: str, abilities: list[str]) -> 
 # ------------------------------------------------------------------- la grille
 
 
-def test_the_grid_lists_twenty_lines_and_three_system_roles(api_client: TestClient) -> None:
+def test_the_grid_lists_every_line_and_three_system_roles(api_client: TestClient) -> None:
     """La grille regroupée de l'ADR 0099 : chaque droit du catalogue y figure."""
     _, token = _fresh(api_client)
     grid = _grid(api_client, token)
@@ -79,6 +79,8 @@ def test_the_grid_lists_twenty_lines_and_three_system_roles(api_client: TestClie
         "Gérer les articles et les prix (aussi par fichier)",
         "Corriger le stock et recevoir des livraisons",
         "Transférer entre la boutique et le dépôt",
+        "Compter un inventaire",
+        "Valider un inventaire (corrige le stock)",
         "Gérer les clients et les fournisseurs",
         "Voir l’argent, les bénéfices et les conseils",
         "Encaisser une dette",
@@ -98,7 +100,7 @@ def test_the_grid_lists_twenty_lines_and_three_system_roles(api_client: TestClie
         ("vendeur", "Vendeur", False),
         ("comptable", "Comptable", False),
     ]
-    assert len(_role(grid, "gerant")["abilities"]) == 20
+    assert len(_role(grid, "gerant")["abilities"]) == 22
     # Les rôles par défaut sont exactement une somme de lignes : rien n'est « en partie ».
     assert _role(grid, "vendeur")["abilities"] == [
         "base",

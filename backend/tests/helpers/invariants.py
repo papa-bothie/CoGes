@@ -96,6 +96,16 @@ CHECKS: dict[str, str] = {
           AND NOT EXISTS (SELECT 1 FROM sale_returns r WHERE r.sale_id = s.id)
           AND s.paid_total + coalesce(d.balance, 0) <> s.total
     """,
+    # Inventaire validé (ADR 0157) : chaque écart a sa correction, à sa quantité, dans son lieu.
+    "inventaire validé : une correction par écart": """
+        SELECT c.count_no FROM stock_counts c
+        JOIN stock_count_lines l ON l.count_id = c.id
+        LEFT JOIN inventory_movements m ON m.ref_type = 'stock_count_line' AND m.ref_id = l.id
+        WHERE (c.status = 'validated' AND l.counted_qty IS NOT NULL
+               AND coalesce(m.qty_delta, 0) <> l.counted_qty - l.expected_qty)
+           OR (c.status <> 'validated' AND m.id IS NOT NULL)
+           OR (m.id IS NOT NULL AND m.location_id <> l.location_id)
+    """,
     "payé ≤ total": "SELECT sale_no FROM sales WHERE status = 'confirmed' AND paid_total > total",
     "dettes cohérentes": """
         SELECT id::text FROM debts

@@ -42,6 +42,7 @@ KEYED = frozenset(
         "/api/v1/inventory/deliveries",
         "/api/v1/inventory/transfers",
         "/api/v1/exports/pdf",
+        "/api/v1/stock-counts/{count_id}/validate",
     }
 )
 
@@ -216,6 +217,19 @@ class World:
             self.post(f"/api/v1/quotes/{quote_id}/status", {"status": status})
         return quote_id
 
+    def stock_count(self, *, counted: str | None = None) -> tuple[str, str]:
+        """Un inventaire ouvert (celui d'avant abandonné) et un de ses articles (ADR 0157)."""
+        for item in self.get("/api/v1/stock-counts")["items"]:
+            if item["status"] == "open":
+                self.post(f"/api/v1/stock-counts/{item['id']}/abandon")
+        product = self.product()
+        count = str(self.post("/api/v1/stock-counts", {})["id"])
+        if counted is not None:
+            self.post(
+                f"/api/v1/stock-counts/{count}/entries", {"product_id": product, "qty": counted}
+            )
+        return count, product
+
     def delivery_note(self) -> str:
         """Le bon d'une vente confirmée (ADR 0136)."""
         return str(self.post("/api/v1/delivery-notes", {"sale_id": self.confirmed_sale()[0]})["id"])
@@ -316,6 +330,30 @@ def _delivery(w: World) -> Call:
 def _activate_reserve(w: World) -> Call:
     w.close_reserve()
     return Call("POST", "/api/v1/inventory/locations/reserve")
+
+
+def _open_count(w: World) -> Call:
+    count, _ = w.stock_count()
+    w.post(f"/api/v1/stock-counts/{count}/abandon")
+    return Call("POST", "/api/v1/stock-counts", {})
+
+
+def _count_entry(w: World) -> Call:
+    count, product = w.stock_count()
+    return Call(
+        "POST", f"/api/v1/stock-counts/{count}/entries", {"product_id": product, "qty": "18"}
+    )
+
+
+def _count_import(w: World) -> Call:
+    count, product = w.stock_count()
+    [line] = w.get(f"/api/v1/stock-counts/{count}/lines?product_id={product}")["items"]
+    sheet = f"Identifiant;Compté\n{line['id']};16\n".encode()
+    return Call(
+        "POST",
+        f"/api/v1/stock-counts/{count}/import",
+        files={"file": ("feuille.csv", sheet, "text/csv")},
+    )
 
 
 def _transfer(w: World) -> Call:
@@ -669,6 +707,17 @@ REGISTRY: dict[tuple[str, str], Critical | Exempt] = {
     ("POST", "/api/v1/sales/{sale_id}/returns"): Critical(_sale_return),
     ("POST", "/api/v1/sale-returns/{return_id}/refunds"): Critical(_refund),
     # --- Devis (ADR 0136) : aucun argent, aucun stock ; un COMMIT refusé ne laisse rien.
+    ("POST", "/api/v1/stock-counts"): Critical(_open_count),
+    ("POST", "/api/v1/stock-counts/{count_id}/entries"): Critical(_count_entry),
+    ("POST", "/api/v1/stock-counts/{count_id}/import"): Critical(_count_import),
+    ("POST", "/api/v1/stock-counts/{count_id}/validate"): Critical(
+        lambda w: Call(
+            "POST", f"/api/v1/stock-counts/{w.stock_count(counted='17')[0]}/validate", {}
+        )
+    ),
+    ("POST", "/api/v1/stock-counts/{count_id}/abandon"): Critical(
+        lambda w: Call("POST", f"/api/v1/stock-counts/{w.stock_count()[0]}/abandon")
+    ),
     ("POST", "/api/v1/quotes"): Critical(
         lambda w: Call("POST", "/api/v1/quotes", {"customer_name": "Prospect refusé"})
     ),

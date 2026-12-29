@@ -79,6 +79,9 @@ COST_ROUTES: frozenset[str] = frozenset(
         # « Prix d'achat changé : 500 F → 600 F » (ADR 0156).
         "GET /api/v1/analytics/products/{product_id}/history",
         "POST /api/v1/inventory/products/{product_id}/purchase-cost",
+        # Valeur des écarts d'un inventaire (ADR 0157).
+        "GET /api/v1/stock-counts/{count_id}/lines",
+        "POST /api/v1/stock-counts/{count_id}/entries",
         "POST /api/v1/sales",
         "GET /api/v1/sales/{sale_id}",
         "PATCH /api/v1/sales/{sale_id}",

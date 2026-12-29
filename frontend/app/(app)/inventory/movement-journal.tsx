@@ -214,6 +214,8 @@ export function MovementJournal() {
                 canCorrect &&
                 MANUAL.has(movement.type) &&
                 !movement.reversal_of_movement_id &&
+                // Une correction d'inventaire validé est figée (ADR 0157).
+                movement.ref_type !== "stock_count_line" &&
                 !reversed.has(movement.id);
               return (
                 <li key={movement.id}>

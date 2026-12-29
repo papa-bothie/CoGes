@@ -226,6 +226,16 @@ class FlowMovementNotReversibleError(BusinessRuleError):
     )
 
 
+class CountMovementNotReversibleError(BusinessRuleError):
+    """`CG077` (révision 0065) : un inventaire validé ne se défait pas ligne à ligne."""
+
+    code = "stock_count_closed"
+    default_message = (
+        "Cette correction vient d'un inventaire validé : elle ne s'annule pas. "
+        "Faites plutôt une correction de stock."
+    )
+
+
 class EntryReversalSupersededError(BusinessRuleError):
     """L'entrée à annuler a été suivie d'autres mouvements (ADR 0087, `CG022`).
 
@@ -287,6 +297,8 @@ SALE_RETURN_ITEM_REF = "sale_return_item"
 
 #: `ref_type` des deux moitiés d'un transfert (ADR 0148).
 TRANSFER_LINE_REF = "transfer_line"
+#: `ref_type` de la correction née d'une ligne d'inventaire (ADR 0157).
+COUNT_LINE_REF = "stock_count_line"
 #: Natures de lieu.
 STORE = "store"
 RESERVE = "reserve"
@@ -1302,6 +1314,8 @@ def reverse_movement(
         raise FlowMovementNotReversibleError(
             details={"movement_id": str(origin.id), "type": origin.type}
         )
+    if origin.ref_type == COUNT_LINE_REF:
+        raise CountMovementNotReversibleError(details={"movement_id": str(origin.id)})
     _assert_usable(session, _location(session, ctx, origin.location_id), entering=False)
     reversal = _write_reversal(session, ctx, origin)
 
@@ -2352,3 +2366,152 @@ def lookalikes(
             )
         )
     return LookalikeList(items=items)
+
+
+# ------------------------------------------------- inventaire physique (ADR 0157)
+
+
+class CountPoint(NamedTuple):
+    """Un article, dans un lieu, à une heure : ce que le registre y disait."""
+
+    product_id: UUID
+    location_id: UUID
+    at: datetime
+
+
+class CountCorrection(NamedTuple):
+    """L'écart d'une ligne d'inventaire, à écrire tel quel."""
+
+    line_id: UUID
+    product_id: UUID
+    location_id: UUID
+    gap: Decimal
+
+
+class CountMovement(NamedTuple):
+    """La correction écrite pour une ligne : sa quantité et son coût (réservé)."""
+
+    qty_delta: Decimal
+    unit_cost: Decimal | None
+
+
+def assert_place_usable(session: Session, location: StockLocation) -> None:
+    """Compter au dépôt demande un dépôt ouvert et l'offre qui le donne (ADR 0148)."""
+    _assert_usable(session, location, entering=True)
+
+
+def quantities_at(
+    session: Session, ctx: TenantContext, points: Sequence[CountPoint]
+) -> dict[CountPoint, Decimal]:
+    """Stock d'un lieu à une heure : ce qu'il y a maintenant, moins ce qui a bougé depuis.
+
+    Une correction « erreur de comptage » faite depuis n'est pas un mouvement de
+    marchandise : elle corrige le registre, elle compte donc à toute heure (ADR 0157).
+    """
+    if not points:
+        return {}
+    product_ids = sorted({point.product_id for point in points}, key=str)
+    current = LocationStockRepository(session, ctx).by_product(product_ids)
+    moves: dict[tuple[UUID, UUID], list[tuple[datetime, Decimal]]] = {}
+    for product_id, location_id, occurred_at, delta in InventoryMovementRepository(
+        session, ctx
+    ).goods_moved_since(product_ids, min(point.at for point in points)):
+        moves.setdefault((product_id, location_id), []).append((occurred_at, delta))
+    return {
+        point: current.get(point.product_id, {}).get(point.location_id, Decimal("0"))
+        - sum(
+            (
+                delta
+                for occurred_at, delta in moves.get((point.product_id, point.location_id), [])
+                if occurred_at > point.at
+            ),
+            Decimal("0"),
+        )
+        for point in points
+    }
+
+
+def quantities_now(
+    session: Session, ctx: TenantContext, product_ids: Sequence[UUID]
+) -> dict[UUID, dict[UUID, Decimal]]:
+    """Stock actuel de chaque article, par lieu."""
+    return LocationStockRepository(session, ctx).by_product(product_ids)
+
+
+def lock_products(session: Session, ctx: TenantContext, product_ids: Sequence[UUID]) -> None:
+    """Verrouille des articles dans l'ordre des ventes et des livraisons (`product_id`)."""
+    stocks = ProductStockRepository(session, ctx)
+    for product_id in sorted(set(product_ids), key=str):
+        stocks.get_for_update(product_id)
+
+
+def known_unit_costs(
+    session: Session, ctx: TenantContext, product_ids: Sequence[UUID]
+) -> dict[UUID, Decimal]:
+    """Coût moyen des articles dont le prix d'achat est connu. Un coût : `costs:read`."""
+    return {
+        product_id: stock.avg_cost
+        for product_id, stock in ProductStockRepository(session, ctx).many(product_ids).items()
+        if stock.avg_cost > 0 and not stock.cost_pending
+    }
+
+
+def count_movements(
+    session: Session, ctx: TenantContext, line_ids: Sequence[UUID]
+) -> dict[UUID, CountMovement]:
+    """Corrections écrites pour des lignes d'inventaire ; coût `None` s'il est inconnu."""
+    movements = InventoryMovementRepository(session, ctx).for_references(COUNT_LINE_REF, line_ids)
+    return {
+        movement.ref_id: CountMovement(
+            movement.qty_delta, None if movement.cost_unknown else movement.unit_cost
+        )
+        for movement in movements
+        if movement.ref_id is not None
+    }
+
+
+def apply_count(
+    session: Session, ctx: TenantContext, corrections: Sequence[CountCorrection], *, note: str
+) -> None:
+    """Écrit les écarts d'un inventaire : des corrections ordinaires, raison « erreur de
+    comptage », dans la transaction de l'appelant, qui tient les verrous et l'audit.
+
+    Le coût suit l'ADR 0016 (surplus au coût moyen courant, inconnu si l'article attend son
+    prix, ADR 0138) ; un manque est timbré par la base.
+    """
+    stocks = ProductStockRepository(session, ctx)
+    movements = InventoryMovementRepository(session, ctx)
+    for item in sorted(corrections, key=lambda c: (str(c.product_id), str(c.location_id))):
+        current = stocks.get(item.product_id)
+        if current is not None:
+            session.refresh(current)
+        known = current is not None and current.avg_cost > 0 and not current.cost_pending
+        surplus = item.gap > 0
+        movement = movements.add(
+            InventoryMovement(
+                company_id=ctx.company_id,
+                product_id=item.product_id,
+                type="adjustment",
+                qty_delta=item.gap,
+                unit_cost=(
+                    current.avg_cost if surplus and known and current is not None else Decimal("0")
+                ),
+                cost_unknown=surplus and not known,
+                ref_type=COUNT_LINE_REF,
+                ref_id=item.line_id,
+                reason_code="count_error",
+                location_id=item.location_id,
+                note=note,
+                created_by=ctx.user_id,
+            )
+        )
+        _flush(
+            session,
+            movement,
+            details={
+                "product_id": str(item.product_id),
+                "location_id": str(item.location_id),
+                "ref_type": COUNT_LINE_REF,
+            },
+        )
+        _emit_stock_updated(session, ctx, movement)

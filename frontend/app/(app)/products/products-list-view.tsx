@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
+  ClipboardCheck,
   Loader2,
   Menu,
   Package,
@@ -24,10 +25,11 @@ import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { PLACE_TONE, StoreTag } from "@/components/inventory/place-tone";
+import { BusinessBadge } from "@/components/locked-feature";
 import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useCompanyLocale } from "@/hooks/use-me";
+import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useSearchText } from "@/hooks/use-search-text";
@@ -39,6 +41,7 @@ import type { Schemas } from "@/lib/api/schema";
 import { formatAmount, formatQty } from "@/lib/format";
 import { labels } from "@/lib/labels";
 import { DEPOT_PATH, hideProCard, placeQty, proCardHidden } from "@/lib/locations";
+import { hasFeature } from "@/lib/offres";
 import { productHints } from "@/lib/product-hint";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -105,7 +108,10 @@ export function ProductsListView() {
   const [text, setText] = useSearchText(table);
 
   const places = useStockPlaces();
+  const features = useMe().data?.plan?.features;
   const canTransfer = usePermission("inventory:transfer");
+  const canCorrect = usePermission("inventory:create");
+  const canCount = usePermission("inventory:count");
   const isManager = usePermission("company:update");
   const canSeeCosts = usePermission("costs:read");
   // Avec un dépôt, l'écran Stock est la boutique (prompt 49, point 7) : tous les articles,
@@ -289,11 +295,26 @@ export function ProductsListView() {
   );
 
   const shortcuts = [
-    { href: "/inventory/receive", icon: Truck, label: t.receive },
-    { href: "/inventory/adjust", icon: SlidersVertical, label: t.adjust },
-    { href: "/products/categories", icon: Menu, label: t.shelves },
-    ...(places.hasReserve && canTransfer
-      ? [{ href: "/inventory/transfer", icon: ArrowLeftRight, label: d.transferShortcut }]
+    ...(canCorrect
+      ? [
+          { href: "/inventory/receive", icon: Truck, label: t.receive },
+          { href: "/inventory/adjust", icon: SlidersVertical, label: t.adjust },
+          { href: "/products/categories", icon: Menu, label: t.shelves },
+          ...(places.hasReserve && canTransfer
+            ? [{ href: "/inventory/transfer", icon: ArrowLeftRight, label: d.transferShortcut }]
+            : []),
+        ]
+      : []),
+    // L'inventaire a son propre droit (ADR 0157) : un vendeur peut compter sans corriger.
+    ...(canCount
+      ? [
+          {
+            href: "/inventory/counts",
+            icon: ClipboardCheck,
+            label: labels.stockCount.shortcut,
+            locked: !hasFeature(features, "physical_inventory"),
+          },
+        ]
       : []),
   ];
 
@@ -412,16 +433,17 @@ export function ProductsListView() {
         </section>
       )}
 
-      <Can permission="inventory:create">
+      {shortcuts.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-          {shortcuts.map(({ href, icon: Icon, label }) => (
+          {shortcuts.map(({ href, icon: Icon, label, ...rest }) => (
             <Link key={href} href={href} className={SHORTCUT}>
               <Icon className="size-[30px] text-stock" aria-hidden />
               {label}
+              {"locked" in rest && rest.locked && <BusinessBadge />}
             </Link>
           ))}
         </div>
-      </Can>
+      )}
 
       <div className="relative">
         <Search

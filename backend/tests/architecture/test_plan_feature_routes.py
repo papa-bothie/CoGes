@@ -42,6 +42,14 @@ FEATURE_ROUTES: dict[tuple[str, str], str] = {
     # Dépôt-réserve (ADR 0148) : l'activation seule ; le reste se décide au service
     # (la Réserve se vide vers le Magasin sur toute offre).
     ("POST", "/api/v1/inventory/locations/reserve"): "stock_locations",
+    # Inventaire physique (ADR 0157) : l'historique, le rapport et l'abandon restent
+    # permis à une boutique repassée sur Pro.
+    ("POST", "/api/v1/stock-counts"): "physical_inventory",
+    ("POST", "/api/v1/stock-counts/{count_id}/entries"): "physical_inventory",
+    ("POST", "/api/v1/stock-counts/{count_id}/import"): "physical_inventory",
+    ("POST", "/api/v1/stock-counts/{count_id}/validate"): "physical_inventory",
+    ("GET", "/api/v1/stock-counts/{count_id}/sheet/pdf"): "physical_inventory",
+    ("GET", "/api/v1/stock-counts/{count_id}/sheet/xlsx"): "physical_inventory",
 }
 
 #: Les préfixes dont chaque route exige un droit précis.

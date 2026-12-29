@@ -222,6 +222,15 @@ ABILITIES: Final[dict[str, tuple[str, frozenset[str]]]] = {
         "Transférer entre la boutique et le dépôt",
         frozenset({"inventory:transfer"}),
     ),
+    # Inventaire physique (ADR 0157) : compter ne change pas le stock, valider si.
+    "count_stock": (
+        "Compter un inventaire",
+        frozenset({"inventory:count"}),
+    ),
+    "validate_count": (
+        "Valider un inventaire (corrige le stock)",
+        frozenset({"inventory:validate_count"}),
+    ),
     "parties": (
         "Gérer les clients et les fournisseurs",
         frozenset(
