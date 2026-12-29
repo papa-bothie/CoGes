@@ -297,7 +297,9 @@ for (const scheme of ["light", "dark"] as const) {
     // Stock = la boutique, la carte Dépôt sous « Nouvel article », au-dessus des raccourcis.
     await page.goto("/products");
     await expect(page.getByText("Boutique", { exact: true })).toBeVisible();
-    const card = page.getByRole("link", { name: /^Dépôt : 2 articles, 21\s600\sF, ouvrir$/ });
+    const card = page.getByRole("link", {
+      name: /^Dépôt : 2 articles, 21\s600\sF, \d+ à sortir, ouvrir$/,
+    });
     await expect(card).toBeVisible();
     await expect(card).not.toContainText("unités");
     // Une ligne sous le titre : les articles et la valeur en boutique, sans total (ADR 0155).
