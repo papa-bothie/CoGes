@@ -26,7 +26,8 @@ make dev                  # API, worker, relais et front ensemble
 
 | Sujet | Fichier |
 |---|---|
-| Règles du projet, avancement, décisions | `CLAUDE.md` |
+| Règles du projet | `CLAUDE.md` |
+| Avancement et journal des décisions | `docs/historique/` |
 | Architecture et modèle de données (font autorité) | `docs/architecture/` |
 | Décisions prises en cours de route | `docs/decisions/` |
 | Infrastructure, secrets, hébergeurs | `deploy/README-infra.md` |
