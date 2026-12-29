@@ -11,10 +11,11 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 
 from app.core import costs, idempotency
 from app.core.deps import TenantSession, client_ip, require_feature, require_permission
-from app.core.idempotency import IdempotencyKey
+from app.core.idempotency import IdempotencyKey, OptionalIdempotencyKey
 from app.core.repository import MAX_PAGE_SIZE
 from app.modules.inventory import service
 from app.modules.inventory.schemas import (
@@ -32,6 +33,7 @@ from app.modules.inventory.schemas import (
     MovementType,
     NewProductCreate,
     NewProductRead,
+    ProductPriceUpdate,
     PurchaseCostCreate,
     PurchaseCostRead,
     ScannedProduct,
@@ -43,8 +45,12 @@ from app.modules.inventory.schemas import (
     TransferPage,
     TransferRead,
 )
+from app.modules.products.schemas import ProductPriceRead
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
+#: « Changer les prix » garde son adresse, sous `/products` (ADR 0156).
+prices_router = APIRouter(prefix="/products", tags=["products"])
+PRICES_ENDPOINT = "POST /api/v1/products/{id}/prices"
 
 
 @router.get("/stock", response_model=StockPage)
@@ -309,6 +315,50 @@ def give_purchase_cost(
             tenant.session, tenant.ctx, product_id, payload, ip_address=client_ip(request)
         ),
         tenant.ctx,
+    )
+
+
+@prices_router.post(
+    "/{product_id}/prices", response_model=ProductPriceRead, status_code=status.HTTP_201_CREATED
+)
+def change_price(
+    product_id: UUID,
+    payload: ProductPriceUpdate,
+    request: Request,
+    tenant: Annotated[TenantSession, Depends(require_permission("prices:create"))],
+    idempotency_key: OptionalIdempotencyKey,
+) -> Response:
+    """Ferme le prix courant et en ouvre un nouveau, au même instant, sous audit.
+
+    Un prix d'achat nouveau (`costs:read`) devient aussitôt le coût du stock en place, dans
+    la même transaction (ADR 0156) ; les ventes déjà faites gardent leur coût. Avec
+    `Idempotency-Key`, un rejeu rend la première réponse ; facultative, pour les écrans
+    pas encore à jour.
+    """
+    if idempotency_key is not None:
+        replay = idempotency.reserve(
+            tenant.session,
+            tenant.ctx,
+            key=idempotency_key,
+            endpoint=PRICES_ENDPOINT.replace("{id}", str(product_id)),
+            payload=payload,
+        )
+        if replay is not None:
+            return idempotency.replay_response(replay)
+    price = costs.mask(
+        service.change_price(
+            tenant.session, tenant.ctx, product_id, payload, ip_address=client_ip(request)
+        ),
+        tenant.ctx,
+    )
+    if idempotency_key is None:
+        return JSONResponse(status_code=201, content=price.model_dump(mode="json"))
+    return idempotency.completed(
+        tenant.session,
+        tenant.ctx,
+        key=idempotency_key,
+        status_code=status.HTTP_201_CREATED,
+        model=price,
     )
 
 

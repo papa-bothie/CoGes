@@ -2244,7 +2244,7 @@
           "products"
         ],
         "summary": "Change Price",
-        "description": "Ferme le prix courant et en ouvre un nouveau, au même instant, sous audit.",
+        "description": "Ferme le prix courant et en ouvre un nouveau, au même instant, sous audit.\n\nUn prix d'achat nouveau (`costs:read`) devient aussitôt le coût du stock en place, dans\nla même transaction (ADR 0156) ; les ventes déjà faites gardent leur coût. Avec\n`Idempotency-Key`, un rejeu rend la première réponse ; facultative, pour les écrans\npas encore à jour.",
         "operationId": "change_price_api_v1_products__product_id__prices_post",
         "parameters": [
           {
@@ -2263,7 +2263,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProductPriceCreate"
+                "$ref": "#/components/schemas/ProductPriceUpdate"
               }
             }
           }
@@ -14674,6 +14674,14 @@
         "$ref": "#/components/schemas/UnitCost-Output",
         "ge": "0"
       },
+      "CostReason": {
+        "type": "string",
+        "enum": [
+          "typing_error",
+          "supplier_price",
+          "other"
+        ]
+      },
       "CreditLimit-Input": {
         "$ref": "#/components/schemas/Amount-Input",
         "ge": "0"
@@ -20074,6 +20082,27 @@
               }
             ]
           },
+          "previous_unit_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "cost_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "occurred_at": {
             "type": "string",
             "format": "date-time",
@@ -20141,7 +20170,8 @@
           "adjustment",
           "loss",
           "transfer_out",
-          "transfer_in"
+          "transfer_in",
+          "cost_revaluation"
         ]
       },
       "MovementUnitCost": {
@@ -22386,6 +22416,28 @@
           "is_reversal": {
             "type": "boolean",
             "title": "Is Reversal"
+          },
+          "previous_unit_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "new_unit_cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnitCost-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
           }
         },
         "additionalProperties": false,
@@ -22490,30 +22542,6 @@
         "title": "ProductPhoto",
         "description": "Où lire la photo chez Cloudinary (ADR 0121). Jamais de secret : une image publique.\n\nLe navigateur compose l'adresse `https://res.cloudinary.com/<cloud_name>/image/upload/\n<transformation>/v<version>/<public_id>` et choisit sa taille. `null` partout quand\nles photos ne sont pas configurées : l'article garde son carré coloré."
       },
-      "ProductPriceCreate": {
-        "properties": {
-          "unit_price": {
-            "$ref": "#/components/schemas/SellingPrice-Input"
-          },
-          "cost_price": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CostPrice-Input"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "unit_price"
-        ],
-        "title": "ProductPriceCreate",
-        "description": "Nouveau prix. L'intervalle courant est fermé au même instant."
-      },
       "ProductPricePage": {
         "properties": {
           "items": {
@@ -22615,6 +22643,51 @@
         ],
         "title": "ProductPriceRead",
         "description": "Un intervalle de tarification. `valid_to = null` : c'est le prix courant."
+      },
+      "ProductPriceUpdate": {
+        "properties": {
+          "unit_price": {
+            "$ref": "#/components/schemas/SellingPrice-Input"
+          },
+          "cost_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostPrice-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revalue_stock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revalue Stock"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unit_price"
+        ],
+        "title": "ProductPriceUpdate",
+        "description": "« Changer les prix » (ADR 0156). Un prix d'achat nouveau recompte le stock en place."
       },
       "ProductRankRow": {
         "properties": {

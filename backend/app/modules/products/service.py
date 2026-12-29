@@ -54,6 +54,7 @@ from app.modules.products.schemas import (
     PhotoConfig,
     ProductCreate,
     ProductPriceCreate,
+    ProductPriceRead,
     ProductRead,
     ProductSummary,
     ProductUpdate,
@@ -643,8 +644,13 @@ def change_price(
     payload: ProductPriceCreate,
     *,
     ip_address: str | None = None,
+    stock_before: dict[str, Any] | None = None,
+    stock_after: dict[str, Any] | None = None,
 ) -> ProductPrice:
     """Ferme l'intervalle courant et en ouvre un nouveau, dans **une** transaction.
+
+    `stock_before` et `stock_after` complètent la ligne d'audit quand Inventory a recompté
+    le stock au nouveau prix d'achat (coût moyen et valeur, ADR 0156).
 
     Les deux bornes valent `now()`, évalué par PostgreSQL : l'ancien prix s'arrête
     exactement là où le nouveau commence. Aucun trou, aucun recouvrement — et
@@ -668,7 +674,11 @@ def change_price(
     before = (
         None
         if previous is None
-        else {"unit_price": previous.unit_price, "cost_price": previous.cost_price}
+        else {
+            "unit_price": previous.unit_price,
+            "cost_price": previous.cost_price,
+            **(stock_before or {}),
+        }
     )
     prices.close_current(product.id)
 
@@ -703,10 +713,20 @@ def change_price(
             "product_id": audited_product_id,
             "unit_price": price.unit_price,
             "cost_price": price.cost_price,
+            **(stock_after or {}),
         },
         ip_address=ip_address,
     )
     return price
+
+
+def current_price(session: Session, ctx: TenantContext, product_id: UUID) -> ProductPriceRead:
+    """L'intervalle de prix en cours ; 404 pour un article d'une autre entreprise."""
+    product = get_product(session, ctx, product_id)
+    price = ProductPriceRepository(session, ctx).current(product.id)
+    if price is None:  # pragma: no cover - posé à la création (ADR 0011)
+        raise NotFoundError("Prix introuvable.")
+    return ProductPriceRead.model_validate(price)
 
 
 # --------------------------------------------------------------- photos (ADR 0121)

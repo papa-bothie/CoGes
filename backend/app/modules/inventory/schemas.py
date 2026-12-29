@@ -22,7 +22,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.core.costs import ARTICLE_COST, TOTAL_COST
 from app.core.money import Amount, Quantity, UnitCost
 from app.modules.finance.schemas import PaymentMethod
-from app.modules.products.schemas import ProductCreate, ProductPhoto, ProductRead, ProductUnit
+from app.modules.products.schemas import (
+    ProductCreate,
+    ProductPhoto,
+    ProductPriceCreate,
+    ProductRead,
+    ProductUnit,
+)
 
 NOTE_MAX_LENGTH = 500
 
@@ -52,7 +58,10 @@ type MovementType = Literal[
     "loss",
     "transfer_out",
     "transfer_in",
+    "cost_revaluation",
 ]
+#: Pourquoi le prix d'achat a changé (ADR 0156), en puces à l'écran.
+type CostReason = Literal["typing_error", "supplier_price", "other"]
 
 #: Nature d'un lieu de stock (ADR 0148) : le Magasin, où l'on vend, et la Réserve.
 type LocationKind = Literal["store", "reserve"]
@@ -185,6 +194,9 @@ class MovementRead(BaseModel):
     supplier_id: UUID | None
     note: str | None
     reason_code: StockReason | None
+    #: Prix d'achat changé (ADR 0156) : le coût moyen d'avant, `unit_cost` étant le nouveau.
+    previous_unit_cost: Annotated[UnitCost | None, ARTICLE_COST] = None
+    cost_reason: CostReason | None = None
     occurred_at: datetime
     created_by: UUID | None
     created_at: datetime
@@ -516,6 +528,18 @@ class CostPendingPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+class ProductPriceUpdate(ProductPriceCreate):
+    """« Changer les prix » (ADR 0156). Un prix d'achat nouveau recompte le stock en place."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Motif du changement de prix d'achat, facultatif.
+    cost_reason: CostReason | None = None
+    #: « Compter le stock à 600 F » : recompte le stock même si le prix d'achat est déjà
+    #: celui-là (prix changé avant l'ADR 0156). Absent, un prix inchangé ne recompte rien.
+    revalue_stock: bool | None = None
 
 
 class PurchaseCostCreate(BaseModel):

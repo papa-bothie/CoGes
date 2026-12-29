@@ -1,4 +1,8 @@
-"""Routes HTTP du module Products. Aucune requête SQL ici."""
+"""Routes HTTP du module Products. Aucune requête SQL ici.
+
+`POST /products/{id}/prices` est servie par Inventory : un prix d'achat nouveau recompte
+le stock, que Products n'a pas le droit de lire (ADR 0156).
+"""
 
 from __future__ import annotations
 
@@ -22,7 +26,6 @@ from app.modules.products.schemas import (
     PhotoConfig,
     ProductCreate,
     ProductPage,
-    ProductPriceCreate,
     ProductPricePage,
     ProductPriceRead,
     ProductRead,
@@ -194,19 +197,3 @@ def list_prices(
         ),
         tenant.ctx,
     )
-
-
-@router.post(
-    "/{product_id}/prices", response_model=ProductPriceRead, status_code=status.HTTP_201_CREATED
-)
-def change_price(
-    product_id: UUID,
-    payload: ProductPriceCreate,
-    request: Request,
-    tenant: Annotated[TenantSession, Depends(require_permission("prices:create"))],
-) -> ProductPriceRead:
-    """Ferme le prix courant et en ouvre un nouveau, au même instant, sous audit."""
-    price = service.change_price(
-        tenant.session, tenant.ctx, product_id, payload, ip_address=client_ip(request)
-    )
-    return costs.mask(ProductPriceRead.model_validate(price), tenant.ctx)

@@ -16,7 +16,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.core import pdf, queue
+from app.core import costs, pdf, queue
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.errors import PermissionDeniedError
 from app.core.repository import MAX_PAGE_SIZE
@@ -196,7 +196,7 @@ def product_history(
 ) -> ProductHistory:
     """« Ce qui s'est passé » sur la fiche d'un article : ventes, livraisons, retours et
     corrections, avec le client, le fournisseur ou la raison (ADR 0071)."""
-    return service.product_history(tenant.session, tenant.ctx, product_id)
+    return costs.mask(service.product_history(tenant.session, tenant.ctx, product_id), tenant.ctx)
 
 
 # ------------------------------------------- clients et fournisseurs (écrans 13 à 16)

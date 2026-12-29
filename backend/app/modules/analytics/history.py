@@ -253,6 +253,16 @@ def _price(names: _Names, log: AuditLogRead, who: str) -> str:
         return f"{who} a ajouté l’article {name} à {_money(after.get('unit_price'))}"
     if before.get("unit_price") is None:
         return f"{who} a fixé le prix {of(name)} : {_money(after.get('unit_price'))}"
+    # Le stock recompté au nouveau prix d'achat (ADR 0156). Les montants manquent à qui n'a
+    # pas `costs:read` : la phrase reste, sans eux.
+    counted = "avg_cost" in after or "cost_reason" in after
+    same_sale_price = _decimal(before.get("unit_price")) == _decimal(after.get("unit_price"))
+    if same_sale_price and (
+        counted or _decimal(before.get("cost_price")) != _decimal(after.get("cost_price"))
+    ):
+        sentence = f"{who} a changé le prix d’achat {of(name)}"
+        old, new = before.get("avg_cost") or before.get("cost_price"), after.get("cost_price")
+        return f"{sentence} : {_money(old)} → {_money(new)}" if old and new else sentence
     return (
         f"{who} a changé le prix {of(name)} : "
         f"{_money(before.get('unit_price'))} → {_money(after.get('unit_price'))}"

@@ -11,7 +11,7 @@ from enum import StrEnum
 
 
 class EventType(StrEnum):
-    """Les onze événements métier.
+    """Les douze événements métier.
 
     `payment.cancelled`, le dixième, a été validé en phase 10 (ADR 0038) : sans lui,
     l'annulation d'un paiement laisserait le tableau de bord faux jusqu'à l'expiration
@@ -31,7 +31,10 @@ class EventType(StrEnum):
     #: Le gérant a renseigné le prix d'achat d'un article : les jours de vente passés
     #: dont le bénéfice change se réécrivent (ADR 0138).
     COST_VALUED = "cost.valued"
+    #: Le gérant a changé le prix d'achat : le stock en place est recompté, les ventes
+    #: déjà faites ne bougent pas (ADR 0156).
+    COST_REVALUED = "cost.revalued"
 
 
-#: Utilisé par la migration et par les tests : une seule source pour les onze valeurs.
+#: Utilisé par la migration et par les tests : une seule source pour les douze valeurs.
 EVENT_TYPES: tuple[str, ...] = tuple(event.value for event in EventType)

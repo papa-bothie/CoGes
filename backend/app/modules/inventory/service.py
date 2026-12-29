@@ -31,13 +31,14 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import clock, money, plan_features, units
+from app.core import clock, costs, money, plan_features, units
 from app.core.audit import AuditAction, audit_critical
 from app.core.codes import scanned_code_candidates
 from app.core.display import qty_with_unit
 from app.core.errors import (
     BusinessRuleError,
     NotFoundError,
+    PermissionDeniedError,
     PlanFeatureRequiredError,
     ValidationFailedError,
     constraint_name,
@@ -54,6 +55,7 @@ from app.modules.finance import service as finance_service
 from app.modules.finance.schemas import AllocationInput, DebtCreate, PaymentCreate
 from app.modules.inventory.events import (
     AGGREGATE_TYPE,
+    cost_revalued_payload,
     cost_valued_payload,
     stock_updated_payload,
 )
@@ -92,6 +94,7 @@ from app.modules.inventory.schemas import (
     MovementRead,
     NewProductCreate,
     NewProductRead,
+    ProductPriceUpdate,
     PurchaseCostCreate,
     PurchaseCostRead,
     ScannedProduct,
@@ -104,7 +107,12 @@ from app.modules.inventory.schemas import (
     TransferRead,
 )
 from app.modules.products import service as products_service
-from app.modules.products.schemas import ProductPriceCreate, ProductRead, ProductSummary
+from app.modules.products.schemas import (
+    ProductPriceCreate,
+    ProductPriceRead,
+    ProductRead,
+    ProductSummary,
+)
 from app.modules.users import service as users_service
 
 # --------------------------------------------------------------- erreurs métier
@@ -250,6 +258,13 @@ class CostAlreadyKnownError(BusinessRuleError):
     default_message = "Le prix d'achat de cet article est déjà renseigné."
 
 
+class CostRevaluationRefusedError(BusinessRuleError):
+    """`CG076` (révision 0064, ADR 0156) : plus de stock, ou prix d'achat inconnu."""
+
+    code = "cost_revaluation_refused"
+    default_message = "Le stock de cet article ne peut pas être recompté à ce prix."
+
+
 #: SQLSTATE applicatifs levés par les triggers des révisions 0004 (ADR 0018) et 0024.
 _TRIGGER_ERRORS: dict[str, type[BusinessRuleError]] = {
     "CG010": MovementBackdatedTooFarError,
@@ -260,6 +275,7 @@ _TRIGGER_ERRORS: dict[str, type[BusinessRuleError]] = {
     "CG070": InsufficientStockAtLocationError,
     "CG071": LocationUnavailableError,
     "CG072": InvalidTransferError,
+    "CG076": CostRevaluationRefusedError,
 }
 _UNIQUE_VIOLATION = "23505"
 
@@ -1951,6 +1967,118 @@ def give_purchase_cost(
         sale_lines_valued=valued.sale_lines,
         return_lines_valued=valued.return_lines,
     )
+
+
+# ------------------------------------------------------ prix d'achat changé (ADR 0156)
+
+
+def change_price(
+    session: Session,
+    ctx: TenantContext,
+    product_id: UUID,
+    payload: ProductPriceUpdate,
+    *,
+    ip_address: str | None = None,
+) -> ProductPriceRead:
+    """« Changer les prix », en **une** transaction.
+
+    1. verrou de l'article d'abord, comme toute écriture de stock : une vente ou une
+       livraison simultanée passe entièrement avant, ou entièrement après ;
+    2. si le prix d'achat change et qu'il reste du stock au coût connu, un mouvement
+       `cost_revaluation` fixe le coût moyen au nouveau prix ;
+    3. la fiche ouvre son nouvel intervalle de prix (Products), sous audit critique, qui
+       porte aussi le coût moyen et la valeur d'avant et d'après ;
+    4. `cost.revalued`.
+
+    Un article sans stock ne change que de prix ; un article au prix d'achat inconnu garde
+    le chemin de l'ADR 0138.
+    """
+    products_service.get_product(session, ctx, product_id)
+    if payload.revalue_stock and not costs.can_see_costs(ctx):
+        raise PermissionDeniedError(
+            "Le prix d'achat se change par le gérant.",
+            details={"permission": costs.COSTS_READ},
+        )
+    stock = ProductStockRepository(session, ctx).get_for_update(product_id)
+    # Lu après le verrou : un second envoi du même prix ne trouve plus rien à changer.
+    current = products_service.current_price(session, ctx, product_id)
+    given = payload.cost_price if "cost_price" in payload.model_fields_set else current.cost_price
+    new_cost = given if costs.can_see_costs(ctx) else None
+    movement: InventoryMovement | None = None
+    before: dict[str, Any] = {}
+    after: dict[str, Any] = {}
+    if (
+        stock is not None
+        and new_cost is not None
+        and (payload.revalue_stock or new_cost != current.cost_price)
+        and stock.qty_on_hand > 0
+        and not stock.cost_pending
+        and stock.avg_cost != new_cost
+    ):
+        before = {"avg_cost": stock.avg_cost, "stock_value": stock.stock_value}
+        movement = InventoryMovementRepository(session, ctx).add(
+            InventoryMovement(
+                company_id=ctx.company_id,
+                product_id=product_id,
+                type="cost_revaluation",
+                qty_delta=Decimal("0"),
+                unit_cost=new_cost,
+                cost_reason=payload.cost_reason,
+                created_by=ctx.user_id,
+            )
+        )
+        _flush(session, movement, details={"product_id": str(product_id)})
+        session.refresh(stock)
+        after = {"avg_cost": stock.avg_cost, "stock_value": stock.stock_value}
+        if payload.cost_reason is not None:
+            after["cost_reason"] = payload.cost_reason
+
+    prices_unchanged = (payload.unit_price, given) == (current.unit_price, current.cost_price)
+    if payload.revalue_stock and prices_unchanged:
+        # Le prix de la fiche est déjà le bon : pas de second intervalle identique.
+        price = current
+        if movement is not None:
+            shown = {"unit_price": current.unit_price, "cost_price": current.cost_price}
+            audit_critical(
+                session,
+                ctx,
+                action=AuditAction.UPDATE,
+                entity_table="product_prices",
+                entity_id=current.id,
+                before={**shown, **before},
+                after={"product_id": str(product_id), **shown, **after},
+                ip_address=ip_address,
+            )
+    else:
+        fields: dict[str, Any] = {"unit_price": payload.unit_price}
+        if "cost_price" in payload.model_fields_set or payload.revalue_stock:
+            fields["cost_price"] = given
+        price = ProductPriceRead.model_validate(
+            products_service.change_price(
+                session,
+                ctx,
+                product_id,
+                ProductPriceCreate(**fields),
+                ip_address=ip_address,
+                stock_before=before,
+                stock_after=after,
+            )
+        )
+    if movement is not None and movement.previous_unit_cost is not None:
+        emit(
+            session,
+            ctx,
+            event_type=EventType.COST_REVALUED,
+            aggregate_type=AGGREGATE_TYPE,
+            aggregate_id=product_id,
+            payload=cost_revalued_payload(
+                product_id=product_id,
+                movement_id=movement.id,
+                previous_cost=movement.previous_unit_cost,
+                new_cost=movement.unit_cost,
+            ),
+        )
+    return price
 
 
 # ------------------------------------------------------- transferts (ADR 0148)

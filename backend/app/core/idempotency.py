@@ -264,5 +264,12 @@ def idempotency_key(request: Request) -> str:
     return key
 
 
+def optional_idempotency_key(request: Request) -> str | None:
+    """La clé si elle est donnée. Pour une route plus ancienne que sa clé (ADR 0156)."""
+    return idempotency_key(request) if IDEMPOTENCY_HEADER in request.headers else None
+
+
+OptionalIdempotencyKey = Annotated[str | None, Depends(optional_idempotency_key)]
+
 #: À poser sur toute route qui écrit de l'argent.
 IdempotencyKey = Annotated[str, Depends(idempotency_key)]

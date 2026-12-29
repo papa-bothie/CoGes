@@ -50,6 +50,7 @@ from app.modules.finance.router import debts_router, settlements_router
 from app.modules.finance.router import router as payments_router
 from app.modules.importexport.router import exports_router, imports_router
 from app.modules.intelligence.router import router as intelligence_router
+from app.modules.inventory.router import prices_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.platform.router import router as platform_router
@@ -164,6 +165,8 @@ api_router.include_router(customers_router)
 api_router.include_router(suppliers_router)
 # Bande C : Inventory lit Products, jamais l'inverse (ADR 0012).
 api_router.include_router(inventory_router)
+# « Changer les prix » : sous /products, mais il recompte le stock (ADR 0156).
+api_router.include_router(prices_router)
 # Bande D : Sales lit tout ce qui précède par leurs façades ; rien ne le lit.
 api_router.include_router(sales_router)
 api_router.include_router(returns_router)

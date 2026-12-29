@@ -41,6 +41,8 @@ SUBSCRIPTIONS: dict[EventType, tuple[str, ...]] = {
     EventType.EXPENSE_CREATED: (INVALIDATE_DASHBOARD,),
     # `sale_days` à la place de `sold_at` : les journées dont le bénéfice change.
     EventType.COST_VALUED: (REBUILD_SALE_DAY,),
+    # Aucune journée passée à réécrire : seul le stock d'aujourd'hui a changé (ADR 0156).
+    EventType.COST_REVALUED: (INVALIDATE_DASHBOARD,),
 }
 
 

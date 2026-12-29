@@ -34,6 +34,7 @@ import { formatAmount, formatDateTime, formatQty } from "@/lib/format";
 import { dayEndIso, dayStartIso } from "@/lib/format/zoned";
 import { labels } from "@/lib/labels";
 import { MINUS } from "@/lib/money";
+import { costChange } from "@/lib/stock-history";
 import { cn } from "@/lib/utils";
 
 type Movement = Schemas["MovementRead"];
@@ -48,6 +49,7 @@ const TYPES: readonly MovementType[] = [
   "supplier_return_out",
   "adjustment",
   "loss",
+  "cost_revaluation",
 ];
 /** Seuls les mouvements saisis à la main se corrigent depuis le stock (ADR 0017, complément). */
 const MANUAL = new Set<MovementType>([
@@ -204,7 +206,10 @@ export function MovementJournal() {
               const positive = compareDecimal(movement.qty_delta, "0") === 1;
               const why = movement.reason_code
                 ? labels.stock.reasons[movement.reason_code]
-                : movement.note;
+                : movement.cost_reason
+                  ? labels.purchasePrice.reasons[movement.cost_reason]
+                  : movement.note;
+              const costChanged = movement.type === "cost_revaluation";
               const canReverse =
                 canCorrect &&
                 MANUAL.has(movement.type) &&
@@ -219,7 +224,9 @@ export function MovementJournal() {
                     title={line?.name ?? "—"}
                     subtitle={
                       <>
-                        {labels.stock.movementTypes[movement.type]}
+                        {costChanged
+                          ? costChange(movement.previous_unit_cost, movement.unit_cost, currency)
+                          : labels.stock.movementTypes[movement.type]}
                         {movement.reversal_of_movement_id && ` · ${j.reversal}`}
                         {reversed.has(movement.id) && ` · ${j.reversed}`}
                         {" · "}
@@ -228,7 +235,7 @@ export function MovementJournal() {
                         </span>
                         {why ? ` · ${why}` : ""}
                         {/* Coût du mouvement : au gérant seul, absent pour les autres (ADR 0137). */}
-                        {movement.unit_cost && (
+                        {movement.unit_cost && !costChanged && (
                           <>
                             {" · "}
                             {j.unitCost.toLowerCase()}{" "}
@@ -241,15 +248,17 @@ export function MovementJournal() {
                     }
                     trailing={
                       <>
-                        <span
-                          className={cn(
-                            "text-lg font-extrabold numeric",
-                            positive ? "text-ventes-encre" : "text-depenses-encre",
-                          )}
-                        >
-                          {positive ? "+" : MINUS}
-                          {formatQty(movement.qty_delta.replace(/^-/, ""))}
-                        </span>
+                        {!costChanged && (
+                          <span
+                            className={cn(
+                              "text-lg font-extrabold numeric",
+                              positive ? "text-ventes-encre" : "text-depenses-encre",
+                            )}
+                          >
+                            {positive ? "+" : MINUS}
+                            {formatQty(movement.qty_delta.replace(/^-/, ""))}
+                          </span>
+                        )}
                         {canReverse && (
                           <button
                             type="button"
