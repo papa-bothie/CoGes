@@ -347,7 +347,13 @@ export function ProductsListView() {
               {t.newArticle}
             </Link>
           </Can>
-          {atStore && <DepotCard info={reserveSummary.data} currency={currency} />}
+          {atStore && (
+            <DepotCard
+              info={reserveSummary.data}
+              toMove={counts?.to_move_count ?? 0}
+              currency={currency}
+            />
+          )}
         </div>
       </div>
 
@@ -566,13 +572,16 @@ function MissingCosts({ count, detail }: { count: number; detail: string }) {
 /**
  * La carte Dépôt (prompt 49, point 7.2 ; ADR 0155) : un lieu, pas un raccourci. À droite de
  * « Nouvel article », fond ambre (la seule carte colorée de l'écran) ; « 7 articles ·
- * 204 100 F », la valeur au gérant seul. Les articles à sortir sont dans la liste.
+ * 204 100 F · 1 à sortir », la valeur au gérant seul. « À sortir » est un texte simple dans
+ * la couleur foncée du dépôt, jamais une pastille ; il disparaît quand rien n'est à sortir.
  */
 function DepotCard({
   info,
+  toMove,
   currency,
 }: {
   info: Schemas["StockSummary"] | undefined;
+  toMove: number;
   currency: string;
 }) {
   const count = t.count(info?.product_count ?? 0);
@@ -580,7 +589,7 @@ function DepotCard({
   return (
     <Link
       href={DEPOT_PATH}
-      aria-label={d.card.name(count, value)}
+      aria-label={d.card.name(count, value, toMove)}
       className={cn(
         "inline-flex min-h-[60px] min-w-0 flex-1 items-center gap-2 rounded-bouton bg-depot px-3 py-1.5 text-sur-depot md:flex-none",
         "outline-none hover:bg-depot/90 focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -592,9 +601,20 @@ function DepotCard({
         <span className="flex flex-wrap gap-x-1 text-petit">
           <span className="numeric">
             {info ? count : " "}
-            {value && " ·"}
+            {(value || toMove > 0) && " ·"}
           </span>
-          {value && <span className="font-bold numeric">{value}</span>}
+          {value && (
+            <span className="numeric">
+              <span className="font-bold">{value}</span>
+              {toMove > 0 && " ·"}
+            </span>
+          )}
+          {toMove > 0 && (
+            <span className="inline-flex items-center gap-1 numeric whitespace-nowrap">
+              <ArrowLeftRight className="size-4 shrink-0" aria-hidden />
+              {d.card.toMove(toMove)}
+            </span>
+          )}
         </span>
       </span>
     </Link>

@@ -70,6 +70,13 @@ Remplace, pour l'écran Stock, la ligne des trois valeurs et le texte de la cart
 - Sans dépôt : même en-tête, sans la carte.
 - La page Dépôt et la fiche article ne changent pas.
 
+### Complément du 2026-12-28 : « à sortir » sur la carte (demande du propriétaire)
+La carte Dépôt dit de nouveau combien d'articles sont à sortir : « 7 articles · 204 100 F ·
+1 à sortir ». C'est un texte simple avec une petite icône, sans pastille, dans `sur-depot`
+(encre foncée du fond ambre, 9:1 environ ; `depot-encre` n'y atteint que 3,9:1). Le nombre
+est dans le nom accessible, et la mention disparaît quand rien n'est à sortir. Le reste ne
+change pas : le comptable ne voit toujours aucune valeur à l'écran.
+
 ## Conséquences
 - Pas de révision de base ni de route nouvelle ; aucun calcul de stock ou de coût ne change.
 - La somme des lignes d'un état par lieu peut différer de son total de quelques francs : chaque
