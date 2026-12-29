@@ -4,13 +4,13 @@
 
 1. Ouvre Claude Code **à la racine du dépôt `coges/`**, pour qu'il charge `CLAUDE.md`.
 2. **Une phase = une session.** Lance `/clear` entre deux phases : le contexte reste léger et
-   l'agent relit `CLAUDE.md`, qui contient l'avancement à jour.
+   l'agent relit `CLAUDE.md` (l'avancement est dans `docs/historique/avancement.md`).
 3. Passe en **mode Plan** (Shift+Tab) avant de coller le prompt : l'agent pose ses questions,
    propose un plan, et n'écrit rien tant que tu n'as pas validé.
 4. Colle le prompt en entier, depuis la ligne `---` du fichier jusqu'à la fin.
 5. Réponds aux questions `AskUserQuestion`. En cas de doute, l'option « (Recommandé) » est
    alignée sur l'architecture.
-6. En fin de phase, vérifie trois choses : tests verts, `CLAUDE.md` § 8 mis à jour, décisions
+6. En fin de phase, vérifie trois choses : tests verts, `docs/historique/` mis à jour, décisions
    écrites dans `docs/decisions/`. Ensuite, merge la branche toi-même.
 
 ## Ordre
