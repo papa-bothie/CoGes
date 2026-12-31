@@ -101,6 +101,7 @@ export const PDF_EXPORTS = {
   stock: { allOf: ["inventory:read", "analytics:export"] },
   expenses: { allOf: ["expenses:read", "analytics:export"] },
   debts: { allOf: ["debts:read", "analytics:export"] },
+  purchases: { allOf: ["debts:read", "analytics:export"] },
 } as const satisfies Record<string, PermissionRule>;
 
 /** L'historique des transferts exporté (ADR 0149) : les droits de l'état du stock. */

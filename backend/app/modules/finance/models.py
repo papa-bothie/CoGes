@@ -109,6 +109,8 @@ class Debt(IdentifiedTenantBase):
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     sale_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     expense_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    #: Numéro de la livraison qui a ouvert cette dette (`LF-000001`, ADR 0161) ; vide ailleurs.
+    delivery_no: Mapped[str | None] = mapped_column(Text, nullable=True)
     principal: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     #: Maintenu par le trigger `pa_rollup` depuis `payment_allocations`, jamais en Python.
     amount_paid: Mapped[Decimal] = mapped_column(Numeric(14, 2))

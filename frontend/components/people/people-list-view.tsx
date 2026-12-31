@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 
 import { ErrorState } from "@/components/error-state";
 import { Chip } from "@/components/kit/chip";
+import { PurchasesExport } from "@/components/purchases-export";
 import { fieldClasses, RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -181,6 +182,12 @@ export function PeopleListView({ kind }: { kind: PersonKind }) {
               {chip.label}
             </Chip>
           ))}
+        </div>
+      )}
+
+      {kind === "supplier" && (
+        <div className="flex">
+          <PurchasesExport />
         </div>
       )}
 

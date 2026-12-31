@@ -805,6 +805,7 @@ export const labels = {
       stock: "État du stock à ce jour",
       expenses: "Dépenses par type",
       debts: "Dettes clients et fournisseurs",
+      purchases: "Achats aux fournisseurs",
     },
     /** État du stock par lieu et en Excel (prompt 49 F3, ADR 0149). */
     excel: "Exporter en Excel",
@@ -2496,6 +2497,8 @@ export const labels = {
           : `Journal de caisse de ${period}`,
       expensesOf: (period: string) =>
         /^[aeiouy]/i.test(period) ? `Dépenses d’${period}` : `Dépenses de ${period}`,
+      purchasesOf: (period: string) =>
+        /^[aeiouy]/i.test(period) ? `Achats d’${period}` : `Achats de ${period}`,
       stock: "État du stock à ce jour",
       debts: "Dettes clients et fournisseurs",
       pdfTag: "PDF",
@@ -3180,6 +3183,29 @@ export const labels = {
   },
   /** L'inventaire physique (prompt 54, bloc I, ADR 0157). */
   /** « Imprimer la situation du stock » (prompt 54, bloc S, ADR 0160). */
+  /** Export des achats (prompt 54, bloc A, ADR 0161). */
+  purchasesExport: {
+    button: "Exporter les achats",
+    buttonOne: "Exporter ses livraisons",
+    title: "Exporter les achats",
+    titleOne: (name: string) => `Livraisons de ${name}`,
+    hint: "Choisissez ce que vous voulez dans le document, puis PDF ou Excel.",
+    who: "Quels fournisseurs ?",
+    everyone: "Tous",
+    some: "Choisir",
+    pick: "Chercher un fournisseur",
+    remove: (name: string) => `Retirer ${name}`,
+    noSupplier: "Choisissez au moins un fournisseur.",
+    where: "Reçu où ?",
+    which: "Quelles livraisons ?",
+    statuses: {
+      all: "Toutes",
+      due: "À payer",
+      partial: "Payées en partie",
+      paid: "Payées",
+    },
+    withoutPrices: "Le document ne montre pas le prix d'achat des articles.",
+  },
   stockSituation: {
     button: "Imprimer la situation du stock",
     title: "Situation du stock",

@@ -236,6 +236,39 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
         )
         return self.session.execute(stmt).scalars().all()
 
+    def _purchases(self, since: datetime, until: datetime) -> list[ColumnElement[bool]]:
+        return [
+            InventoryMovement.company_id == self.ctx.company_id,
+            InventoryMovement.type == "purchase_in",
+            InventoryMovement.reversal_of_movement_id.is_(None),
+            InventoryMovement.occurred_at >= since,
+            InventoryMovement.occurred_at <= until,
+        ]
+
+    def count_purchases(self, since: datetime, until: datetime) -> int:
+        stmt = select(func.count(InventoryMovement.id)).where(*self._purchases(since, until))
+        return int(self.session.execute(stmt).scalar_one())
+
+    def purchases(
+        self, since: datetime, until: datetime
+    ) -> Sequence[tuple[InventoryMovement, bool]]:
+        """Entrées d'achat de la période, et si un mouvement inverse les a annulées."""
+        reversal = aliased(InventoryMovement)
+        cancelled = (
+            select(reversal.id)
+            .where(
+                reversal.company_id == InventoryMovement.company_id,
+                reversal.reversal_of_movement_id == InventoryMovement.id,
+            )
+            .exists()
+        )
+        stmt = (
+            select(InventoryMovement, cancelled)
+            .where(*self._purchases(since, until))
+            .order_by(InventoryMovement.occurred_at.asc(), InventoryMovement.id.asc())
+        )
+        return [(movement, bool(gone)) for movement, gone in self.session.execute(stmt)]
+
 
 class ProductStockRepository:
     """Projection de stock. `TenantRepository` ne convient pas : la clé est le produit.

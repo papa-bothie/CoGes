@@ -2945,6 +2945,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/analytics/purchases/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Purchases Pdf
+     * @description Achats reçus sur une période (366 jours au plus), en PDF (ADR 0161).
+     *
+     *     `supplier_id` (se répète), `location` (`store`, `reserve`), `status` (`paid`, `partial`,
+     *     `due`). Prix d'achat et totaux de ligne avec `costs:read` seulement.
+     */
+    get: operations["purchases_pdf_api_v1_analytics_purchases_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/analytics/purchases/xlsx": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Purchases Xlsx
+     * @description Achats reçus sur une période, en Excel : mêmes choix, mêmes chiffres et mêmes droits
+     *     que le PDF ; les totaux par fournisseur sur une seconde feuille (ADR 0161).
+     */
+    get: operations["purchases_xlsx_api_v1_analytics_purchases_xlsx_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/analytics/debts/pdf": {
     parameters: {
       query?: never;
@@ -6161,6 +6205,8 @@ export interface components {
       lines: components["schemas"]["app__modules__inventory__schemas__DeliveryLineRead"][];
       /** Location Id */
       location_id?: string | null;
+      /** Delivery No */
+      delivery_no?: string | null;
     };
     /**
      * DeliveryRemaining
@@ -7939,7 +7985,7 @@ export interface components {
      *     dettes trop longs pour un téléchargement immédiat.
      *
      *     Période dans le fuseau de l'entreprise, bornes incluses, 366 jours au plus ; exigée
-     *     pour les ventes, la caisse et les dépenses, refusée pour le stock et les dettes.
+     *     pour les ventes, la caisse, les dépenses et les achats, refusée pour le stock et les dettes.
      */
     PdfExportCreate: {
       kind: components["schemas"]["PdfExportKind"];
@@ -7956,9 +8002,13 @@ export interface components {
       watch?: boolean | null;
       /** Values */
       values?: boolean | null;
+      /** Supplier Ids */
+      supplier_ids?: string[] | null;
+      /** Status */
+      status?: ("paid" | "partial" | "due") | null;
     };
     /** @enum {string} */
-    PdfExportKind: "sales" | "cash" | "stock" | "expenses" | "debts";
+    PdfExportKind: "sales" | "cash" | "stock" | "expenses" | "debts" | "purchases";
     /** PeoplePage */
     PeoplePage: {
       /** Items */
@@ -8563,6 +8613,10 @@ export interface components {
       /** Return Lines Valued */
       return_lines_valued: number;
     };
+    /** @enum {string} */
+    PurchasePlace: "store" | "reserve";
+    /** @enum {string} */
+    PurchaseStatus: "paid" | "partial" | "due";
     /**
      * PushConfig
      * @description Ce dont le navigateur a besoin pour s'abonner. `null` : notifications indisponibles.
@@ -10947,6 +11001,8 @@ export interface components {
        * Format: uuid
        */
       debt_id: string;
+      /** Delivery No */
+      delivery_no?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -17185,6 +17241,76 @@ export interface operations {
         };
         content: {
           "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  purchases_pdf_api_v1_analytics_purchases_pdf_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        supplier_id?: string[] | null;
+        location?: components["schemas"]["PurchasePlace"] | null;
+        status?: components["schemas"]["PurchaseStatus"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le document, en PDF */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/pdf": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  purchases_xlsx_api_v1_analytics_purchases_xlsx_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        supplier_id?: string[] | null;
+        location?: components["schemas"]["PurchasePlace"] | null;
+        status?: components["schemas"]["PurchaseStatus"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Le classeur Excel */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
         };
       };
       /** @description Validation Error */

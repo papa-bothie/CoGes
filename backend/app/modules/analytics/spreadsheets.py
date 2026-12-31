@@ -12,6 +12,7 @@ from typing import Any
 
 from app.core.errors import BusinessRuleError
 from app.core.units import unit_word
+from app.modules.analytics import purchases
 from app.modules.analytics.reports import (
     STOCK_PLACE_TITLES,
     StockReport,
@@ -105,3 +106,81 @@ def transfers_xlsx(report: TransfersReport) -> bytes:
         for line in report.lines
     ]
     return tabular.write_xlsx(headers, rows, title="Transferts")
+
+
+def purchases_xlsx(report: purchases.PurchasesReport) -> bytes:
+    """Une ligne par article acheté, puis les totaux par fournisseur sur leur feuille.
+
+    Total, payé et reste d'une livraison ne sont que sur sa première ligne : la somme d'une
+    colonne reste juste. Sans `costs:read`, ni prix d'achat ni total de ligne (ADR 0161).
+    """
+    headers = ["Date", "Heure", "Livraison", "Fournisseur"]
+    headers += ["Lieu"] if report.with_places else []
+    headers += ["Article", "Quantité", "Unité"]
+    headers += ["Prix d'achat", "Total de ligne"] if report.detailed else []
+    headers += ["Total de la livraison", "Payé", "Reste", "Statut"]
+
+    def article(line: purchases.PurchaseLine | None) -> list[Any]:
+        if line is None:
+            return ["Articles annulés", None, None, *([None, None] if report.detailed else [])]
+        priced = [line.unit_cost, line.total] if report.detailed else []
+        return [line.product, line.qty, unit_word(line.unit), *priced]
+
+    rows: list[list[Any]] = []
+    for _, deliveries in report.suppliers:
+        for delivery in deliveries:
+            start: list[Any] = [
+                f"{delivery.received_at:%d/%m/%Y}",
+                f"{delivery.received_at:%H:%M}",
+                delivery.delivery_no or "Sans numéro",
+                delivery.supplier,
+                *([delivery.place] if report.with_places else []),
+            ]
+            status = purchases.STATUS_LABELS.get(delivery.status, delivery.status)
+            money: list[Any] = [delivery.total, delivery.paid, delivery.remaining]
+            lines: list[purchases.PurchaseLine | None] = [*delivery.lines] or [None]
+            for line in lines:
+                rows.append([*start, *article(line), *money, status])
+                money = [None, None, None]
+    for entry in report.loose:
+        rows.append(
+            [
+                f"{entry.received_at:%d/%m/%Y}",
+                f"{entry.received_at:%H:%M}",
+                "Sans livraison à payer",
+                entry.supplier,
+                *([entry.place] if report.with_places else []),
+                *article(entry.line),
+                None,
+                None,
+                None,
+                None,
+            ]
+        )
+    return tabular.write_workbook(
+        [
+            tabular.Sheet("Achats", headers, rows),
+            tabular.Sheet("Par fournisseur", *_supplier_totals(report)),
+        ]
+    )
+
+
+def _supplier_totals(report: purchases.PurchasesReport) -> tuple[list[str], list[list[Any]]]:
+    headers = ["Fournisseur", "Livraisons", "Total", "Payé", "Reste", "Abandonné"]
+    every = [*(totals for totals, _ in report.suppliers), report.grand_total]
+    rows: list[list[Any]] = [
+        [t.name, t.count, t.total, t.paid, t.remaining, t.abandoned] for t in every
+    ]
+    if report.detailed and report.loose:
+        rows += [[None], ["Entrées sans livraison à payer", len(report.loose), report.loose_total]]
+    late = sum((d.late_value for _, group in report.suppliers for d in group), Decimal("0"))
+    if late:
+        rows += [[None], ["Prix renseignés après, hors du total", None, late]]
+    head = report.masthead
+    said = [
+        f"Du {head.period_from:%d/%m/%Y} au {head.period_to:%d/%m/%Y}",
+        f"Édité le {head.edited_at:%d/%m/%Y à %H:%M}",
+        *report.choices,
+        *purchases.notes(report),
+    ]
+    return headers, [*rows, [None], *([line] for line in said)]

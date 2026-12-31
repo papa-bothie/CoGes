@@ -1112,6 +1112,7 @@ def supplier_deliveries(
         items=[
             SupplierDeliveryRow(
                 debt_id=debt.id,
+                delivery_no=debt.delivery_no,
                 created_at=debt.created_at,
                 total=to_amount(debt.principal),
                 balance=to_amount(debt.balance),
@@ -1724,11 +1725,12 @@ def pdf_report(
     cost_view: str | None = None,
     place: str | None = None,
     stock_filters: dict[str, Any] | None = None,
+    purchase_filters: dict[str, Any] | None = None,
 ) -> tuple[str, bytes]:
     """Façade des exports PDF pour Import/Export (file d'exports) : (nom, octets).
 
     Lève `DocumentTooLongError` au-delà du plafond d'un document."""
-    from app.modules.analytics import reports
+    from app.modules.analytics import purchases, reports
 
     report = reports.pdf_report(
         session,
@@ -1739,6 +1741,7 @@ def pdf_report(
         cost_view=cost_view,
         place=reports.stock_place(place),
         filters=reports.StockFilters.from_params(stock_filters or {}),
+        purchase_filters=purchases.PurchaseFilters.from_params(purchase_filters or {}),
     )
     return report.filename, report.content
 
@@ -1762,6 +1765,18 @@ def check_stock_filters(
     shown = reports.stock_cost_view(ctx, filters)
     reports.check_categories(session, ctx, filters)
     return filters.params(), shown
+
+
+def check_purchase_filters(
+    session: Session, ctx: TenantContext, chosen: dict[str, Any]
+) -> tuple[dict[str, object], str]:
+    """Les choix d'un export des achats pour la file (ADR 0161) : vérifiés (404 pour un
+    fournisseur inconnu, 409 sans dépôt), et ce que le document montrera des prix."""
+    from app.modules.analytics import purchases
+
+    filters = purchases.PurchaseFilters.from_params(chosen)
+    purchases.check_filters(session, ctx, filters)
+    return filters.params(), purchases.cost_view(ctx)
 
 
 def can_export_pdf(ctx: TenantContext, kind: str) -> bool:

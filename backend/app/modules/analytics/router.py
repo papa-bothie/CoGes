@@ -20,7 +20,15 @@ from app.core import costs, pdf, queue
 from app.core.deps import TenantSession, client_ip, require_permission, require_permissions
 from app.core.errors import PermissionDeniedError
 from app.core.repository import MAX_PAGE_SIZE
-from app.modules.analytics import documents, receipts, reports, service, spreadsheets, statements
+from app.modules.analytics import (
+    documents,
+    purchases,
+    receipts,
+    reports,
+    service,
+    spreadsheets,
+    statements,
+)
 from app.modules.analytics.schemas import (
     MAX_RANKING_LIMIT,
     PEOPLE_PAGE_SIZE,
@@ -578,7 +586,7 @@ def _audit(
     kind: str,
     fmt: str,
     place: str | None = None,
-    filters: reports.StockFilters = reports.NO_FILTERS,
+    filters: reports.StockFilters | purchases.PurchaseFilters = reports.NO_FILTERS,
 ) -> None:
     """L'export tracé après coup par le worker (audit secondaire, ADR 0041)."""
     queue.enqueue(
@@ -737,6 +745,78 @@ def expenses_pdf(
 ) -> Response:
     """Dépenses par type sur une période (366 jours au plus), en PDF (ADR 0114)."""
     return _pdf(tenant, request, "expenses", period_from=period_from, period_to=period_to)
+
+
+def _purchase_filters(
+    supplier_id: Annotated[list[UUID] | None, Query(max_length=purchases.MAX_SUPPLIERS)] = None,
+    location: Annotated[purchases.PurchasePlace | None, Query()] = None,
+    status: Annotated[purchases.PurchaseStatus | None, Query()] = None,
+) -> purchases.PurchaseFilters:
+    """Les choix de l'export des achats (ADR 0161), communs au PDF et à l'Excel."""
+    return purchases.PurchaseFilters(
+        supplier_ids=tuple(supplier_id or ()), location=location, status=status
+    )
+
+
+_PURCHASES = Depends(require_permissions(*reports.PDF_RIGHTS["purchases"]))
+
+
+@router.get("/purchases/pdf", response_class=Response, responses=_PDF)
+def purchases_pdf(
+    request: Request,
+    tenant: Annotated[TenantSession, _PURCHASES],
+    filters: Annotated[purchases.PurchaseFilters, Depends(_purchase_filters)],
+    period_from: Annotated[date, Query(alias="from")],
+    period_to: Annotated[date, Query(alias="to")],
+) -> Response:
+    """Achats reçus sur une période (366 jours au plus), en PDF (ADR 0161).
+
+    `supplier_id` (se répète), `location` (`store`, `reserve`), `status` (`paid`, `partial`,
+    `due`). Prix d'achat et totaux de ligne avec `costs:read` seulement.
+    """
+    report = reports.pdf_report(
+        tenant.session,
+        tenant.ctx,
+        "purchases",
+        immediate=True,
+        period_from=period_from,
+        period_to=period_to,
+        purchase_filters=filters,
+    )
+    _audit(tenant, request, "purchases", "pdf", filters=filters)
+    return _download(report.filename, report.content, "application/pdf")
+
+
+@router.get("/purchases/xlsx", response_class=Response, responses=_XLSX)
+def purchases_xlsx(
+    request: Request,
+    tenant: Annotated[TenantSession, _PURCHASES],
+    filters: Annotated[purchases.PurchaseFilters, Depends(_purchase_filters)],
+    period_from: Annotated[date, Query(alias="from")],
+    period_to: Annotated[date, Query(alias="to")],
+) -> Response:
+    """Achats reçus sur une période, en Excel : mêmes choix, mêmes chiffres et mêmes droits
+    que le PDF ; les totaux par fournisseur sur une seconde feuille (ADR 0161)."""
+    reports.check_period(period_from, period_to)
+    rows = purchases.count(tenant.session, tenant.ctx, period_from=period_from, period_to=period_to)
+    if rows > spreadsheets.MAX_ROWS:
+        raise spreadsheets.SpreadsheetTooLargeError(
+            details={"rows": rows, "limit": spreadsheets.MAX_ROWS}
+        )
+    report = purchases.purchases_report(
+        tenant.session,
+        tenant.ctx,
+        period_from=period_from,
+        period_to=period_to,
+        filters=filters,
+    )
+    content = spreadsheets.purchases_xlsx(report)
+    _audit(tenant, request, "purchases", "xlsx", filters=filters)
+    return _download(
+        documents.filename("purchases", report.masthead, ext="xlsx"),
+        content,
+        spreadsheets.MEDIA_TYPE,
+    )
 
 
 @router.get("/debts/pdf", response_class=Response, responses=_PDF)

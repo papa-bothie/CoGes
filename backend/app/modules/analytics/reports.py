@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -41,6 +41,9 @@ from app.modules.sales import service as sales_service
 from app.modules.suppliers import service as suppliers_service
 from app.modules.users import service as users_service
 
+if TYPE_CHECKING:
+    from app.modules.analytics.purchases import PurchaseFilters
+
 ZERO = Decimal("0")
 #: Ventes, articles ou dépenses lus par page.
 _PAGE = 100
@@ -58,7 +61,7 @@ AGING_BUCKETS: tuple[tuple[str, int | None], ...] = (
     ("Plus de 90 jours", None),
 )
 
-ReportKind = Literal["sales", "cash", "stock", "expenses", "debts"]
+ReportKind = Literal["sales", "cash", "stock", "expenses", "debts", "purchases"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -871,6 +874,7 @@ PDF_RIGHTS: dict[ReportKind, tuple[str, str]] = {
     "stock": ("inventory:read", "analytics:export"),
     "expenses": ("expenses:read", "analytics:export"),
     "debts": ("debts:read", "analytics:export"),
+    "purchases": ("debts:read", "analytics:export"),
 }
 
 
@@ -931,6 +935,10 @@ def immediate_rows(
     )
 
 
+def _too_large(kind: ReportKind, rows: int) -> ReportTooLargeError:
+    return ReportTooLargeError(details={"kind": kind, "rows": rows, "limit": MAX_IMMEDIATE_LINES})
+
+
 def _period_of(period_from: date | None, period_to: date | None) -> tuple[date, date]:
     if period_from is None or period_to is None:
         raise PeriodRequiredError()
@@ -949,14 +957,34 @@ def pdf_report(
     cost_view: str | None = None,
     place: StockPlace | None = None,
     filters: StockFilters = NO_FILTERS,
+    purchase_filters: PurchaseFilters | None = None,
 ) -> PdfReport:
     """Le PDF d'un rapport : les chiffres de l'écran, mis en page (`documents.py`).
 
     `immediate` : fait dans la requête (stock, dépenses, dettes) ; au-delà de
     `MAX_IMMEDIATE_LINES` lignes, 409 `report_too_large` et l'écran passe par la file.
     """
-    from app.modules.analytics import documents
+    from app.modules.analytics import documents, purchases
 
+    if kind == "purchases":
+        first, last = _period_of(period_from, period_to)
+        if immediate:
+            rows = purchases.count(session, ctx, period_from=first, period_to=last)
+            if rows > MAX_DOCUMENT_LINES:
+                raise _too_large(kind, rows)
+        bought = purchases.purchases_report(
+            session,
+            ctx,
+            period_from=first,
+            period_to=last,
+            filters=purchase_filters or purchases.NO_PURCHASE_FILTERS,
+            view=cost_view,
+        )
+        if immediate and bought.rows > MAX_IMMEDIATE_LINES:
+            raise _too_large(kind, bought.rows)
+        return PdfReport(
+            documents.filename(kind, bought.masthead), documents.render_purchases(bought)
+        )
     if kind == "stock":
         place = check_stock_place(session, ctx, place)
         if cost_view is None:
@@ -975,9 +1003,7 @@ def pdf_report(
             filters=filters,
         )
         if rows > MAX_IMMEDIATE_LINES:
-            raise ReportTooLargeError(
-                details={"kind": kind, "rows": rows, "limit": MAX_IMMEDIATE_LINES}
-            )
+            raise _too_large(kind, rows)
 
     if kind == "stock":
         stock = stock_report(session, ctx, cost_view=cost_view, place=place, filters=filters)

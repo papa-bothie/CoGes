@@ -59,6 +59,7 @@ describe("exports PDF (prompt 35, bloc X, ADR 0114)", () => {
       stock: { allOf: ["inventory:read", "analytics:export"] },
       expenses: { allOf: ["expenses:read", "analytics:export"] },
       debts: { allOf: ["debts:read", "analytics:export"] },
+      purchases: { allOf: ["debts:read", "analytics:export"] },
     });
   });
 });

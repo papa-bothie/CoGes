@@ -123,6 +123,9 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     # Historique des transferts (ADR 0149) : quantités, qui, quand, de sa seule boutique.
     "/api/v1/analytics/transfers/pdf": (PDF, PERIOD),
     "/api/v1/analytics/transfers/xlsx": (XLSX, PERIOD),
+    # Achats (ADR 0161) : livraisons et fournisseurs de sa seule boutique.
+    "/api/v1/analytics/purchases/pdf": (PDF, PERIOD),
+    "/api/v1/analytics/purchases/xlsx": (XLSX, PERIOD),
     "/api/v1/analytics/money": (TENANT, {"period": "month"}),
     "/api/v1/analytics/next-week": (TENANT, {}),
     "/api/v1/analytics/overview": (TENANT, PERIOD),

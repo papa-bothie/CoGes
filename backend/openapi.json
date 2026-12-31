@@ -9107,6 +9107,212 @@
         }
       }
     },
+    "/api/v1/analytics/purchases/pdf": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Purchases Pdf",
+        "description": "Achats reçus sur une période (366 jours au plus), en PDF (ADR 0161).\n\n`supplier_id` (se répète), `location` (`store`, `reserve`), `status` (`paid`, `partial`,\n`due`). Prix d'achat et totaux de ligne avec `costs:read` seulement.",
+        "operationId": "purchases_pdf_api_v1_analytics_purchases_pdf_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchasePlace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchaseStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le document, en PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/purchases/xlsx": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Purchases Xlsx",
+        "description": "Achats reçus sur une période, en Excel : mêmes choix, mêmes chiffres et mêmes droits\nque le PDF ; les totaux par fournisseur sur une seconde feuille (ADR 0161).",
+        "operationId": "purchases_xlsx_api_v1_analytics_purchases_xlsx_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchasePlace"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PurchaseStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Le classeur Excel",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/analytics/debts/pdf": {
       "get": {
         "tags": [
@@ -17781,6 +17987,17 @@
               }
             ],
             "title": "Location Id"
+          },
+          "delivery_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery No"
           }
         },
         "additionalProperties": false,
@@ -22573,6 +22790,38 @@
               }
             ],
             "title": "Values"
+          },
+          "supplier_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ids"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "partial",
+                  "due"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "additionalProperties": false,
@@ -22581,7 +22830,7 @@
           "kind"
         ],
         "title": "PdfExportCreate",
-        "description": "Document PDF demandé au worker (ADR 0114) : ventes ou caisse, et stock, dépenses ou\ndettes trop longs pour un téléchargement immédiat.\n\nPériode dans le fuseau de l'entreprise, bornes incluses, 366 jours au plus ; exigée\npour les ventes, la caisse et les dépenses, refusée pour le stock et les dettes."
+        "description": "Document PDF demandé au worker (ADR 0114) : ventes ou caisse, et stock, dépenses ou\ndettes trop longs pour un téléchargement immédiat.\n\nPériode dans le fuseau de l'entreprise, bornes incluses, 366 jours au plus ; exigée\npour les ventes, la caisse, les dépenses et les achats, refusée pour le stock et les dettes."
       },
       "PdfExportKind": {
         "type": "string",
@@ -22590,7 +22839,8 @@
           "cash",
           "stock",
           "expenses",
-          "debts"
+          "debts",
+          "purchases"
         ]
       },
       "PeoplePage": {
@@ -24295,6 +24545,21 @@
         ],
         "title": "PurchaseCostRead",
         "description": "Ce que le prix a valorisé, en une transaction."
+      },
+      "PurchasePlace": {
+        "type": "string",
+        "enum": [
+          "store",
+          "reserve"
+        ]
+      },
+      "PurchaseStatus": {
+        "type": "string",
+        "enum": [
+          "paid",
+          "partial",
+          "due"
+        ]
       },
       "PushConfig": {
         "properties": {
@@ -31146,6 +31411,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Debt Id"
+          },
+          "delivery_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery No"
           },
           "created_at": {
             "type": "string",
