@@ -29,11 +29,12 @@ from sqlalchemy.sql import text
 
 from app.cli import create_company
 from app.core import plan_features
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import create_app_engine
 from app.core.idempotency import IDEMPOTENCY_HEADER
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.main import app
+from tests.external_services import real_settings, watch_network, watch_settings
 from tests.tenancy.harness import Tenant, create_tenant
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,24 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 #: un client en `http://` le recevrait sans jamais le renvoyer, et `/auth/refresh`
 #: répondrait 401 en CI alors qu'il fonctionne en vrai.
 TEST_BASE_URL = "https://testserver"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _external_calls() -> Iterator[tuple[list[str], list[str]]]:
+    """Surveille toute la suite : clés lues dans un `.env`, connexions hors du poste."""
+    with watch_settings(Settings) as keys, watch_network() as connections:
+        yield keys, connections
+
+
+@pytest.fixture(autouse=True)
+def _no_real_external_service(_external_calls: tuple[list[str], list[str]]) -> Iterator[None]:
+    """Fait échouer le test qui a lu une vraie clé ou tenté de sortir du poste."""
+    yield
+    keys, connections = _external_calls
+    found = sorted({*keys, *real_settings(get_settings())}), sorted(set(connections))
+    keys.clear()
+    connections.clear()
+    assert found == ([], []), f"clés réelles lues : {found[0]} ; connexions : {found[1]}"
 
 
 @pytest.fixture(autouse=True)
