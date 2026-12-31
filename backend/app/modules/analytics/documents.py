@@ -18,6 +18,7 @@ from reportlab.platypus import Flowable, KeepTogether, Spacer, Table, TableStyle
 
 from app.core import pdf
 from app.core.display import PAYMENT_METHODS, amount, dmy, qty_with_unit
+from app.modules.analytics import purchases
 from app.modules.analytics.reports import (
     AGING_BUCKETS,
     STOCK_PLACE_TITLES,
@@ -554,6 +555,139 @@ def render_expenses(report: ExpensesReport) -> bytes:
     return _build(report.masthead, "Dépenses par type", story)
 
 
+# ---------------------------------------------------------------------------- achats
+
+
+def render_purchases(report: purchases.PurchasesReport) -> bytes:
+    """Une table par fournisseur : chaque livraison titre ses articles, puis dit son total,
+    son payé et son reste ; ensuite les entrées sans dette et les totaux (ADR 0161)."""
+    cur = report.masthead.currency
+    story: list[Flowable] = []
+    if report.choices:
+        chosen = pdf.style("x-choices", size=9.5, bold=True)
+        story += [pdf.para(pdf.text(" · ".join(report.choices)), chosen), Spacer(1, 3 * mm)]
+    if not report.suppliers and not report.loose:
+        story.append(
+            _empty(
+                "Aucun achat ne correspond à ces choix."
+                if report.choices
+                else "Aucun achat sur la période."
+            )
+        )
+    for totals, deliveries in report.suppliers:
+        story += [_heading(totals.name or "—"), Spacer(1, 1.5 * mm)]
+        story += _deliveries_table(report, deliveries, cur)
+        story.append(Spacer(1, 5 * mm))
+    if report.loose:
+        story += [_heading("Entrées sans livraison à payer"), Spacer(1, 1.5 * mm)]
+        story += _loose_table(report, cur)
+        story.append(Spacer(1, 5 * mm))
+    if report.suppliers:
+        story += [_heading("Total des livraisons par fournisseur"), Spacer(1, 1.5 * mm)]
+        story += _suppliers_table(report, cur)
+    story.append(Spacer(1, 3 * mm))
+    if report.suppliers or report.loose or report.loose_left_out:
+        story += [_empty(note) for note in purchases.notes(report)]
+    return _build(report.masthead, "Achats", story)
+
+
+def _priced(line: purchases.PurchaseLine, detailed: bool, cur: str) -> list[str]:
+    if not detailed:
+        return []
+    if line.unit_cost is None or line.total is None:
+        return ["—", "—"]
+    return [amount(line.unit_cost, cur), amount(line.total, cur)]
+
+
+def _price_columns(detailed: bool) -> tuple[list[str], list[float]]:
+    return (["Prix d'achat", "Total"], [28 * mm, 32 * mm]) if detailed else ([], [])
+
+
+def _deliveries_table(
+    report: purchases.PurchasesReport, deliveries: Sequence[purchases.Delivery], cur: str
+) -> list[Flowable]:
+    priced, widths = _price_columns(report.detailed)
+    header = ["Article", "Quantité", *priced]
+    blank = [""] * (len(header) - 1)
+    rows: list[list[str]] = []
+    titles: set[int] = set()
+    for delivery in deliveries:
+        titles.add(len(rows))
+        said = [
+            delivery.delivery_no or "Sans numéro",
+            f"{delivery.received_at:%d/%m/%Y %H:%M}",
+            delivery.place,
+            purchases.STATUS_LABELS.get(delivery.status, delivery.status),
+        ]
+        rows.append([" · ".join(part for part in said if part), *blank])
+        for line in delivery.lines:
+            rows.append(
+                [
+                    line.product,
+                    qty_with_unit(line.qty, line.unit),
+                    *_priced(line, report.detailed, cur),
+                ]
+            )
+        if not delivery.lines:
+            rows.append(["Articles annulés", *blank])
+        money = [
+            f"Total {amount(delivery.total, cur)}",
+            f"Payé {amount(delivery.paid, cur)}",
+            f"Reste {amount(delivery.remaining, cur)}",
+        ]
+        if delivery.abandoned:
+            money.append(f"Abandonné {amount(delivery.abandoned, cur)}")
+        rows.append([" · ".join(money), *blank])
+        if delivery.late_value:
+            late = amount(delivery.late_value, cur)
+            rows.append([f"dont {late} de prix renseignés après, hors du total", *blank])
+    first = WIDTH - 30 * mm - sum(widths)
+    return _table(header, rows, [first, 30 * mm, *widths], numeric_from=1, groups=titles)
+
+
+def _loose_table(report: purchases.PurchasesReport, cur: str) -> list[Flowable]:
+    priced, widths = _price_columns(report.detailed)
+    rows = [
+        [
+            f"{entry.received_at:%d/%m/%y %H:%M}",
+            " · ".join(p for p in (entry.supplier or "Sans fournisseur", entry.place) if p),
+            entry.line.product,
+            qty_with_unit(entry.line.qty, entry.line.unit),
+            *_priced(entry.line, report.detailed, cur),
+        ]
+        for entry in report.loose
+    ]
+    rest = WIDTH - 52 * mm - sum(widths)
+    return _table(
+        ["Date", "Fournisseur", "Article", "Quantité", *priced],
+        rows,
+        [26 * mm, rest * 0.42, rest * 0.58, 26 * mm, *widths],
+        numeric_from=3,
+        total=["Total", "", "", "", "", amount(report.loose_total, cur)]
+        if report.detailed
+        else None,
+    )
+
+
+def _suppliers_table(report: purchases.PurchasesReport, cur: str) -> list[Flowable]:
+    given_up = bool(report.grand_total.abandoned)
+
+    def row(totals: purchases.SupplierTotals) -> list[str]:
+        values = [totals.total, totals.paid, totals.remaining]
+        values += [totals.abandoned] if given_up else []
+        return [totals.name or "—", str(totals.count), *(amount(value, cur) for value in values)]
+
+    columns = ["Total", "Payé", "Reste", *(["Abandonné"] if given_up else [])]
+    widths = [28 * mm] * len(columns)
+    return _table(
+        ["Fournisseur", "Livraisons", *columns],
+        [row(totals) for totals, _ in report.suppliers],
+        [WIDTH - 22 * mm - sum(widths), 22 * mm, *widths],
+        numeric_from=1,
+        total=row(report.grand_total),
+    )
+
+
 # ---------------------------------------------------------------------------- dettes
 
 
@@ -611,6 +745,7 @@ def filename(kind: str, head: Masthead, *, place: str | None = None, ext: str = 
         "expenses": "Depenses",
         "debts": "Dettes",
         "transfers": "Transferts",
+        "purchases": "Achats",
     }
     if head.period_from and head.period_to:
         when = f"{head.period_from.isoformat()}-au-{head.period_to.isoformat()}"

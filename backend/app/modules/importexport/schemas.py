@@ -14,11 +14,11 @@ type ExportFormat = Literal["csv", "xlsx"]
 #: Format d'un fichier de la file : les tableurs, et les PDF du comptable (ADR 0114).
 type StoredExportFormat = Literal["csv", "xlsx", "pdf"]
 #: Documents PDF assez longs pour passer par le worker (ADR 0114).
-type PdfExportKind = Literal["sales", "cash", "stock", "expenses", "debts"]
+type PdfExportKind = Literal["sales", "cash", "stock", "expenses", "debts", "purchases"]
 #: Le lieu d'un état du stock (ADR 0149), comme `GET /analytics/stock/pdf?location=`.
 type StockPlace = Literal["store", "reserve", "all"]
 #: Documents qui portent sur une période ; le stock et les dettes sont « à ce jour ».
-DATED_PDF_KINDS = ("sales", "cash", "expenses")
+DATED_PDF_KINDS = ("sales", "cash", "expenses", "purchases")
 type ExportStatus = Literal["pending", "ready", "failed", "expired"]
 
 #: Une période d'export de ventes ne dépasse pas un an : au-delà, le fichier
@@ -91,7 +91,7 @@ class PdfExportCreate(BaseModel):
     dettes trop longs pour un téléchargement immédiat.
 
     Période dans le fuseau de l'entreprise, bornes incluses, 366 jours au plus ; exigée
-    pour les ventes, la caisse et les dépenses, refusée pour le stock et les dettes.
+    pour les ventes, la caisse, les dépenses et les achats, refusée pour le stock et les dettes.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -108,14 +108,22 @@ class PdfExportCreate(BaseModel):
     watch: bool | None = None
     #: Avec ou sans les valeurs ; absent : ce que la personne a le droit de voir.
     values: bool | None = None
+    #: Les choix de l'export des achats (ADR 0161), avec `location` ; achats seulement.
+    supplier_ids: Annotated[list[UUID], Field(max_length=100)] | None = None
+    status: Literal["paid", "partial", "due"] | None = None
 
     @model_validator(mode="after")
     def _check_period(self) -> PdfExportCreate:
         only_stock = {"category_ids", "in_stock", "watch", "values"} & self.model_fields_set
         if only_stock and self.kind != "stock":
             raise ValueError(f"{min(only_stock)} : seul l'état du stock se filtre ainsi.")
-        if self.location is not None and self.kind != "stock":
-            raise ValueError("location : seul l'état du stock se fait par lieu.")
+        only_purchases = {"supplier_ids", "status"} & self.model_fields_set
+        if only_purchases and self.kind != "purchases":
+            raise ValueError(f"{min(only_purchases)} : seuls les achats se filtrent ainsi.")
+        if self.location is not None and self.kind not in ("stock", "purchases"):
+            raise ValueError("location : seuls l'état du stock et les achats se font par lieu.")
+        if self.location == "all" and self.kind == "purchases":
+            raise ValueError("location : laissez vide pour les achats de tous les lieux.")
         if self.kind not in DATED_PDF_KINDS:
             if self.date_from is not None or self.date_to is not None:
                 raise ValueError("date_from : ce document n'a pas de période, il est à ce jour.")

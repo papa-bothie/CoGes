@@ -472,6 +472,8 @@ class SupplierDeliveryRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     debt_id: UUID
+    #: `LF-000001` (ADR 0161) ; `null` pour une dette saisie à la main.
+    delivery_no: str | None = None
     created_at: datetime
     total: Amount
     balance: Amount

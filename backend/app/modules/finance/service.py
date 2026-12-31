@@ -1360,9 +1360,12 @@ def create_debt(
     ctx: TenantContext,
     payload: DebtCreate,
     *,
+    delivery: bool = False,
     ip_address: str | None = None,
 ) -> Debt:
     """Ouvre une dette à la main : engagement fournisseur, ou créance hors vente.
+
+    `delivery` : la dette porte une livraison reçue, qui prend son numéro (ADR 0161).
 
     Le tiers est vérifié par sa façade — Customers et Suppliers sont **sous**
     Finance, elle a le droit de les interroger. La pièce d'origine facultative
@@ -1396,6 +1399,9 @@ def create_debt(
             customer_id=payload.customer_id,
             supplier_id=payload.supplier_id,
             expense_id=payload.expense_id,
+            delivery_no=(
+                codes.next_document_number(session, ctx, "supplier_delivery") if delivery else None
+            ),
             principal=payload.principal,
             amount_paid=Decimal("0"),
             due_date=payload.due_date,

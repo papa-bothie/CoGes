@@ -7,6 +7,7 @@ import { useId, useState } from "react";
 
 import { FieldError } from "@/components/field-error";
 import { StockSituation } from "@/components/inventory/stock-situation";
+import { PurchasesExport } from "@/components/purchases-export";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses, type Rubrique } from "@/components/kit/rubrique";
 import { SecondaryAction } from "@/components/kit/secondary-action";
@@ -42,10 +43,17 @@ export type StockChoice = NonNullable<
   operations["stock_pdf_api_v1_analytics_stock_pdf_get"]["parameters"]["query"]
 >;
 
+/** Ce que l'on choisit d'exporter des achats (ADR 0161), hors période ; vide : tout. */
+export type PurchaseChoice = Omit<
+  operations["purchases_pdf_api_v1_analytics_purchases_pdf_get"]["parameters"]["query"],
+  "from" | "to"
+>;
+
 async function downloadNow(
   kind: PdfKind,
   period: PdfPeriod | null,
   stock: StockChoice = {},
+  purchases: PurchaseChoice = {},
 ): Promise<void> {
   const options = { parseAs: "blob" as const };
   const result =
@@ -56,10 +64,15 @@ async function downloadNow(
         })
       : kind === "debts"
         ? await api.GET("/api/v1/analytics/debts/pdf", options)
-        : await api.GET("/api/v1/analytics/expenses/pdf", {
-            ...options,
-            params: { query: { from: period!.from, to: period!.to } },
-          });
+        : kind === "purchases"
+          ? await api.GET("/api/v1/analytics/purchases/pdf", {
+              ...options,
+              params: { query: { ...period!, ...purchases } },
+            })
+          : await api.GET("/api/v1/analytics/expenses/pdf", {
+              ...options,
+              params: { query: { from: period!.from, to: period!.to } },
+            });
   const { data, error, response } = result;
   if (!response.ok || !(data instanceof Blob)) throw toApiError(response.status, error);
   saveBlob(data, attachmentName(response.headers.get("Content-Disposition"), `${kind}.pdf`));
@@ -70,11 +83,18 @@ async function requestQueued(
   period: PdfPeriod | null,
   headers: Record<string, string>,
   { category_id, ...stock }: StockChoice = {},
+  { supplier_id, ...purchases }: PurchaseChoice = {},
 ): Promise<void> {
   const { error, response } = await api.POST("/api/v1/exports/pdf", {
     headers,
     body: period
-      ? { kind, date_from: period.from, date_to: period.to }
+      ? {
+          kind,
+          date_from: period.from,
+          date_to: period.to,
+          ...purchases,
+          ...(supplier_id ? { supplier_ids: supplier_id } : {}),
+        }
       : { kind, ...stock, ...(category_id ? { category_ids: category_id } : {}) },
   });
   if (!response.ok) throw toApiError(response.status, error);
@@ -91,6 +111,7 @@ export function PdfExport({
   kind,
   rubrique = "argent",
   stock,
+  purchases,
   disabled = false,
   period: fixed,
   periodLabel,
@@ -99,6 +120,8 @@ export function PdfExport({
   rubrique?: Rubrique;
   /** Les choix de la situation du stock (ADR 0149, 0160). */
   stock?: StockChoice;
+  /** Les choix de l'export des achats (ADR 0161). */
+  purchases?: PurchaseChoice;
   disabled?: boolean;
   /** La période de l'écran (« Entrées et sorties », ADR 0151) : pas de choix à refaire. */
   period?: PdfPeriod;
@@ -122,8 +145,8 @@ export function PdfExport({
   const run = useMutation({
     meta: { toastError: false },
     mutationFn: async ({ period, queue }: { period: PdfPeriod | null; queue: boolean }) => {
-      if (queue) await requestQueued(kind, period, idempotency.headers, stock);
-      else await downloadNow(kind, period, stock);
+      if (queue) await requestQueued(kind, period, idempotency.headers, stock, purchases);
+      else await downloadNow(kind, period, stock, purchases);
       return queue;
     },
     onSuccess: (queue) => {
@@ -285,6 +308,8 @@ export function AccountantExports({
             <span className="text-encre-2">{t.titles[kind]}</span>
             {kind === "stock" ? (
               <StockSituation />
+            ) : kind === "purchases" ? (
+              <PurchasesExport />
             ) : (
               <PdfExport
                 kind={kind}

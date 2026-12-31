@@ -1335,6 +1335,7 @@ def receive_delivery(
                 supplier_id=payload.supplier_id,
                 due_date=None if payload.payment_mode == "now" else payload.due_date,
             ),
+            delivery=True,
             ip_address=ip_address,
         )
     )
@@ -1390,6 +1391,7 @@ def receive_delivery(
         due_date=None if debt is None else debt.due_date,
         lines=lines,
         location_id=location.id,
+        delivery_no=None if debt is None else debt.delivery_no,
     )
 
 
@@ -1967,6 +1969,48 @@ def delivery_lines(
     for lines in result.values():
         lines.sort(key=lambda line: (-(line.qty * line.unit_cost), str(line.product_id)))
     return result
+
+
+class PurchaseEntry(NamedTuple):
+    """Une entrée d'achat au journal, telle que l'export des achats la lit (ADR 0161)."""
+
+    product_id: UUID
+    supplier_id: UUID | None
+    #: La livraison (sa dette) ; `None` hors livraison, ou si aucun prix n'était connu.
+    debt_id: UUID | None
+    location_id: UUID | None
+    occurred_at: datetime
+    qty: Decimal
+    #: `None` : prix d'achat à renseigner (ADR 0138).
+    unit_cost: Decimal | None
+    #: Annulée par son mouvement inverse.
+    cancelled: bool
+
+
+def count_purchase_entries(
+    session: Session, ctx: TenantContext, *, since: datetime, until: datetime
+) -> int:
+    """Nombre d'entrées d'achat de `since` à `until` inclus, annulées comprises."""
+    return InventoryMovementRepository(session, ctx).count_purchases(since, until)
+
+
+def purchase_entries(
+    session: Session, ctx: TenantContext, *, since: datetime, until: datetime
+) -> list[PurchaseEntry]:
+    """Entrées d'achat de `since` à `until` inclus, des plus anciennes aux plus récentes."""
+    return [
+        PurchaseEntry(
+            product_id=movement.product_id,
+            supplier_id=movement.supplier_id,
+            debt_id=movement.ref_id if movement.ref_type == DELIVERY_REF_TYPE else None,
+            location_id=movement.location_id,
+            occurred_at=movement.occurred_at,
+            qty=movement.qty_delta,
+            unit_cost=None if movement.cost_unknown else movement.unit_cost,
+            cancelled=cancelled,
+        )
+        for movement, cancelled in InventoryMovementRepository(session, ctx).purchases(since, until)
+    ]
 
 
 # ----------------------------------------------------- prix d'achat inconnu (ADR 0138)

@@ -501,6 +501,8 @@ class DeliveryRead(BaseModel):
     lines: list[DeliveryLineRead]
     #: Le lieu où la livraison est rangée (ADR 0148).
     location_id: UUID | None = None
+    #: `LF-000001` (ADR 0161) ; `null` sans dette, comme `debt_id`.
+    delivery_no: str | None = None
 
 
 class CostPendingRow(BaseModel):

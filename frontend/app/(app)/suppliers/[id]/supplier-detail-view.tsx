@@ -8,6 +8,7 @@ import { PaymentMethodIcon } from "@/components/kit/payment-method-icon";
 import { ErrorState } from "@/components/error-state";
 import { RUBRIQUE_CLASSES } from "@/components/kit/rubrique";
 import { HistoryTabs, PersonHeader, SheetTile } from "@/components/people/person-sheet";
+import { PurchasesExport } from "@/components/purchases-export";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
@@ -141,6 +142,11 @@ export function SupplierDetailView({ supplierId }: { supplierId: string }) {
             {t.statement}
           </Link>
         )}
+        <PurchasesExport
+          supplier={{ id: supplierId, name: data.name }}
+          className={cn(ACTION, "border-2 border-input bg-card text-foreground hover:bg-voile")}
+          iconClassName="size-[22px]"
+        />
       </div>
 
       {(money || canReadPayments) && (
@@ -215,7 +221,9 @@ function Deliveries({ supplierId, currency, timeZone }: { supplierId: string } &
                 {t.deliveryLine(shortNames(delivery.lines.map((line) => line.name)))}
               </span>
               <span className="block text-muted-foreground">
-                {historyDay(delivery.created_at, timeZone)}
+                {[delivery.delivery_no, historyDay(delivery.created_at, timeZone)]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </span>
             <span className="text-lg font-extrabold numeric">

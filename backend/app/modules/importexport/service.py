@@ -335,7 +335,7 @@ MEDIA_TYPES = {
 #: (`analytics_service.can_export_pdf`, ADR 0114).
 SPREADSHEET_PERMISSION = "importexport:export"
 SPREADSHEET_FORMATS = ("csv", "xlsx")
-PDF_KINDS = ("sales", "cash", "stock", "expenses", "debts")
+PDF_KINDS = ("sales", "cash", "stock", "expenses", "debts", "purchases")
 
 
 def visible_exports(ctx: TenantContext) -> list[tuple[str, tuple[str, ...]]]:
@@ -356,9 +356,9 @@ def _can_see(ctx: TenantContext, export: ExportFile) -> bool:
 
 
 def _sees_its_costs(ctx: TenantContext, export: ExportFile) -> bool:
-    """L'état du stock du gérant porte les coûts par article : jamais ouvert à un autre
-    (ADR 0137). Les autres documents n'en portent aucun."""
-    if export.kind != "stock":
+    """L'état du stock et les achats du gérant portent les coûts par article : jamais
+    ouverts à un autre (ADR 0137, 0161). Les autres documents n'en portent aucun."""
+    if export.kind not in ("stock", "purchases"):
         return True
     return costs.can_read_view(ctx, export.params.get("costs"))
 
@@ -445,6 +445,11 @@ def request_pdf_export(
         filters, shown = analytics_service.check_stock_filters(session, ctx, chosen)
         # Ce que le document montre des coûts, figé pour le worker (ADR 0137, 0160).
         filters["costs"] = shown
+    elif payload.kind == "purchases":
+        chosen = payload.model_dump(mode="json", include={"supplier_ids", "location", "status"})
+        filters, shown = analytics_service.check_purchase_filters(session, ctx, chosen)
+        filters["costs"] = shown
+        place = None
     repository = ExportFileRepository(session, ctx)
     if repository.pending_count(kind=payload.kind) >= MAX_PENDING_EXPORTS:
         raise TooManyPendingExportsError(details={"max_pending": MAX_PENDING_EXPORTS})
@@ -637,6 +642,7 @@ def _render_pdf(session: Session, ctx: TenantContext, export: ExportFile) -> Bui
             cost_view=str(export.params.get("costs", costs.NONE)),
             place=_place(export.params.get("location")),
             stock_filters=export.params if export.kind == "stock" else None,
+            purchase_filters=export.params if export.kind == "purchases" else None,
         )
     except (analytics_service.DocumentTooLongError, BusinessRuleError) as refused:
         # Un dépôt fermé depuis la demande : refus en clair, comme un document trop long.

@@ -37,6 +37,9 @@ describe("preparedTitle (ADR 0114)", () => {
     expect(
       preparedTitle("expenses", { date_from: "2026-09-01", date_to: "2026-09-30" }, null),
     ).toBe(f.expensesOf("septembre 2026"));
+    expect(
+      preparedTitle("purchases", { date_from: "2026-09-01", date_to: "2026-09-30" }, null),
+    ).toBe("Achats de septembre 2026");
     expect(preparedTitle("stock", {}, "Stock-2026-11-05-Boutique.pdf")).toBe(f.stock);
     expect(preparedTitle("debts", {}, null)).toBe(f.debts);
     expect(preparedTitle("sales", {}, "ventes.xlsx")).toBe("ventes.xlsx");

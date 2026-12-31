@@ -51,6 +51,7 @@ export function preparedTitle(
   const period = periodName(params.date_from, params.date_to);
   if (kind === "cash") return t.cashOf(period);
   if (kind === "expenses") return t.expensesOf(period);
+  if (kind === "purchases") return t.purchasesOf(period);
   return t.salesOf(period);
 }
 

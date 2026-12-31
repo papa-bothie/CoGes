@@ -2,7 +2,7 @@
  * Exports PDF pour le comptable (prompt 35, bloc X, ADR 0114) : la période choisie à
  * l'écran, en jours de l'entreprise, et les deux façons d'obtenir le document.
  *
- * - **immédiat** (état du stock, dépenses, dettes) : le PDF arrive dans la réponse ;
+ * - **immédiat** (état du stock, dépenses, dettes, achats) : le PDF arrive dans la réponse ;
  *   au-delà de 1 000 lignes, le serveur répond `report_too_large` et l'écran propose de
  *   le préparer par la file ;
  * - **en tâche de fond** (ventes, journal de caisse, potentiellement longs) : la demande est
@@ -10,7 +10,7 @@
  */
 import { addDays } from "@/lib/period";
 
-export type PdfKind = "sales" | "cash" | "stock" | "expenses" | "debts";
+export type PdfKind = "sales" | "cash" | "stock" | "expenses" | "debts" | "purchases";
 export type PdfPeriodChoice = "day" | "week" | "month" | "custom";
 
 /** 366 jours au plus, comme le serveur (`MAX_PERIOD_DAYS`). */
