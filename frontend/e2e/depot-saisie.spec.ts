@@ -202,10 +202,11 @@ test("les états du stock par lieu et l'historique des transferts se télécharg
   await withDepot(request);
   await login(page);
   await page.goto("/products");
-  const exports = page.getByRole("region", { name: "Pour votre comptable" });
+  await page.getByRole("button", { name: "Imprimer la situation du stock" }).click();
+  const exports = page.getByRole("dialog", { name: "Situation du stock" });
   const files: string[] = [];
   for (const place of ["En boutique", "Au dépôt", "Tout"]) {
-    await exports.getByRole("button", { name: place }).click();
+    await exports.getByRole("button", { name: place, exact: true }).click();
     const download = page.waitForEvent("download");
     await exports.getByRole("button", { name: "Exporter en PDF" }).click();
     files.push((await download).suggestedFilename());

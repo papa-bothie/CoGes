@@ -3179,6 +3179,21 @@ export const labels = {
     planLocked: "Disponible avec Business.",
   },
   /** L'inventaire physique (prompt 54, bloc I, ADR 0157). */
+  /** « Imprimer la situation du stock » (prompt 54, bloc S, ADR 0160). */
+  stockSituation: {
+    button: "Imprimer la situation du stock",
+    title: "Situation du stock",
+    hint: "Choisissez ce que vous voulez sur la feuille, puis PDF ou Excel.",
+    where: "Quel lieu ?",
+    what: "Quels articles ?",
+    inStock: "Seulement les articles en stock",
+    watch: "Seulement à surveiller",
+    watchHint: "Les articles épuisés et bientôt épuisés.",
+    values: "Prix d'achat et valeur du stock",
+    withValues: "Avec les valeurs",
+    withoutValues: "Sans les valeurs",
+    totalOnlyWhole: "La valeur totale s'imprime seulement avec tout le stock, sans autre choix.",
+  },
   stockCount: {
     title: "Inventaire",
     shortcut: "Inventaire",

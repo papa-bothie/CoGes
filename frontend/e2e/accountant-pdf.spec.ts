@@ -83,9 +83,10 @@ test("les ventes du mois en PDF, de l'écran Argent à Réglages → Fichiers", 
 test("l'état du stock se télécharge tout de suite", async ({ page }) => {
   await login(page);
   await page.goto("/products");
-  const section = page.getByRole("region", { name: "Pour votre comptable" });
+  await page.getByRole("button", { name: "Imprimer la situation du stock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Situation du stock" });
   const file = await pdfOf(page, () =>
-    section.getByRole("button", { name: "Exporter en PDF" }).click(),
+    dialog.getByRole("button", { name: "Exporter en PDF" }).click(),
   );
   expect(file.name).toMatch(/^Stock-\d{4}-\d{2}-\d{2}-.+\.pdf$/);
   expect(file.head).toBe("%PDF-");

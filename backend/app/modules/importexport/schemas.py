@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -101,9 +101,19 @@ class PdfExportCreate(BaseModel):
     date_to: date | None = None
     #: L'état du stock d'un lieu, ou des deux en colonnes (ADR 0149) ; stock seulement.
     location: StockPlace | None = None
+    #: Les choix de la situation du stock (ADR 0160) ; stock seulement.
+    category_ids: Annotated[list[UUID], Field(max_length=100)] | None = None
+    in_stock: bool | None = None
+    #: Épuisés et bientôt épuisés.
+    watch: bool | None = None
+    #: Avec ou sans les valeurs ; absent : ce que la personne a le droit de voir.
+    values: bool | None = None
 
     @model_validator(mode="after")
     def _check_period(self) -> PdfExportCreate:
+        only_stock = {"category_ids", "in_stock", "watch", "values"} & self.model_fields_set
+        if only_stock and self.kind != "stock":
+            raise ValueError(f"{min(only_stock)} : seul l'état du stock se filtre ainsi.")
         if self.location is not None and self.kind != "stock":
             raise ValueError("location : seul l'état du stock se fait par lieu.")
         if self.kind not in DATED_PDF_KINDS:

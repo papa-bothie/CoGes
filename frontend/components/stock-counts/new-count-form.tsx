@@ -1,22 +1,20 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 
 import { BackLink } from "@/components/back-link";
 import { FieldError } from "@/components/field-error";
+import { CategoryScope } from "@/components/inventory/category-scope";
 import { PlaceChip } from "@/components/inventory/place-tone";
-import { categoryRows } from "@/components/kit/category-filter";
 import { Chip } from "@/components/kit/chip";
-import { SearchList } from "@/components/kit/search-list";
 import { LockedFeatureCard } from "@/components/locked-feature";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
-import { useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
 import { labels } from "@/lib/labels";
 
@@ -33,13 +31,10 @@ export function NewCountForm() {
   const queryClient = useQueryClient();
   const allowed = useCanCountPlan();
   const places = useStockPlaces();
-  const categories = useCategories();
   const [place, setPlace] = useState<StockCount["place"]>("store");
-  const [scoped, setScoped] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[] | null>(null);
   const [printExpected, setPrintExpected] = useState(true);
   const [missing, setMissing] = useState(false);
-  const rows = useMemo(() => categoryRows(categories.data ?? []), [categories.data]);
   const hasDepot = places.hasReserve && places.canUseReserve;
 
   const open = useMutation({
@@ -49,7 +44,7 @@ export function NewCountForm() {
         api.POST("/api/v1/stock-counts", {
           body: {
             place: hasDepot ? place : "store",
-            category_ids: scoped ? chosen : [],
+            category_ids: categories ?? [],
             print_expected: printExpected,
           },
         }),
@@ -61,7 +56,7 @@ export function NewCountForm() {
   });
 
   const submit = () => {
-    if (scoped && chosen.length === 0) {
+    if (categories?.length === 0) {
       setMissing(true);
       return;
     }
@@ -119,59 +114,15 @@ export function NewCountForm() {
             </div>
           )}
 
-          <div className="flex flex-col gap-2.5">
-            <p id={`${id}-what`} className="text-libelle">
-              {f.what}
-            </p>
-            <div role="group" aria-labelledby={`${id}-what`} className="flex flex-wrap gap-2.5">
-              <Chip rubrique="stock" selected={!scoped} onClick={() => setScoped(false)}>
-                {f.all}
-              </Chip>
-              {rows.length > 0 && (
-                <Chip rubrique="stock" selected={scoped} onClick={() => setScoped(true)}>
-                  {f.some}
-                </Chip>
-              )}
-            </div>
-            {scoped && (
-              <>
-                {chosen.length > 0 && (
-                  <ul className="flex flex-wrap gap-2">
-                    {rows
-                      .filter((row) => chosen.includes(row.category.id))
-                      .map((row) => (
-                        <li key={row.category.id}>
-                          <Chip
-                            rubrique="stock"
-                            selected
-                            aria-label={f.remove(row.path)}
-                            onClick={() =>
-                              setChosen((now) => now.filter((key) => key !== row.category.id))
-                            }
-                          >
-                            {row.path}
-                            <X className="size-4" aria-hidden />
-                          </Chip>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-                <SearchList
-                  inline
-                  label={f.pick}
-                  items={rows.filter((row) => !chosen.includes(row.category.id))}
-                  itemKey={(row) => row.category.id}
-                  itemText={(row) => row.path}
-                  renderItem={(row) => row.path}
-                  onSelect={(row) => {
-                    setMissing(false);
-                    setChosen((now) => [...now, row.category.id]);
-                  }}
-                />
-                <FieldError message={missing ? f.noCategory : undefined} />
-              </>
-            )}
-          </div>
+          <CategoryScope
+            label={f.what}
+            value={categories}
+            onChange={(next) => {
+              setMissing(false);
+              setCategories(next);
+            }}
+            error={missing ? f.noCategory : undefined}
+          />
 
           <label className="flex min-h-12 items-start gap-3">
             <input

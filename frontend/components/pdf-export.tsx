@@ -6,11 +6,10 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { FieldError } from "@/components/field-error";
+import { StockSituation } from "@/components/inventory/stock-situation";
 import { Chip } from "@/components/kit/chip";
 import { fieldClasses, type Rubrique } from "@/components/kit/rubrique";
 import { SecondaryAction } from "@/components/kit/secondary-action";
-import { DownloadButton, saveResponse } from "@/components/spreadsheet-export";
-import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useCompanyLocale, useMe } from "@/hooks/use-me";
 import { usePermission } from "@/hooks/use-permission";
 import { PDF_EXPORTS } from "@/lib/access";
@@ -30,6 +29,7 @@ import {
   type PdfPeriodChoice,
 } from "@/lib/pdf-export";
 import { todayIn } from "@/lib/period";
+import type { operations } from "@/types/api";
 
 const t = labels.pdfExport;
 const CHOICES: readonly PdfPeriodChoice[] = ["day", "week", "month", "custom"];
@@ -37,17 +37,22 @@ const CHOICES: readonly PdfPeriodChoice[] = ["day", "week", "month", "custom"];
 /** Le lieu d'un état du stock (prompt 49 F3, ADR 0149) ; absent sans dépôt. */
 export type StockPlace = "store" | "reserve" | "all";
 
+/** Ce que l'on choisit d'imprimer de l'état du stock (ADR 0160) ; vide : tout. */
+export type StockChoice = NonNullable<
+  operations["stock_pdf_api_v1_analytics_stock_pdf_get"]["parameters"]["query"]
+>;
+
 async function downloadNow(
   kind: PdfKind,
   period: PdfPeriod | null,
-  location?: StockPlace,
+  stock: StockChoice = {},
 ): Promise<void> {
   const options = { parseAs: "blob" as const };
   const result =
     kind === "stock"
       ? await api.GET("/api/v1/analytics/stock/pdf", {
           ...options,
-          params: { query: location ? { location } : {} },
+          params: { query: stock },
         })
       : kind === "debts"
         ? await api.GET("/api/v1/analytics/debts/pdf", options)
@@ -64,13 +69,13 @@ async function requestQueued(
   kind: PdfKind,
   period: PdfPeriod | null,
   headers: Record<string, string>,
-  location?: StockPlace,
+  { category_id, ...stock }: StockChoice = {},
 ): Promise<void> {
   const { error, response } = await api.POST("/api/v1/exports/pdf", {
     headers,
     body: period
       ? { kind, date_from: period.from, date_to: period.to }
-      : { kind, ...(location ? { location } : {}) },
+      : { kind, ...stock, ...(category_id ? { category_ids: category_id } : {}) },
   });
   if (!response.ok) throw toApiError(response.status, error);
 }
@@ -85,14 +90,16 @@ async function requestQueued(
 export function PdfExport({
   kind,
   rubrique = "argent",
-  location,
+  stock,
+  disabled = false,
   period: fixed,
   periodLabel,
 }: {
   kind: PdfKind;
   rubrique?: Rubrique;
-  /** L'état du stock d'un lieu (ADR 0149). */
-  location?: StockPlace;
+  /** Les choix de la situation du stock (ADR 0149, 0160). */
+  stock?: StockChoice;
+  disabled?: boolean;
   /** La période de l'écran (« Entrées et sorties », ADR 0151) : pas de choix à refaire. */
   period?: PdfPeriod;
   periodLabel?: string;
@@ -115,8 +122,8 @@ export function PdfExport({
   const run = useMutation({
     meta: { toastError: false },
     mutationFn: async ({ period, queue }: { period: PdfPeriod | null; queue: boolean }) => {
-      if (queue) await requestQueued(kind, period, idempotency.headers, location);
-      else await downloadNow(kind, period, location);
+      if (queue) await requestQueued(kind, period, idempotency.headers, stock);
+      else await downloadNow(kind, period, stock);
       return queue;
     },
     onSuccess: (queue) => {
@@ -166,7 +173,10 @@ export function PdfExport({
     return (
       <div className="flex flex-col gap-1.5">
         {fixed && periodLabel && <span className="text-encre-2">{t.forPeriod(periodLabel)}</span>}
-        <SecondaryAction onClick={() => submit(fixed ? viaQueue : false)} disabled={run.isPending}>
+        <SecondaryAction
+          onClick={() => submit(fixed ? viaQueue : false)}
+          disabled={disabled || run.isPending}
+        >
           {run.isPending && !viaQueue ? (
             <Loader2 className="size-5 animate-spin" aria-hidden />
           ) : (
@@ -270,82 +280,22 @@ export function AccountantExports({
     <section aria-label={t.section} className="flex flex-col gap-3 border-t border-filet pt-4">
       <h2 className="text-titre-carte">{t.section}</h2>
       <div className="flex flex-wrap items-start gap-4">
-        {visible.map((kind) =>
-          kind === "stock" ? (
-            <StockExports key={kind} rubrique={rubrique} />
-          ) : (
-            <div key={kind} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
-              <span className="text-encre-2">{t.titles[kind]}</span>
+        {visible.map((kind) => (
+          <div key={kind} className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
+            <span className="text-encre-2">{t.titles[kind]}</span>
+            {kind === "stock" ? (
+              <StockSituation />
+            ) : (
               <PdfExport
                 kind={kind}
                 rubrique={rubrique}
                 period={period}
                 periodLabel={periodLabel}
               />
-            </div>
-          ),
-        )}
+            )}
+          </div>
+        ))}
       </div>
     </section>
-  );
-}
-
-const STOCK_PLACES: readonly StockPlace[] = ["all", "store", "reserve"];
-
-/**
- * « État du stock à ce jour » (ADR 0114, 0149) : en PDF et en Excel. Avec un dépôt, on
- * choisit d'abord le lieu : la boutique, le dépôt, ou les deux en colonnes.
- */
-export function StockExports({
-  rubrique = "stock",
-  place,
-  title = t.titles.stock,
-}: {
-  rubrique?: Rubrique;
-  /** Un lieu imposé (la page Dépôt) : pas de choix. */
-  place?: StockPlace;
-  title?: string;
-}) {
-  const places = useStockPlaces();
-  const id = useId();
-  const [chosen, setChosen] = useState<StockPlace>("all");
-  const location = place ?? (places.hasReserve ? chosen : undefined);
-  return (
-    <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-2.5">
-      <span id={`${id}-titre`} className="text-encre-2">
-        {title}
-      </span>
-      {place === undefined && places.hasReserve && (
-        <div role="group" aria-labelledby={`${id}-titre`} className="flex flex-wrap gap-2">
-          {STOCK_PLACES.map((value) => (
-            <Chip
-              key={value}
-              rubrique={rubrique}
-              selected={chosen === value}
-              aria-pressed={chosen === value}
-              onClick={() => setChosen(value)}
-            >
-              {t.places[value]}
-            </Chip>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap items-start gap-2.5">
-        <PdfExport key={location ?? "none"} kind="stock" rubrique={rubrique} location={location} />
-        <DownloadButton
-          download={async () =>
-            saveResponse(
-              await api.GET("/api/v1/analytics/stock/xlsx", {
-                parseAs: "blob",
-                params: { query: location ? { location } : {} },
-              }),
-              "stock.xlsx",
-            )
-          }
-        >
-          {t.excel}
-        </DownloadButton>
-      </div>
-    </div>
   );
 }

@@ -12,7 +12,7 @@ import { Chip } from "@/components/kit/chip";
 import { ProductSquare } from "@/components/kit/list-row";
 import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
-import { StockExports } from "@/components/pdf-export";
+import { StockSituation } from "@/components/inventory/stock-situation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { Can, usePermission } from "@/hooks/use-permission";
@@ -298,7 +298,10 @@ function DepotExports() {
       className="flex flex-col gap-5 border-t border-filet pt-4"
     >
       <h2 className="text-titre-carte">{labels.pdfExport.section}</h2>
-      <StockExports place="reserve" title={labels.pdfExport.depotStock} />
+      <div className="flex flex-col gap-2.5">
+        <span className="text-encre-2">{labels.pdfExport.depotStock}</span>
+        <StockSituation place="reserve" />
+      </div>
       <TransfersExport />
     </section>
   );

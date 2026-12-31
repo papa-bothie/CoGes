@@ -1723,6 +1723,7 @@ def pdf_report(
     period_to: date | None = None,
     cost_view: str | None = None,
     place: str | None = None,
+    stock_filters: dict[str, Any] | None = None,
 ) -> tuple[str, bytes]:
     """Façade des exports PDF pour Import/Export (file d'exports) : (nom, octets).
 
@@ -1737,6 +1738,7 @@ def pdf_report(
         period_to=period_to,
         cost_view=cost_view,
         place=reports.stock_place(place),
+        filters=reports.StockFilters.from_params(stock_filters or {}),
     )
     return report.filename, report.content
 
@@ -1746,6 +1748,20 @@ def check_stock_place(session: Session, ctx: TenantContext, place: str | None) -
     from app.modules.analytics import reports
 
     return reports.check_stock_place(session, ctx, reports.stock_place(place))
+
+
+def check_stock_filters(
+    session: Session, ctx: TenantContext, chosen: dict[str, Any]
+) -> tuple[dict[str, object], str]:
+    """Les choix d'un état du stock pour la file (ADR 0160) : vérifiés, et ce que le
+    document montrera des coûts. 403 pour des valeurs réservées, 404 pour une catégorie
+    inconnue ou d'une autre boutique."""
+    from app.modules.analytics import reports
+
+    filters = reports.StockFilters.from_params(chosen)
+    shown = reports.stock_cost_view(ctx, filters)
+    reports.check_categories(session, ctx, filters)
+    return filters.params(), shown
 
 
 def can_export_pdf(ctx: TenantContext, kind: str) -> bool:

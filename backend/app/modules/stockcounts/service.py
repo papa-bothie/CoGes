@@ -370,7 +370,11 @@ def list_lines(
     lines, totals = _line_reads(session, ctx, count)
     words = fold_text(search).split() if search else []
     codes = set(scanned_code_candidates(search) or ()) if search else set()
-    category_ids = None if category_id is None else _with_children(session, ctx, [category_id])
+    category_ids = (
+        None
+        if category_id is None
+        else categories_service.with_descendants(session, ctx, [category_id])
+    )
 
     def kept(line: StockCountLineRead) -> bool:
         if show == "gap" and not line.gap:
@@ -438,18 +442,6 @@ def list_entries(
 # ------------------------------------------------------------------- ouvrir
 
 
-def _with_children(session: Session, ctx: TenantContext, chosen: Sequence[UUID]) -> set[UUID]:
-    """Des catégories et leurs sous-catégories (le chemin commence par celui du parent)."""
-    paths = categories_service.paths_by_id(session, ctx)
-    kept: set[UUID] = set()
-    for category_id in chosen:
-        if category_id not in paths:
-            raise NotFoundError("Catégorie introuvable.", details={"category_id": str(category_id)})
-        prefix = paths[category_id] + categories_service.PATH_SEPARATOR
-        kept |= {category_id} | {key for key, path in paths.items() if path.startswith(prefix)}
-    return kept
-
-
 def open_count(
     session: Session,
     ctx: TenantContext,
@@ -468,7 +460,11 @@ def open_count(
             raise inventory_service.LocationUnavailableError("Votre dépôt n'est pas activé.")
         inventory_service.assert_place_usable(session, reserve)
         reserve_id = reserve.id
-    scope = _with_children(session, ctx, payload.category_ids) if payload.category_ids else set()
+    scope = (
+        categories_service.with_descendants(session, ctx, payload.category_ids)
+        if payload.category_ids
+        else set()
+    )
     products = [
         product
         for product in products_service.active_summaries(session, ctx).values()

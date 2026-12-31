@@ -85,8 +85,9 @@ sa couleur) et le « Seuil en boutique » (facultatif, réglé dans « Modifier 
 
 ## Rapports, import et nouvel article (F3, ADR 0149)
 
-- **Stock → Pour votre comptable** : avec un dépôt, choisir « Tout », « En boutique » ou
-  « Au dépôt », puis « Exporter en PDF » ou « Exporter en Excel ». Le titre et le nom du
+- **Stock → Imprimer la situation du stock** (ADR 0160) : avec un dépôt, choisir « Tout »,
+  « En boutique » ou « Au dépôt », puis les catégories, l'état et les valeurs, et enfin
+  « Exporter en PDF » ou « Exporter en Excel ». Le titre et le nom du
   fichier disent le lieu (`Stock-boutique-…`, `Stock-depot-…`, `Stock-boutique-et-depot-…`).
   Les totaux sont ceux de l'écran ; le comptable ne voit ni coût moyen ni valeur par article.
 - **Page Dépôt → Pour votre comptable** : le dépôt seul, et l'« Historique des transferts »

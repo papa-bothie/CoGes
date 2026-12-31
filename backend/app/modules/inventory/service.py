@@ -21,7 +21,7 @@ nommées, écrire l'audit critique des ajustements manuels, et poser l'événeme
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, NamedTuple
@@ -529,29 +529,25 @@ def _in_place(view: _PlaceView | None, location: str) -> bool:
     return view is not None and view.reserve_qty > 0
 
 
-def get_stock(
+type _Places = tuple[dict[UUID, Decimal], dict[UUID, Decimal]] | None
+
+
+def _select_stock(
     session: Session,
     ctx: TenantContext,
     *,
-    page: int,
-    page_size: int,
     product_ids: Sequence[UUID] | None = None,
     status: str | None = None,
-    category_id: UUID | None = None,
+    category_ids: Collection[UUID] | None = None,
+    in_stock: bool = False,
     search: str | None = None,
     location: str | None = None,
-    sort: str = "status",
-) -> tuple[list[StockLine], int]:
-    """Stock valorisé, joint aux fiches produit, filtré et trié (ADR 0012, ADR 0071).
+) -> tuple[list[tuple[_StockRow, ProductSummary, str]], _Places]:
+    """Les articles retenus par des filtres, avec leur état ; et les quantités par lieu.
 
-    Inventory (bande C) lit Products (bande B) **par sa façade**, jamais par son modèle.
-    Épuisés d'abord, puis bientôt épuisés, puis les autres, par nom : c'est ce que le
-    gérant cherche. `product_ids` restreint la liste à un lot d'articles (saisie d'une
-    vente, ADR 0050) ; `status`, `category_id` et `search` sont les puces et la
-    recherche de l'écran Stock. Chaque ligne donne son prix de vente et son niveau, le
-    stock rapporté au plus haut des 90 derniers jours.
+    Une seule règle pour la liste (`get_stock`) et ses totaux (`stock_totals`). `in_stock`
+    ne garde que ce qui a une quantité, dans le lieu s'il y en a un.
     """
-    stock_repository = ProductStockRepository(session, ctx)
     rows, summaries = _stock_rows(session, ctx, product_ids)
     matching = None if not search else products_service.ids_matching(session, ctx, search)
     # « Magasin » ou « Réserve » : la vue du lieu (ADR 0148, amendement du 17 décembre).
@@ -581,11 +577,119 @@ def get_stock(
                 continue
         elif status is not None and state != status:
             continue
-        if category_id is not None and summary.category_id != category_id:
+        if category_ids is not None and summary.category_id not in category_ids:
+            continue
+        if in_stock and _qty_at(row, view, location) <= 0:
             continue
         if matching is not None and row.product_id not in matching:
             continue
         selected.append((row, summary, state))
+    return selected, places
+
+
+def _qty_at(row: _StockRow, view: _PlaceView | None, location: str | None) -> Decimal:
+    """La quantité de la vue : celle du lieu, sinon tout l'article."""
+    if location is None or view is None:
+        return row.qty_on_hand
+    return view.store_qty if location == STORE else view.reserve_qty
+
+
+class StockTotals(NamedTuple):
+    """Ce que valent des articles retenus par des filtres (ADR 0160)."""
+
+    #: Même règle que l'écran (`stock_summary`), égale à lui sans filtre.
+    value: Decimal
+    #: Valeur au centime par catégorie (`None` : sans catégorie), avant tout arrondi de lieu.
+    by_category: dict[UUID | None, Decimal]
+    #: Articles en stock sans prix d'achat : jamais comptés à 0 F (ADR 0138).
+    incomplete_count: int
+
+
+def stock_totals(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    status: str | None = None,
+    category_ids: Collection[UUID] | None = None,
+    in_stock: bool = False,
+    location: str | None = None,
+) -> StockTotals:
+    """Les totaux des articles que `get_stock` liste avec les mêmes filtres."""
+    selected, places = _select_stock(
+        session,
+        ctx,
+        status=status,
+        category_ids=category_ids,
+        in_stock=in_stock,
+        location=location,
+    )
+    total = reserve = Decimal("0")
+    by_category: dict[UUID | None, Decimal] = {}
+    incomplete = 0
+    for row, summary, _ in selected:
+        view = _place_view(places, row.product_id, summary)
+        if row.cost_pending:
+            incomplete += _qty_at(row, view, location) > 0
+            continue
+        at_reserve = _reserve_value(row, view)
+        total += row.stock_value
+        reserve += at_reserve
+        here = (
+            row.stock_value
+            if location is None
+            else row.stock_value - at_reserve
+            if location == STORE
+            else at_reserve
+        )
+        by_category[summary.category_id] = by_category.get(summary.category_id, 0) + here
+    total = money.amount(total)
+    store_value, reserve_value = split_value(total, reserve)
+    value = total if location is None else store_value if location == STORE else reserve_value
+    if status is None and category_ids is None and not in_stock:
+        # Sans filtre, le chiffre de l'écran : son arrondi de lieu dépend de tout le stock,
+        # pas seulement des articles que ce lieu contient.
+        value = stock_summary(session, ctx, location=location).stock_value or Decimal("0")
+    return StockTotals(value, by_category, incomplete)
+
+
+def get_stock(
+    session: Session,
+    ctx: TenantContext,
+    *,
+    page: int,
+    page_size: int,
+    product_ids: Sequence[UUID] | None = None,
+    status: str | None = None,
+    category_id: UUID | None = None,
+    category_ids: Collection[UUID] | None = None,
+    in_stock: bool = False,
+    search: str | None = None,
+    location: str | None = None,
+    sort: str = "status",
+) -> tuple[list[StockLine], int]:
+    """Stock valorisé, joint aux fiches produit, filtré et trié (ADR 0012, ADR 0071).
+
+    Inventory (bande C) lit Products (bande B) **par sa façade**, jamais par son modèle.
+    Épuisés d'abord, puis bientôt épuisés, puis les autres, par nom : c'est ce que le
+    gérant cherche. `product_ids` restreint la liste à un lot d'articles (saisie d'une
+    vente, ADR 0050) ; `status`, `category_id` et `search` sont les puces et la
+    recherche de l'écran Stock ; `category_ids` et `in_stock`, les choix de la situation à
+    imprimer (ADR 0160). Chaque ligne donne son prix de vente et son niveau, le
+    stock rapporté au plus haut des 90 derniers jours.
+    """
+    stock_repository = ProductStockRepository(session, ctx)
+    if category_id is not None:
+        category_ids = {category_id}
+    selected, places = _select_stock(
+        session,
+        ctx,
+        product_ids=product_ids,
+        status=status,
+        category_ids=category_ids,
+        in_stock=in_stock,
+        search=search,
+        location=location,
+    )
     # Une recherche met d'abord le nom exact, puis ceux qui commencent par le terme
     # (ADR 0050) : parmi trente « Riz … », « Riz brisé 25 kg » tapé en entier vient en tête.
     wanted = fold_text(search or "")
@@ -608,10 +712,7 @@ def get_stock(
     )
 
     def quantity(row: _StockRow, summary: ProductSummary) -> Decimal:
-        view = None if location is None else _place_view(places, row.product_id, summary)
-        if view is None:
-            return row.qty_on_hand
-        return view.store_qty if location == STORE else view.reserve_qty
+        return _qty_at(row, _place_view(places, row.product_id, summary), location)
 
     if sort == "qty":
         # Par quantité, la plus grande d'abord (la quantité du lieu dans sa vue).

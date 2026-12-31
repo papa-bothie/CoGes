@@ -34,6 +34,7 @@ import { Can, usePermission } from "@/hooks/use-permission";
 import { useStockPlaces } from "@/hooks/use-stock-places";
 import { useSearchText } from "@/hooks/use-search-text";
 import { useTableParams } from "@/hooks/use-table-params";
+import { PDF_EXPORTS } from "@/lib/access";
 import { api, unwrap } from "@/lib/api/client";
 import { useCategories } from "@/lib/api/queries/categories";
 import { queryKeys } from "@/lib/api/queries/keys";
@@ -45,7 +46,7 @@ import { hasFeature } from "@/lib/offres";
 import { productHints } from "@/lib/product-hint";
 import { qtyWithUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
-import { AccountantExports } from "@/components/pdf-export";
+import { StockSituation } from "@/components/inventory/stock-situation";
 
 type StockLine = Schemas["StockLine"];
 
@@ -114,6 +115,7 @@ export function ProductsListView() {
   const canCount = usePermission("inventory:count");
   const isManager = usePermission("company:update");
   const canSeeCosts = usePermission("costs:read");
+  const canPrint = usePermission(PDF_EXPORTS.stock);
   // Avec un dépôt, l'écran Stock est la boutique (prompt 49, point 7) : tous les articles,
   // la quantité en boutique en grand, état et puces lus sur la boutique.
   const atStore = places.hasReserve;
@@ -433,7 +435,7 @@ export function ProductsListView() {
         </section>
       )}
 
-      {shortcuts.length > 0 && (
+      {(shortcuts.length > 0 || canPrint) && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
           {shortcuts.map(({ href, icon: Icon, label, ...rest }) => (
             <Link key={href} href={href} className={SHORTCUT}>
@@ -442,6 +444,10 @@ export function ProductsListView() {
               {"locked" in rest && rest.locked && <BusinessBadge />}
             </Link>
           ))}
+          <StockSituation
+            className={cn(SHORTCUT, "text-left")}
+            iconClassName="size-[30px] shrink-0 text-stock"
+          />
         </div>
       )}
 
@@ -562,7 +568,6 @@ export function ProductsListView() {
           </SecondaryLink>
         </Can>
       </div>
-      <AccountantExports kinds={["stock"]} rubrique="stock" />
     </div>
   );
 }
