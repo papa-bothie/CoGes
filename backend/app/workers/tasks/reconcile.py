@@ -16,6 +16,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.core.database import get_analytics_session_factory
 from app.core.tenancy import TenantContext, tenant_transaction
@@ -27,6 +28,7 @@ from app.workers.beat import (
     CHECK_REVENUE,
     ENSURE_PARTITIONS,
     NIGHTLY_FACTS_WINDOW_DAYS,
+    PARTITION_MONTHS_AHEAD,
     PURGE_IDEMPOTENCY,
     REBUILD_RECENT_FACTS,
     REBUILD_STOCK,
@@ -44,9 +46,6 @@ logger = logging.getLogger(__name__)
 #: l'écart attendu est **nul**. La tolérance existe pour ne pas alerter sur un
 #: arrondi, pas pour absorber une erreur de construction.
 REVENUE_TOLERANCE = Decimal("0.01")
-
-#: Mois de partitions d'audit garantis d'avance, en plus du mois courant (ADR 0077).
-PARTITION_MONTHS_AHEAD = 3
 
 _PURGE_IDEMPOTENCY_KEYS = text("SELECT purge_expired_idempotency_keys() AS purged")
 _ENSURE_PARTITION = text("SELECT ensure_audit_partition(CAST(:day AS date))")
@@ -171,6 +170,10 @@ def ensure_audit_partitions() -> str:
     tâche ne tourne plus (ADR 0077) ; `ensure_audit_partition` est idempotente, la
     relancer ne crée rien de plus.
 
+    **Une transaction par mois** (ADR 0159) : PostgreSQL refuse de créer la partition d'un
+    mois dont la partition par défaut contient déjà une ligne. Ce mois-là ne doit pas
+    empêcher les suivants. La tâche échoue quand même à la fin, pour que l'alerte parte.
+
     Renvoie le dernier mois garanti.
     """
     first = datetime.now(UTC).date().replace(day=1)
@@ -179,9 +182,18 @@ def ensure_audit_partitions() -> str:
         # Le premier jour du mois suivant, atteint en passant par la fin du mois.
         months.append((months[-1] + timedelta(days=32)).replace(day=1))
     ctx = TenantContext.bootstrap(UUID(int=0))
-    with tenant_transaction(ctx) as session:
-        for month in months:
-            session.execute(_ENSURE_PARTITION, {"day": month})
+    failure: DBAPIError | None = None
+    for month in months:
+        try:
+            with tenant_transaction(ctx) as session:
+                session.execute(_ENSURE_PARTITION, {"day": month})
+        except DBAPIError as exc:
+            logger.warning(
+                "Partition d'audit impossible à créer", extra={"month": month.isoformat()}
+            )
+            failure = failure or exc
+    if failure is not None:
+        raise failure
     logger.info("Partitions d'audit garanties", extra={"until": months[-1].isoformat()})
     return months[-1].isoformat()
 

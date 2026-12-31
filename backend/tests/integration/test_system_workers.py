@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -24,7 +24,7 @@ from app.core.tenancy import TenantContext, tenant_transaction
 from app.main import app
 from app.modules.platform import service as platform_service
 from app.modules.system.router import get_ops_now
-from app.workers.beat import JOB_FRESHNESS, ML_TRAIN, REBUILD_STOCK
+from app.workers.beat import JOB_FRESHNESS, ML_TRAIN, PARTITION_MONTHS_AHEAD, REBUILD_STOCK
 from tests.conftest import DemoCompany, login_token
 from tests.integration.ops_harness import OPS_TOKEN, add_run, clear_job_runs, ops_settings
 from tests.integration.platform_harness import create_platform_account, platform_login
@@ -45,6 +45,22 @@ def _use_settings(monkeypatch: pytest.MonkeyPatch, **update: Any) -> None:
     monkeypatch.setattr("app.modules.system.service.get_settings", lambda: settings)
 
 
+def _partition(months_ahead: int) -> tuple[date, str]:
+    month = datetime.now(UTC).date().replace(day=1)
+    for _ in range(months_ahead):
+        month = (month + timedelta(days=32)).replace(day=1)
+    return month, f"audit_logs_{month:%Y}m{month:%m}"
+
+
+def _ensure_partitions(owner_engine: Engine) -> None:
+    """Ce que la tâche de 01 h 00 garantit : le mois courant et les trois suivants."""
+    with owner_engine.begin() as connection:
+        for ahead in range(PARTITION_MONTHS_AHEAD + 1):
+            connection.execute(
+                text("SELECT ensure_audit_partition(:month)"), {"month": _partition(ahead)[0]}
+            )
+
+
 @pytest.fixture
 def healthy(
     api_client: TestClient,
@@ -61,6 +77,7 @@ def healthy(
     for job in JOB_FRESHNESS:
         add_run(owner_engine, job)
     bury_dead_letters(owner_engine)
+    _ensure_partitions(owner_engine)
     yield api_client
     clear_job_runs(owner_engine)
 
@@ -234,6 +251,29 @@ def test_company_failure_is_503_without_naming_the_company(
     assert job["companies_failed"] == 1
     assert str(tenant_a.company_id) not in response.text
     assert tenant_a.slug.upper() not in response.text.upper()
+
+
+def test_missing_audit_partition_is_503(healthy: TestClient, owner_engine: Engine) -> None:
+    """Un mois d'avance en moins : le bilan nomme le mois, pour les deux rôles qui le lisent."""
+    month, name = _partition(2)
+    with owner_engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE {name}"))
+    try:
+        response = healthy.get(URL, headers=AUTH)
+        assert response.status_code == 503
+        assert response.json()["problems"] == [f"audit_partition_missing:{month:%Y-%m}"]
+    finally:
+        _ensure_partitions(owner_engine)
+
+
+def test_the_third_month_ahead_is_not_required(healthy: TestClient, owner_engine: Engine) -> None:
+    """Le 1er du mois avant 01 h 00, le troisième mois n'est pas encore créé : pas d'alerte."""
+    with owner_engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE {_partition(3)[1]}"))
+    try:
+        assert healthy.get(URL, headers=AUTH).status_code == 200
+    finally:
+        _ensure_partitions(owner_engine)
 
 
 def test_without_token_is_401(healthy: TestClient) -> None:

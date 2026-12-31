@@ -270,13 +270,28 @@ ailleurs, il avertit seulement.
 
 **Urgence : immédiat** en production (le worker ne démarre pas).
 
-## Partitions d'audit
+## `audit_partition_missing:<AAAA-MM>` ou `audit_default_not_empty`
 
 **Ce que ça veut dire.** `reconcile.ensure_audit_partitions` garantit le mois courant et
-les trois suivants. Si elle échoue trois mois de suite, l'audit tombe dans
-`audit_logs_default` : rien ne casse (ADR 0008), mais la partition par défaut grossit.
+les trois suivants. Le bilan s'alarme dès qu'un mois manque parmi le mois courant et les
+**deux** suivants (ADR 0159). Si le mois courant manque, l'audit tombe dans
+`audit_logs_default` : rien ne casse (ADR 0008), aucune vente n'est refusée, aucune trace
+n'est perdue. Mais PostgreSQL refuse ensuite de créer la partition d'un mois dont la
+partition par défaut contient une ligne (SQLSTATE 23514) : `audit_default_not_empty` dit que
+**relancer la tâche ne suffit plus**.
 
-**Réparer.** Relancer la tâche ; vérifier en `coges_owner` :
-`SELECT relname FROM pg_class WHERE relname LIKE 'audit_logs_2%' ORDER BY 1;`.
+**Réparer.**
 
-**Urgence : peut attendre** (trois mois d'avance).
+1. `audit_partition_missing` seul : relancer la tâche, puis relire le bilan.
+   `dc exec worker celery -A app.workers.celery_app call reconcile.ensure_audit_partitions`
+2. Avec `audit_default_not_empty`, ou si la tâche échoue avec le SQLSTATE 23514 : sortir les
+   lignes de la partition par défaut, hors des heures d'ouverture (l'audit, donc les ventes,
+   attend quelques instants), depuis le poste qui détient `NEON_OWNER_DSN` (jamais le VPS) :
+   `psql "$NEON_OWNER_DSN" -v ON_ERROR_STOP=1 -f deploy/sql/move_audit_default_rows.sql`.
+   Le script crée les partitions qui manquent et déplace tout en une transaction, ou ne
+   change rien. Relancer ensuite la tâche (point 1).
+3. Vérifier en `coges_owner` :
+   `SELECT relname FROM pg_class WHERE relname LIKE 'audit_logs_2%' ORDER BY 1;`.
+
+**Urgence : peut attendre** quand seul un mois à venir manque ; **dans la semaine** avec
+`audit_default_not_empty`, car le déplacement s'allonge avec le nombre de lignes.

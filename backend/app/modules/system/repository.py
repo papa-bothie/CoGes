@@ -70,14 +70,30 @@ _DEAD_LETTERS = text(
     "SELECT id, event_type, occurred_at, attempts, total FROM outbox_dead_letters(:limit, :offset)"
 )
 
+#: Le catalogue seulement, sans une ligne d'audit : les partitions rattachées, et si la
+#: partition par défaut a déjà reçu quelque chose (sa taille). Un `count(*)` rendrait
+#: toujours zéro ici, la RLS masquant les lignes de toutes les entreprises.
+_AUDIT_PARTITIONS = text(
+    """
+    SELECT child.relname,
+           child.relname = 'audit_logs_default' AND pg_relation_size(child.oid) > 0 AS in_default
+      FROM pg_catalog.pg_inherits link
+      JOIN pg_catalog.pg_class child      ON child.oid = link.inhrelid
+      JOIN pg_catalog.pg_class parent     ON parent.oid = link.inhparent
+      JOIN pg_catalog.pg_namespace schema ON schema.oid = parent.relnamespace
+     WHERE schema.nspname = 'public' AND parent.relname = 'audit_logs'
+    """
+)
+
 
 class PlatformHealthRepository:
     """Lectures de plate-forme, sans entreprise (ADR 0077).
 
-    Des fonctions `SECURITY DEFINER` seulement : `coges_app` n'a aucun droit sur
-    `job_runs` et ne voit `business_events` que sous RLS ; `coges_app_platform` n'a
-    aucun droit sur l'une ni l'autre. Aucun identifiant d'entreprise ne revient.
-    L'historique et le rebut ne s'exécutent que sous `coges_app_platform` (ADR 0090).
+    Des fonctions `SECURITY DEFINER`, et le catalogue pour les partitions :
+    `coges_app` n'a aucun droit sur `job_runs` et ne voit `business_events` que sous RLS ;
+    `coges_app_platform` n'a aucun droit sur l'une ni l'autre. Aucun identifiant
+    d'entreprise ne revient. L'historique et le rebut ne s'exécutent que sous
+    `coges_app_platform` (ADR 0090).
     """
 
     def __init__(self, session: Session) -> None:
@@ -94,6 +110,11 @@ class PlatformHealthRepository:
     def job_runs_latest(self, *, stale_seconds: int) -> list[dict[str, object]]:
         rows = self.session.execute(_JOB_RUNS_LATEST, {"stale_seconds": stale_seconds}).all()
         return [dict(row._mapping) for row in rows]
+
+    def audit_partitions(self) -> tuple[frozenset[str], bool]:
+        """Noms des partitions d'`audit_logs`, et si celle par défaut a servi."""
+        rows = self.session.execute(_AUDIT_PARTITIONS).all()
+        return frozenset(row.relname for row in rows), any(row.in_default for row in rows)
 
     def job_runs_history(
         self, *, job: str | None, status: str | None, stale_seconds: int, limit: int, offset: int
