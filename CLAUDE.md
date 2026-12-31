@@ -143,6 +143,7 @@ CoGes est un **logiciel de gestion pour PME ouest-africaines** (pas un ERP), cen
 **Tests**
 - Dossiers `backend/tests/{unit,integration,tenancy,architecture}`.
 - Les tests d'intégrité portent le numéro du modèle dans leur nom : `test_t06_negative_stock_on_sale`.
+- Jamais un vrai service extérieur : réglages vidés par `tests/external_services.py`, un faux explicite par test (ADR 0158).
 - **Registres imposés par la CI** (ADR 0086), à compléter à chaque ajout :
   - route d'écriture → `tests/integration/commit_failure_registry.py` ;
   - lecture sans paramètre → `READ_ROUTES` (`tests/tenancy/test_list_routes_cross_tenant.py`) ;
@@ -151,6 +152,7 @@ CoGes est un **logiciel de gestion pour PME ouest-africaines** (pas un ERP), cen
   - table sans RLS → `TABLES_WITHOUT_RLS` ;
   - clé Redis → suivre `test_redis_keys_isolation.py` ;
   - champ de coût → `tests/architecture/test_cost_fields_registry.py` ;
+  - secret ajouté à `Settings` → `tests/external_services.py` ;
   - route liée à une offre → `tests/architecture/test_plan_feature_routes.py`.
 
 **Frontend**

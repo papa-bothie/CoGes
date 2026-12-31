@@ -167,3 +167,4 @@
 Points ouverts connus, à trancher dans leur phase : voir `docs/architecture/README.md` (P1-P8).
 P1 à P6 et P8 sont tranchés (ADR 0002, 0005, 0005, 0027, 0015, 0019, 0043 puis 0091) ; reste **P7**
 (signalé, hors V1 technique).
+| 0158 | 2026-12-31 | **Les tests n'appellent jamais un vrai service extérieur** : `tests/external_services.py` impose des réglages vides (Cloudinary, SMTP, VAPID, Sentry, pings, Access) quel que soit le `.env` ; un test échoue s'il lit une vraie clé ou sort du poste ; tout secret ajouté à `Settings` se classe |
