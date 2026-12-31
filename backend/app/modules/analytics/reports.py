@@ -8,10 +8,11 @@ page vit dans `documents.py`.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal, TypedDict
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core import clock, costs
 from app.core.display import PAYMENT_METHODS
-from app.core.errors import BusinessRuleError, ValidationFailedError
+from app.core.errors import BusinessRuleError, PermissionDeniedError, ValidationFailedError
 from app.core.tenancy import NIL_USER_ID, TenantContext
 from app.modules.analytics.schemas import CashJournalLine, CashLineKind
 from app.modules.analytics.service import (
@@ -29,6 +30,7 @@ from app.modules.analytics.service import (
     _method_rank,
     journal_lines,
 )
+from app.modules.categories import service as categories_service
 from app.modules.companies import service as companies_service
 from app.modules.customers import service as customers_service
 from app.modules.expenses import service as expenses_service
@@ -335,9 +337,97 @@ STOCK_PLACE_TITLES: dict[str, str] = {
 }
 
 
+#: Catégories choisies au plus pour un document, comme pour un inventaire.
+MAX_CATEGORIES = 100
+
+
+@dataclass(frozen=True, slots=True)
+class StockFilters:
+    """Ce que l'on choisit d'imprimer (ADR 0160) ; vide : tout le stock, comme avant."""
+
+    #: Chaque catégorie emporte ses sous-catégories.
+    category_ids: tuple[UUID, ...] = ()
+    in_stock: bool = False
+    #: Épuisés et bientôt épuisés : le filtre `watch` de l'écran Stock.
+    watch: bool = False
+    #: « Avec » ou « Sans les valeurs » ; `None` : ce que la personne a le droit de voir.
+    values: bool | None = None
+
+    @property
+    def narrowed(self) -> bool:
+        return bool(self.category_ids) or self.in_stock or self.watch
+
+    def params(self) -> dict[str, object]:
+        """Pour la file d'exports et l'audit : seulement ce qui est choisi."""
+        chosen: dict[str, object] = {}
+        if self.category_ids:
+            chosen["category_ids"] = [str(key) for key in self.category_ids]
+        if self.in_stock:
+            chosen["in_stock"] = True
+        if self.watch:
+            chosen["watch"] = True
+        if self.values is not None:
+            chosen["values"] = self.values
+        return chosen
+
+    @classmethod
+    def from_params(cls, params: dict[str, Any]) -> StockFilters:
+        return cls(
+            category_ids=tuple(UUID(key) for key in params.get("category_ids") or ()),
+            in_stock=bool(params.get("in_stock", False)),
+            watch=bool(params.get("watch", False)),
+            values=params.get("values"),
+        )
+
+
+def stock_cost_view(ctx: TenantContext, filters: StockFilters) -> str:
+    """Ce que ce document montre des coûts, pour cette personne (ADR 0137, 0160).
+
+    Demander les valeurs sans voir les prix d'achat : 403. Qui ne voit que le total
+    général le perd dès qu'un filtre réduit la liste : filtrée jusqu'à un seul article,
+    elle donnerait son prix d'achat.
+    """
+    if filters.values and not costs.can_see_costs(ctx):
+        raise PermissionDeniedError(details={"required_permission": costs.COSTS_READ})
+    if filters.values is False:
+        return costs.NONE
+    shown = costs.view(ctx)
+    return costs.NONE if shown == costs.TOTAL and filters.narrowed else shown
+
+
+def apportion(total: Decimal, exact: Sequence[Decimal]) -> list[Decimal]:
+    """Partage `total` entre des parts connues au centime, dont la somme peut s'en écarter
+    d'un arrondi de lieu (`split_value`, ADR 0155).
+
+    Toutes les parts sont des francs entiers, sauf la plus grande, qui porte les centimes :
+    la somme est exacte, et le reste une fois chaque part arrondie au franc sur le papier.
+    """
+    if not exact:
+        return []
+    shares = [Decimal(int(value)) for value in exact]
+    rest = total - sum(shares, ZERO)
+    by_fraction = sorted(range(len(exact)), key=lambda i: exact[i] - shares[i], reverse=True)
+    for index in by_fraction[: max(int(rest), 0)]:
+        shares[index] += 1
+    largest = max(range(len(exact)), key=lambda i: shares[i])
+    shares[largest] += total - sum(shares, ZERO)
+    return shares
+
+
+@dataclass(frozen=True, slots=True)
+class StockGroup:
+    """Une catégorie de l'état : ses articles, et sa valeur au gérant seul."""
+
+    name: str
+    count: int
+    value: Decimal | None
+
+
 @dataclass(frozen=True, slots=True)
 class StockReportLine:
     name: str
+    #: Chemin de la catégorie (« Boissons > Eau ») : deux sous-catégories de même nom, sous
+    #: deux parents, restent deux groupes.
     category: str
     qty: Decimal
     unit: str
@@ -348,6 +438,8 @@ class StockReportLine:
     #: Colonnes « En boutique » et « Au dépôt » de l'état « Tout » (ADR 0149).
     store_qty: Decimal | None = None
     reserve_qty: Decimal | None = None
+    #: En stock sans prix d'achat : ni coût ni valeur, jamais 0 F (ADR 0138).
+    cost_pending: bool = False
 
 
 @dataclass
@@ -360,6 +452,12 @@ class StockReport:
     detailed: bool = True
     #: Le lieu choisi, écrit dans l'en-tête ; `None` sans dépôt (ADR 0149).
     place: StockPlace | None = None
+    #: Une par catégorie, dans l'ordre des lignes ; la somme des valeurs est `total_value`.
+    groups: list[StockGroup] = field(default_factory=list)
+    #: Les choix en mots, sous le titre (ADR 0160) ; vide sans choix.
+    choices: list[str] = field(default_factory=list)
+    #: Articles sans prix d'achat, hors de la valeur ; 0 quand aucune valeur n'est montrée.
+    incomplete_count: int = 0
 
 
 class DepotNotActiveError(BusinessRuleError):
@@ -401,8 +499,14 @@ def _kind_qty(line: StockLine, kind: str) -> Decimal:
     return sum((place.qty_on_hand for place in line.locations if place.kind == kind), Decimal("0"))
 
 
-def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> StockReportLine:
-    name, category = line.name, line.category_name or "Sans catégorie"
+NO_CATEGORY = "Sans catégorie"
+
+
+def _report_line(
+    line: StockLine, place: StockPlace | None, detailed: bool, paths: dict[UUID, str]
+) -> StockReportLine:
+    name = line.name
+    category = NO_CATEGORY if line.category_id is None else paths.get(line.category_id, NO_CATEGORY)
     if place in ("store", "reserve"):
         qty = line.place_qty if line.place_qty is not None else Decimal("0")
         return StockReportLine(
@@ -413,6 +517,7 @@ def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> S
             avg_cost=line.avg_cost if detailed else None,
             value=_place_value(line, place) if detailed else None,
             tracked=line.is_stock_tracked,
+            cost_pending=line.cost_pending,
         )
     return StockReportLine(
         name=name,
@@ -424,7 +529,50 @@ def _report_line(line: StockLine, place: StockPlace | None, detailed: bool) -> S
         tracked=line.is_stock_tracked,
         store_qty=_kind_qty(line, "store") if place == "all" else None,
         reserve_qty=_kind_qty(line, "reserve") if place == "all" else None,
+        cost_pending=line.cost_pending,
     )
+
+
+NO_FILTERS = StockFilters()
+
+
+class StockQuery(TypedDict):
+    """Les filtres tels que la façade du Stock les prend, liste et totaux."""
+
+    status: str | None
+    category_ids: set[UUID] | None
+    in_stock: bool
+    location: str | None
+
+
+def _stock_query(
+    session: Session, ctx: TenantContext, filters: StockFilters, location: str | None
+) -> StockQuery:
+    return {
+        "status": "watch" if filters.watch else None,
+        "category_ids": check_categories(session, ctx, filters) if filters.category_ids else None,
+        "in_stock": filters.in_stock,
+        "location": location,
+    }
+
+
+def check_categories(session: Session, ctx: TenantContext, filters: StockFilters) -> set[UUID]:
+    """Les catégories choisies et leurs sous-catégories ; une inconnue : 404."""
+    return categories_service.with_descendants(session, ctx, filters.category_ids)
+
+
+def _choices(filters: StockFilters, paths: dict[UUID, str]) -> list[str]:
+    said: list[str] = []
+    if filters.category_ids:
+        names = sorted({paths[key] for key in filters.category_ids}, key=str.casefold)
+        said.append(f"{'Catégories' if len(names) > 1 else 'Catégorie'} : {', '.join(names)}")
+    if filters.in_stock:
+        said.append("Seulement les articles en stock")
+    if filters.watch:
+        said.append("Seulement à surveiller (épuisés et bientôt épuisés)")
+    if filters.values is False:
+        said.append("Sans les valeurs")
+    return said
 
 
 def stock_report(
@@ -433,37 +581,63 @@ def stock_report(
     *,
     cost_view: str | None = None,
     place: StockPlace | None = None,
+    filters: StockFilters = NO_FILTERS,
 ) -> StockReport:
     """État du stock **à l'instant** : l'historique ne garde pas le CMP après chaque
     mouvement, une date passée demanderait de rejouer tout le journal (ADR 0114).
 
     `place` (ADR 0149) : la boutique ou le dépôt seuls (quantité du lieu, valeur du lieu
     au coût moyen de l'article), ou « all » (colonnes En boutique, Au dépôt, Total).
+    `filters` (ADR 0160) : les articles choisis, avec ou sans les valeurs.
     """
     place = check_stock_place(session, ctx, place)
     head = masthead(session, ctx)
     # Le worker passe la vue décidée à la demande : il ne consulte aucun droit (ADR 0114).
-    shown = cost_view if cost_view is not None else costs.view(ctx)
+    shown = cost_view if cost_view is not None else stock_cost_view(ctx, filters)
     detailed = shown == costs.ARTICLE
     location = place if place in ("store", "reserve") else None
+    wanted = _stock_query(session, ctx, filters, location)
+    paths = categories_service.paths_by_id(session, ctx)
     lines: list[StockReportLine] = []
     page = 1
     while True:
         items, total = inventory_service.get_stock(
-            session, ctx, page=page, page_size=_PAGE, location=location
+            session, ctx, page=page, page_size=_PAGE, **wanted
         )
-        lines += [_report_line(item, place, detailed) for item in items]
+        lines += [_report_line(item, place, detailed, paths) for item in items]
         if page * _PAGE >= total:
             break
         page += 1
-    lines.sort(key=lambda line: (line.category.casefold(), line.name.casefold()))
-    summary = inventory_service.stock_summary(session, ctx, location=location)
+    # « Sans catégorie » en dernier ; ailleurs, l'ordre des mots.
+    lines.sort(
+        key=lambda line: (
+            line.category == NO_CATEGORY,
+            line.category.casefold(),
+            line.category,
+            line.name.casefold(),
+        )
+    )
+    counts: dict[str, int] = {}
+    for line in lines:
+        counts[line.category] = counts.get(line.category, 0) + 1
+    totals = inventory_service.stock_totals(session, ctx, **wanted)
+    exact = dict.fromkeys(counts, ZERO)
+    for category_id, value in totals.by_category.items():
+        name = NO_CATEGORY if category_id is None else paths.get(category_id, NO_CATEGORY)
+        exact[name] = exact.get(name, ZERO) + value
+    shares = dict(zip(exact, apportion(totals.value, list(exact.values())), strict=True))
     return StockReport(
         masthead=head,
         lines=lines,
-        total_value=summary.stock_value if shown != costs.NONE else None,
+        total_value=totals.value if shown != costs.NONE else None,
         detailed=detailed,
         place=place,
+        groups=[
+            StockGroup(name, count, shares[name] if detailed else None)
+            for name, count in counts.items()
+        ],
+        choices=_choices(filters, paths),
+        incomplete_count=totals.incomplete_count if shown != costs.NONE else 0,
     )
 
 
@@ -740,11 +914,13 @@ def immediate_rows(
     period_from: date | None = None,
     period_to: date | None = None,
     place: StockPlace | None = None,
+    filters: StockFilters = NO_FILTERS,
 ) -> int:
     """Lignes que mettrait en page un document immédiat, comptées sans tout lire."""
     if kind == "stock":
         location = place if place in ("store", "reserve") else None
-        return inventory_service.get_stock(session, ctx, page=1, page_size=1, location=location)[1]
+        wanted = _stock_query(session, ctx, filters, location)
+        return inventory_service.get_stock(session, ctx, page=1, page_size=1, **wanted)[1]
     if kind == "expenses" and period_from is not None and period_to is not None:
         return expenses_service.list_expenses(
             session, ctx, page=1, page_size=1, period_from=period_from, period_to=period_to
@@ -772,6 +948,7 @@ def pdf_report(
     immediate: bool = False,
     cost_view: str | None = None,
     place: StockPlace | None = None,
+    filters: StockFilters = NO_FILTERS,
 ) -> PdfReport:
     """Le PDF d'un rapport : les chiffres de l'écran, mis en page (`documents.py`).
 
@@ -782,11 +959,20 @@ def pdf_report(
 
     if kind == "stock":
         place = check_stock_place(session, ctx, place)
+        if cost_view is None:
+            # Le refus d'abord : ni compte ni « trop long » pour qui demande un coût réservé.
+            cost_view = stock_cost_view(ctx, filters)
     if immediate:
         if kind == "expenses":
             period_from, period_to = _period_of(period_from, period_to)
         rows = immediate_rows(
-            session, ctx, kind, period_from=period_from, period_to=period_to, place=place
+            session,
+            ctx,
+            kind,
+            period_from=period_from,
+            period_to=period_to,
+            place=place,
+            filters=filters,
         )
         if rows > MAX_IMMEDIATE_LINES:
             raise ReportTooLargeError(
@@ -794,7 +980,7 @@ def pdf_report(
             )
 
     if kind == "stock":
-        stock = stock_report(session, ctx, cost_view=cost_view, place=place)
+        stock = stock_report(session, ctx, cost_view=cost_view, place=place, filters=filters)
         return PdfReport(
             documents.filename(kind, stock.masthead, place=stock.place),
             documents.render_stock(stock),

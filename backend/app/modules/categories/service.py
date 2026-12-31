@@ -150,6 +150,21 @@ def paths_by_id(session: Session, ctx: TenantContext) -> dict[UUID, str]:
     return paths
 
 
+def with_descendants(session: Session, ctx: TenantContext, chosen: Sequence[UUID]) -> set[UUID]:
+    """Des catégories et leurs sous-catégories (le chemin commence par celui du parent).
+
+    Une catégorie inconnue, supprimée ou d'une autre entreprise : 404.
+    """
+    paths = paths_by_id(session, ctx)
+    kept: set[UUID] = set()
+    for category_id in chosen:
+        if category_id not in paths:
+            raise NotFoundError("Catégorie introuvable.", details={"category_id": str(category_id)})
+        prefix = paths[category_id] + PATH_SEPARATOR
+        kept |= {category_id} | {key for key, path in paths.items() if path.startswith(prefix)}
+    return kept
+
+
 # ------------------------------------------------------------------- écritures
 
 

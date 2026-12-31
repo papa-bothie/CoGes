@@ -8757,7 +8757,7 @@
           "analytics"
         ],
         "summary": "Stock Pdf",
-        "description": "État du stock à l'instant, en PDF (ADR 0114).\n\n`location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes\nEn boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux\nautres 409 `depot_not_active`.",
+        "description": "État du stock à l'instant, en PDF (ADR 0114), un total par catégorie.\n\n`location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes\nEn boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux\nautres 409 `depot_not_active`.\n\nLes choix de la situation à imprimer (ADR 0160) : `category_id` (se répète, avec les\nsous-catégories), `in_stock`, `watch` (épuisés et bientôt épuisés), `values=false`\n(sans les valeurs). `values=true` demande `costs:read`, sinon 403. Qui ne voit que la\nvaleur totale ne l'a pas sur une liste filtrée.",
         "operationId": "stock_pdf_api_v1_analytics_stock_pdf_get",
         "parameters": [
           {
@@ -8774,6 +8774,63 @@
                 }
               ],
               "title": "Location"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "in_stock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "In Stock"
+            }
+          },
+          {
+            "name": "watch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Watch"
+            }
+          },
+          {
+            "name": "values",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Values"
             }
           }
         ],
@@ -8803,7 +8860,7 @@
           "analytics"
         ],
         "summary": "Stock Xlsx",
-        "description": "État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits.",
+        "description": "État du stock à l'instant, en Excel : mêmes choix, mêmes chiffres et mêmes droits que\nle PDF (ADR 0149, 0160) ; les totaux par catégorie sur une seconde feuille.",
         "operationId": "stock_xlsx_api_v1_analytics_stock_xlsx_get",
         "parameters": [
           {
@@ -8820,6 +8877,63 @@
                 }
               ],
               "title": "Location"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "maxItems": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "in_stock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "In Stock"
+            }
+          },
+          {
+            "name": "watch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Watch"
+            }
+          },
+          {
+            "name": "values",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Values"
             }
           }
         ],
@@ -22410,6 +22524,55 @@
                 "type": "null"
               }
             ]
+          },
+          "category_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Ids"
+          },
+          "in_stock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Stock"
+          },
+          "watch": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
           }
         },
         "additionalProperties": false,

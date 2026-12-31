@@ -27,7 +27,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 #: Signature d'une archive ZIP : un .xlsx en est une.
 _XLSX_MAGIC = b"PK\x03\x04"
@@ -278,6 +278,16 @@ def write_csv(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> bytes:
     return ("﻿" + buffer.getvalue()).encode("utf-8")
 
 
+class Sheet(NamedTuple):
+    title: str
+    headers: Sequence[str]
+    rows: Iterable[Sequence[Any]]
+    widths: Sequence[float] = ()
+    #: Rangs (à partir de 0) des colonnes masquées, comme l'identifiant de ligne d'une
+    #: feuille de comptage.
+    hidden: Sequence[int] = ()
+
+
 def write_xlsx(
     headers: Sequence[str],
     rows: Iterable[Sequence[Any]],
@@ -286,27 +296,24 @@ def write_xlsx(
     widths: Sequence[float] = (),
     hidden: Sequence[int] = (),
 ) -> bytes:
-    """Classeur à une feuille ; les montants restent des nombres (Decimal), pas du texte.
+    """Classeur à une feuille (`write_workbook`)."""
+    return write_workbook([Sheet(title, headers, rows, widths, hidden)])
+
+
+def write_workbook(sheets: Iterable[Sheet]) -> bytes:
+    """Classeur d'une ou plusieurs feuilles ; les montants restent des nombres (Decimal).
 
     Tout texte est une cellule de type chaîne : openpyxl ferait sinon d'un `=…` une
     formule. Le style « quotePrefix » garde en texte une cellule `=…`, `+…`, `-…`
     même après une modification dans Excel, sans apostrophe visible.
-
-    `hidden` : rangs (à partir de 0) des colonnes masquées, comme l'identifiant de ligne
-    d'une feuille de comptage.
     """
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.cell import WriteOnlyCell  # noqa: PLC0415
     from openpyxl.utils import get_column_letter  # noqa: PLC0415
 
     workbook = Workbook(write_only=True)
-    sheet = workbook.create_sheet(title=title[:31])
-    for index, width in enumerate(widths, start=1):
-        sheet.column_dimensions[get_column_letter(index)].width = width
-    for index in hidden:
-        sheet.column_dimensions[get_column_letter(index + 1)].hidden = True
 
-    def cell(value: Any) -> Any:
+    def cell(sheet: Any, value: Any) -> Any:
         if isinstance(value, bool):
             value = "oui" if value else "non"
         if not isinstance(value, str):
@@ -317,9 +324,14 @@ def write_xlsx(
             text_cell.quotePrefix = True
         return text_cell
 
-    sheet.append([cell(header) for header in headers])
-    for row in rows:
-        sheet.append([cell(value) for value in row])
+    for wanted in sheets:
+        sheet = workbook.create_sheet(title=wanted.title[:31])
+        for index, width in enumerate(wanted.widths, start=1):
+            sheet.column_dimensions[get_column_letter(index)].width = width
+        for index in wanted.hidden:
+            sheet.column_dimensions[get_column_letter(index + 1)].hidden = True
+        for row in (wanted.headers, *wanted.rows):
+            sheet.append([cell(sheet, value) for value in row])
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()

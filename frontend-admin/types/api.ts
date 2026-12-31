@@ -2842,11 +2842,16 @@ export interface paths {
     };
     /**
      * Stock Pdf
-     * @description État du stock à l'instant, en PDF (ADR 0114).
+     * @description État du stock à l'instant, en PDF (ADR 0114), un total par catégorie.
      *
      *     `location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes
      *     En boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux
      *     autres 409 `depot_not_active`.
+     *
+     *     Les choix de la situation à imprimer (ADR 0160) : `category_id` (se répète, avec les
+     *     sous-catégories), `in_stock`, `watch` (épuisés et bientôt épuisés), `values=false`
+     *     (sans les valeurs). `values=true` demande `costs:read`, sinon 403. Qui ne voit que la
+     *     valeur totale ne l'a pas sur une liste filtrée.
      */
     get: operations["stock_pdf_api_v1_analytics_stock_pdf_get"];
     put?: never;
@@ -2866,7 +2871,8 @@ export interface paths {
     };
     /**
      * Stock Xlsx
-     * @description État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits.
+     * @description État du stock à l'instant, en Excel : mêmes choix, mêmes chiffres et mêmes droits que
+     *     le PDF (ADR 0149, 0160) ; les totaux par catégorie sur une seconde feuille.
      */
     get: operations["stock_xlsx_api_v1_analytics_stock_xlsx_get"];
     put?: never;
@@ -7942,6 +7948,14 @@ export interface components {
       /** Date To */
       date_to?: string | null;
       location?: components["schemas"]["StockPlace"] | null;
+      /** Category Ids */
+      category_ids?: string[] | null;
+      /** In Stock */
+      in_stock?: boolean | null;
+      /** Watch */
+      watch?: boolean | null;
+      /** Values */
+      values?: boolean | null;
     };
     /** @enum {string} */
     PdfExportKind: "sales" | "cash" | "stock" | "expenses" | "debts";
@@ -17022,6 +17036,10 @@ export interface operations {
     parameters: {
       query?: {
         location?: components["schemas"]["StockPlace"] | null;
+        category_id?: string[] | null;
+        in_stock?: boolean;
+        watch?: boolean;
+        values?: boolean | null;
       };
       header?: never;
       path?: never;
@@ -17053,6 +17071,10 @@ export interface operations {
     parameters: {
       query?: {
         location?: components["schemas"]["StockPlace"] | null;
+        category_id?: string[] | null;
+        in_stock?: boolean;
+        watch?: boolean;
+        values?: boolean | null;
       };
       header?: never;
       path?: never;

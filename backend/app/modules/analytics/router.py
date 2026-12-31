@@ -554,6 +554,7 @@ def _pdf(
     kind: str,
     *,
     place: reports.StockPlace | None = None,
+    filters: reports.StockFilters = reports.NO_FILTERS,
     **period: date | None,
 ) -> Response:
     """Le PDF dans le corps, `no-store`, et l'export tracé (audit secondaire, ADR 0041)."""
@@ -565,13 +566,19 @@ def _pdf(
         period_from=period.get("period_from"),
         period_to=period.get("period_to"),
         place=place,
+        filters=filters,
     )
-    _audit(tenant, request, kind, "pdf", place)
+    _audit(tenant, request, kind, "pdf", place, filters)
     return _download(report.filename, report.content, "application/pdf")
 
 
 def _audit(
-    tenant: TenantSession, request: Request, kind: str, fmt: str, place: str | None = None
+    tenant: TenantSession,
+    request: Request,
+    kind: str,
+    fmt: str,
+    place: str | None = None,
+    filters: reports.StockFilters = reports.NO_FILTERS,
 ) -> None:
     """L'export tracé après coup par le worker (audit secondaire, ADR 0041)."""
     queue.enqueue(
@@ -582,7 +589,12 @@ def _audit(
         action="export",
         entity_table="export_files",
         entity_id=None,
-        diff={"kind": kind, "format": fmt, **({"location": place} if place else {})},
+        diff={
+            "kind": kind,
+            "format": fmt,
+            **({"location": place} if place else {}),
+            **filters.params(),
+        },
         ip_address=client_ip(request),
     )
 
@@ -611,37 +623,60 @@ _XLSX: dict[int | str, dict[str, object]] = {
 }
 
 
+def _stock_filters(
+    category_id: Annotated[list[UUID] | None, Query(max_length=reports.MAX_CATEGORIES)] = None,
+    in_stock: Annotated[bool, Query()] = False,
+    watch: Annotated[bool, Query()] = False,
+    values: Annotated[bool | None, Query()] = None,
+) -> reports.StockFilters:
+    """Les choix de la situation du stock (ADR 0160), communs au PDF et à l'Excel."""
+    return reports.StockFilters(
+        category_ids=tuple(category_id or ()), in_stock=in_stock, watch=watch, values=values
+    )
+
+
 @router.get("/stock/pdf", response_class=Response, responses=_PDF)
 def stock_pdf(
     request: Request,
     tenant: Annotated[TenantSession, Depends(require_permissions(*reports.PDF_RIGHTS["stock"]))],
+    filters: Annotated[reports.StockFilters, Depends(_stock_filters)],
     location: Annotated[reports.StockPlace | None, Query()] = None,
 ) -> Response:
-    """État du stock à l'instant, en PDF (ADR 0114).
+    """État du stock à l'instant, en PDF (ADR 0114), un total par catégorie.
 
     `location` (ADR 0149) : `store` (en boutique), `reserve` (au dépôt) ou `all` (colonnes
     En boutique, Au dépôt, Total). Sans dépôt : `store` rend l'état d'avant, les deux
     autres 409 `depot_not_active`.
+
+    Les choix de la situation à imprimer (ADR 0160) : `category_id` (se répète, avec les
+    sous-catégories), `in_stock`, `watch` (épuisés et bientôt épuisés), `values=false`
+    (sans les valeurs). `values=true` demande `costs:read`, sinon 403. Qui ne voit que la
+    valeur totale ne l'a pas sur une liste filtrée.
     """
-    return _pdf(tenant, request, "stock", place=location)
+    return _pdf(tenant, request, "stock", place=location, filters=filters)
 
 
 @router.get("/stock/xlsx", response_class=Response, responses=_XLSX)
 def stock_xlsx(
     request: Request,
     tenant: Annotated[TenantSession, Depends(require_permissions(*reports.PDF_RIGHTS["stock"]))],
+    filters: Annotated[reports.StockFilters, Depends(_stock_filters)],
     location: Annotated[reports.StockPlace | None, Query()] = None,
 ) -> Response:
-    """État du stock à l'instant, en Excel : les colonnes du PDF (ADR 0149), mêmes droits."""
+    """État du stock à l'instant, en Excel : mêmes choix, mêmes chiffres et mêmes droits que
+    le PDF (ADR 0149, 0160) ; les totaux par catégorie sur une seconde feuille."""
     place = reports.check_stock_place(tenant.session, tenant.ctx, location)
-    rows = reports.immediate_rows(tenant.session, tenant.ctx, "stock", place=place)
+    cost_view = reports.stock_cost_view(tenant.ctx, filters)
+    rows = reports.immediate_rows(tenant.session, tenant.ctx, "stock", place=place, filters=filters)
     if rows > spreadsheets.MAX_ROWS:
         raise spreadsheets.SpreadsheetTooLargeError(
             details={"rows": rows, "limit": spreadsheets.MAX_ROWS}
         )
-    report = reports.stock_report(tenant.session, tenant.ctx, place=place)
+    report = reports.stock_report(
+        tenant.session, tenant.ctx, cost_view=cost_view, place=place, filters=filters
+    )
     content = spreadsheets.stock_xlsx(report)
-    _audit(tenant, request, "stock", "xlsx", report.place)
+    _audit(tenant, request, "stock", "xlsx", report.place, filters)
     return _download(
         documents.filename("stock", report.masthead, place=report.place, ext="xlsx"),
         content,

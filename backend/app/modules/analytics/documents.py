@@ -7,8 +7,9 @@ porte le même en-tête (logo, boutique, adresse, NINEA, titre, période, « Éd
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from decimal import Decimal
+from itertools import islice
 from typing import Any
 
 from reportlab.lib.units import mm
@@ -20,6 +21,7 @@ from app.core.display import PAYMENT_METHODS, amount, dmy, qty_with_unit
 from app.modules.analytics.reports import (
     AGING_BUCKETS,
     STOCK_PLACE_TITLES,
+    ZERO,
     CashReport,
     DebtsReport,
     ExpensesReport,
@@ -125,12 +127,14 @@ def _table(
     total: Sequence[str] | None = None,
     padding: float = 3,
     boxed_from: int | None = None,
+    groups: Collection[int] = (),
 ) -> list[Flowable]:
     """Tableau à en-tête répété ; colonnes numériques alignées à droite ; ligne de total.
 
     Découpé en tableaux de `TABLE_CHUNK` lignes au plus, collés l'un à l'autre : même
     rendu, en-tête en tête de chaque page, total sous le dernier paquet seulement.
     `padding` et `boxed_from` laissent des cases où écrire à la main (feuille de comptage).
+    `groups` : rangs des lignes qui titrent un groupe, en gras sur fond.
     """
     cell = pdf.style("x-cell", size=CELL_SIZE)
     cell_right = pdf.style("x-cell-right", size=CELL_SIZE, align="right")
@@ -161,7 +165,12 @@ def _table(
     chunks = [rows[start : start + TABLE_CHUNK] for start in range(0, len(rows), TABLE_CHUNK)]
     tables: list[Flowable] = []
     for index, chunk in enumerate(chunks or [rows]):
-        data = [heading] + [body(row) for row in chunk]
+        first = index * TABLE_CHUNK
+        titles = [rank for rank in range(len(chunk)) if first + rank in groups]
+        data = [heading] + [
+            line(row, bold, bold_right) if rank in titles else body(row)
+            for rank, row in enumerate(chunk)
+        ]
         styles: list[tuple[Any, ...]] = [
             ("FONT", (0, 1), (-1, -1), pdf.SANS, CELL_SIZE, CELL_SIZE * 1.3),
             ("TEXTCOLOR", (0, 1), (-1, -1), pdf.INK),
@@ -173,6 +182,10 @@ def _table(
             ("TOPPADDING", (0, 0), (-1, -1), padding),
             ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
         ]
+        styles += [("BACKGROUND", (0, rank + 1), (-1, rank + 1), pdf.HEAD_FILL) for rank in titles]
+        # Un titre de groupe ne reste jamais seul au pied d'une page.
+        last = len(chunk)
+        styles += [("NOSPLIT", (0, r + 1), (-1, min(r + 2, last))) for r in titles]
         if boxed_from is not None:
             styles.append(("LINEBEFORE", (boxed_from, 0), (-1, -1), 0.4, pdf.RULE))
             styles.append(("LINEAFTER", (-1, 0), (-1, -1), 0.4, pdf.RULE))
@@ -386,91 +399,80 @@ def _qty(line: StockReportLine, qty: Decimal | None) -> str:
     return qty_with_unit(qty if qty is not None else Decimal("0"), line.unit)
 
 
+def _articles(count: int) -> str:
+    return f"{count} article{'s' if count > 1 else ''}"
+
+
 def render_stock(report: StockReport) -> bytes:
+    """Une seule table, rangée par catégorie : chaque catégorie titre ses articles avec
+    leur nombre et, au gérant, leur valeur ; le total général ferme la table (ADR 0160)."""
     cur = report.masthead.currency
     title = STOCK_PLACE_TITLES.get(report.place or "", "État du stock")
     story: list[Flowable] = []
+    if report.choices:
+        chosen = pdf.style("x-choices", size=9.5, bold=True)
+        story += [pdf.para(pdf.text(" · ".join(report.choices)), chosen), Spacer(1, 3 * mm)]
     if not report.lines:
-        story.append(
-            _empty("Aucun article au dépôt." if report.place == "reserve" else "Aucun article.")
-        )
-    elif report.place == "all":
-        story.extend(_stock_all_places(report, cur))
-    elif not report.detailed:
-        # Sans `costs:read` : les quantités et la valeur totale seulement (ADR 0137).
-        total = "" if report.total_value is None else amount(report.total_value, cur)
-        story.extend(
-            _table(
-                ["Article", "Catégorie", "Quantité"],
-                [[line.name, line.category, _qty(line, line.qty)] for line in report.lines],
-                [WIDTH - 70 * mm, 40 * mm, 30 * mm],
-                numeric_from=2,
-                total=["Valeur totale du stock", "", total] if total else None,
-            )
-        )
+        nothing = "Aucun article au dépôt." if report.place == "reserve" else "Aucun article."
+        filtered = "Aucun article ne correspond à ces choix."
+        story.append(_empty(filtered if report.choices else nothing))
     else:
-        assert report.total_value is not None
-        story.extend(
-            _table(
-                ["Article", "Catégorie", "Quantité", "Coût moyen", "Valeur"],
-                [
-                    [
-                        line.name,
-                        line.category,
-                        _qty(line, line.qty),
-                        amount(line.avg_cost or Decimal("0"), cur),
-                        amount(line.value or Decimal("0"), cur),
-                    ]
-                    for line in report.lines
-                ],
-                [WIDTH - 133 * mm, 40 * mm, 30 * mm, 30 * mm, 33 * mm],
-                numeric_from=2,
-                total=["Valeur totale du stock", "", "", "", amount(report.total_value, cur)],
-            )
+        story.extend(_stock_table(report, cur))
+    notes: list[str] = []
+    if report.total_value is not None:
+        notes.append("Valeur au coût moyen pondéré (CMP), à la date et à l'heure d'édition.")
+        if report.place in ("store", "reserve"):
+            notes.append("Valeur du lieu = quantité du lieu × coût moyen de l'article.")
+    if report.incomplete_count:
+        count = report.incomplete_count
+        notes.append(
+            f"{_articles(count)} sans prix d'achat : "
+            + ("leur valeur n'est" if count > 1 else "sa valeur n'est")
+            + " pas dans le total."
         )
-    notes = ["Valeur au coût moyen pondéré (CMP), à la date et à l'heure d'édition."]
-    if report.place in ("store", "reserve"):
-        notes.append("Valeur du lieu = quantité du lieu × coût moyen de l'article.")
     story += [Spacer(1, 3 * mm), *(_empty(note) for note in notes)]
     return _build(report.masthead, title, story)
 
 
-def _stock_all_places(report: StockReport, cur: str) -> list[Flowable]:
-    """« Tout » : En boutique, Au dépôt et Total côte à côte (ADR 0149)."""
-    head = ["Article", "En boutique", "Au dépôt", "Total"]
-    rows = [
-        [
-            line.name,
-            _qty(line, line.store_qty),
-            _qty(line, line.reserve_qty),
-            _qty(line, line.qty),
-        ]
-        for line in report.lines
-    ]
-    if not report.detailed:
-        total = "" if report.total_value is None else amount(report.total_value, cur)
-        return _table(
-            head,
-            rows,
-            [WIDTH - 90 * mm, 30 * mm, 30 * mm, 30 * mm],
-            numeric_from=1,
-            total=["Valeur totale du stock", "", "", total] if total else None,
-        )
-    assert report.total_value is not None
-    return _table(
-        [*head, "Coût moyen", "Valeur"],
-        [
-            [
-                *row,
-                amount(line.avg_cost or Decimal("0"), cur),
-                amount(line.value or Decimal("0"), cur),
-            ]
-            for row, line in zip(rows, report.lines, strict=True)
-        ],
-        [WIDTH - 140 * mm, 24 * mm, 24 * mm, 24 * mm, 32 * mm, 36 * mm],
-        numeric_from=1,
-        total=["Valeur totale du stock", "", "", "", "", amount(report.total_value, cur)],
-    )
+def _stock_table(report: StockReport, cur: str) -> list[Flowable]:
+    every = report.place == "all"
+    header = ["Article", *(["En boutique", "Au dépôt", "Total"] if every else ["Quantité"])]
+    widths = [24 * mm] * 3 if every else [32 * mm]
+    if report.detailed:
+        header += ["Coût moyen", "Valeur"]
+        widths += [32 * mm, 36 * mm]
+    widths = [WIDTH - sum(widths), *widths]
+    #: Rang de la quantité totale, où se lit aussi le nombre d'articles d'un groupe.
+    counted = 3 if every else 1
+
+    def summed(label: str, count: int, value: Decimal | None) -> list[str]:
+        row = [label, *[""] * (len(header) - 1)]
+        row[counted] = _articles(count)
+        if value is not None:
+            row[-1] = amount(value, cur)
+        return row
+
+    rows: list[list[str]] = []
+    titles: set[int] = set()
+    lines = iter(report.lines)
+    for group in report.groups:
+        titles.add(len(rows))
+        rows.append(summed(group.name, group.count, group.value))
+        for line in islice(lines, group.count):
+            row = [line.name]
+            if every:
+                row += [_qty(line, line.store_qty), _qty(line, line.reserve_qty)]
+            row.append(_qty(line, line.qty))
+            if report.detailed:
+                row += (
+                    ["—", "—"]
+                    if line.cost_pending
+                    else [amount(line.avg_cost or ZERO, cur), amount(line.value or ZERO, cur)]
+                )
+            rows.append(row)
+    label = "Total général" if report.total_value is None else "Valeur totale du stock"
+    total = summed(label, len(report.lines), report.total_value)
+    return _table(header, rows, widths, numeric_from=1, total=total, groups=titles)
 
 
 # ----------------------------------------------------------------------- transferts

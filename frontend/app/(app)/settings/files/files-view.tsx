@@ -78,7 +78,7 @@ export function FilesView() {
         {canExport && <ListsCard />}
       </div>
       {(canExport || canPdf) && <PreparedFiles />}
-      <AccountantExports kinds={["sales", "cash"]} rubrique="ventes" />
+      <AccountantExports kinds={["sales", "cash", "stock"]} rubrique="ventes" />
     </div>
   );
 }

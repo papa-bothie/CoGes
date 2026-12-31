@@ -437,6 +437,14 @@ def request_pdf_export(
             details={"kind": payload.kind},
         )
     place = analytics_service.check_stock_place(session, ctx, payload.location)
+    filters: dict[str, object] = {}
+    if payload.kind == "stock":
+        chosen = payload.model_dump(
+            mode="json", include={"category_ids", "in_stock", "watch", "values"}
+        )
+        filters, shown = analytics_service.check_stock_filters(session, ctx, chosen)
+        # Ce que le document montre des coûts, figé pour le worker (ADR 0137, 0160).
+        filters["costs"] = shown
     repository = ExportFileRepository(session, ctx)
     if repository.pending_count(kind=payload.kind) >= MAX_PENDING_EXPORTS:
         raise TooManyPendingExportsError(details={"max_pending": MAX_PENDING_EXPORTS})
@@ -451,8 +459,7 @@ def request_pdf_export(
                     for key, day in (("date_from", payload.date_from), ("date_to", payload.date_to))
                     if day is not None
                 },
-                # Ce que le demandeur voit des coûts, figé pour le worker (ADR 0137).
-                **({"costs": costs.view(ctx)} if payload.kind == "stock" else {}),
+                **filters,
                 # Le lieu choisi, absent sans dépôt : le document d'avant (ADR 0149).
                 **({"location": place} if place is not None else {}),
             },
@@ -629,6 +636,7 @@ def _render_pdf(session: Session, ctx: TenantContext, export: ExportFile) -> Bui
             # Sans vue gardée (demande d'avant l'ADR 0137) : aucun coût.
             cost_view=str(export.params.get("costs", costs.NONE)),
             place=_place(export.params.get("location")),
+            stock_filters=export.params if export.kind == "stock" else None,
         )
     except (analytics_service.DocumentTooLongError, BusinessRuleError) as refused:
         # Un dépôt fermé depuis la demande : refus en clair, comme un document trop long.
