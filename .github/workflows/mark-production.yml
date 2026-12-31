@@ -1,0 +1,47 @@
+name: Marquer la production
+
+# À lancer après un déploiement de production fini à la main sur le VPS (sans
+# DEPLOY_SSH_KEY, « Déployer » s'arrête avant de poser ces étiquettes, ADR 0159). Pose
+# `production` sur la version en service et `production-previous` sur la précédente : le
+# nettoyage du registre ne supprime jamais ces deux images (ADR 0087).
+#
+# Ne déploie rien et ne touche pas au VPS. Relançable sans effet de plus.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version en service, lue par « deploy.sh production status » (vX.Y.Z ou SHA)
+        type: string
+        required: true
+
+# La même file que « Déployer » vers la production : jamais les deux à la fois.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mark:
+    name: Étiquettes production et production-previous
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}/coges
+    steps:
+      - uses: actions/checkout@v5
+      - name: Poser les étiquettes
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          bash deploy/scripts/mark_production.sh "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

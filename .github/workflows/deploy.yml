@@ -262,6 +262,10 @@ jobs:
             echo '```'
             echo "sudo -u deploy /opt/coges/deploy.sh $TARGET $VERSION"
             echo '```'
+            if [ "$TARGET" = production ]; then
+              echo "Puis, une fois la version vérifiée : Actions → « Marquer la production » → \`$VERSION\`."
+              echo "Sans cela, un prochain nettoyage supprimera son image du registre (ADR 0159)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice::Aucune clé DEPLOY_SSH_KEY : lancer « deploy.sh $TARGET $VERSION » sur le VPS."
 
@@ -298,18 +302,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
-          digest() {
-            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>/dev/null \
-              | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])' 2>/dev/null || true
-          }
-          for package in front admin api worker bundle; do
-            image="$REGISTRY/$package"
-            current=$(digest "$image:production")
-            if [ -n "$current" ] && [ "$current" != "$(digest "$image:$VERSION")" ]; then
-              docker buildx imagetools create --tag "$image:production-previous" "$image:production"
-            fi
-            docker buildx imagetools create --tag "$image:production" "$image:$VERSION"
-          done
+          bash deploy/scripts/mark_production.sh "$VERSION"
           docker logout ghcr.io
 
       - name: Retour à la version précédente
@@ -321,7 +314,7 @@ jobs:
         run: rm -f ~/.ssh/deploy
 
   cleanup:
-    name: Registre — production, canaux du sur-site, trois versions, dernière préproduction
+    name: Registre — production, canaux du sur-site, trois versions, trois derniers SHA
     needs: [images, deploy]
     if: always() && needs.images.result == 'success'
     runs-on: ubuntu-latest
@@ -350,7 +343,7 @@ jobs:
           done
       # Jamais `production` ni `production-previous`, jamais une version sans étiquette,
       # jamais une version citée par un canal du sur-site, jamais les trois plus hautes
-      # vX.Y.Z ; des SHA, la dernière préproduction ; tout le reste part
+      # vX.Y.Z ; des SHA, les trois derniers ; tout le reste part
       # (deploy/scripts/registry_cleanup.py, ADR 0087 et 0131).
       - name: Versions à supprimer
         id: plan
