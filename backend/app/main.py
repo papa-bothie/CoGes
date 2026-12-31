@@ -62,6 +62,7 @@ from app.modules.sales.router import router as sales_router
 from app.modules.signup.router import platform_router as signup_platform_router
 from app.modules.signup.router import public as signup_public_router
 from app.modules.signup.router import router as signup_config_router
+from app.modules.stockcounts.router import router as stock_counts_router
 from app.modules.suppliers.router import router as suppliers_router
 from app.modules.system.router import platform_router as system_platform_router
 from app.modules.system.router import router as system_router
@@ -195,6 +196,8 @@ api_router.include_router(dashboard_router)
 # rien ne le lit. Les exports volumineux sont produits par le worker (ADR 0041).
 api_router.include_router(imports_router)
 api_router.include_router(exports_router)
+# Inventaire physique (ADR 0157) : au-dessus du stock et des exports.
+api_router.include_router(stock_counts_router)
 # Hors commerce : santé du chemin asynchrone, gérant seul.
 api_router.include_router(system_router)
 # Journal d'activité : lecture d'`audit_logs`, gérant et comptable (ADR 0053).

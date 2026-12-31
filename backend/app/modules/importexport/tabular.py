@@ -278,18 +278,33 @@ def write_csv(headers: Sequence[str], rows: Iterable[Sequence[Any]]) -> bytes:
     return ("﻿" + buffer.getvalue()).encode("utf-8")
 
 
-def write_xlsx(headers: Sequence[str], rows: Iterable[Sequence[Any]], *, title: str) -> bytes:
+def write_xlsx(
+    headers: Sequence[str],
+    rows: Iterable[Sequence[Any]],
+    *,
+    title: str,
+    widths: Sequence[float] = (),
+    hidden: Sequence[int] = (),
+) -> bytes:
     """Classeur à une feuille ; les montants restent des nombres (Decimal), pas du texte.
 
     Tout texte est une cellule de type chaîne : openpyxl ferait sinon d'un `=…` une
     formule. Le style « quotePrefix » garde en texte une cellule `=…`, `+…`, `-…`
     même après une modification dans Excel, sans apostrophe visible.
+
+    `hidden` : rangs (à partir de 0) des colonnes masquées, comme l'identifiant de ligne
+    d'une feuille de comptage.
     """
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.cell import WriteOnlyCell  # noqa: PLC0415
+    from openpyxl.utils import get_column_letter  # noqa: PLC0415
 
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet(title=title[:31])
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    for index in hidden:
+        sheet.column_dimensions[get_column_letter(index + 1)].hidden = True
 
     def cell(value: Any) -> Any:
         if isinstance(value, bool):

@@ -44,6 +44,15 @@ export const queryKeys = {
     locations: ["stock", "locations"] as const,
     transfers: (params: Record<string, unknown>) => ["stock", "transfers", params] as const,
   },
+  /** Inventaires physiques (ADR 0157). */
+  stockCounts: {
+    all: ["stock-counts"] as const,
+    list: ["stock-counts", "list"] as const,
+    detail: (id: string) => ["stock-counts", "detail", id] as const,
+    lines: (id: string, params: Record<string, unknown>) =>
+      ["stock-counts", "lines", id, params] as const,
+    entries: (id: string, lineId: string) => ["stock-counts", "entries", id, lineId] as const,
+  },
   movements: {
     all: ["movements"] as const,
     list: (params: Record<string, unknown>) => ["movements", "list", params] as const,

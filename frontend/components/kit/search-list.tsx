@@ -27,6 +27,9 @@ import { cn } from "@/lib/utils";
 /** Au-delà de ce nombre de lignes, une liste de choix a sa recherche (ADR 0150). */
 export const LONG_LIST = 10;
 
+/** EAN-8 à GTIN-14 : ce que tape une douchette. */
+const BARCODE = /^\d{8,14}$/;
+
 type Source<T> =
   | { items: readonly T[]; itemText: (item: T) => string; search?: never; queryKey?: never }
   | {
@@ -49,6 +52,7 @@ export function SearchList<T>({
   inline = false,
   resultsWhileTyping = false,
   rubrique = "stock",
+  onCode,
   className,
   ...source
 }: Source<T> & {
@@ -70,6 +74,11 @@ export function SearchList<T>({
    */
   resultsWhileTyping?: boolean;
   rubrique?: Rubrique;
+  /**
+   * Une douchette tape un code-barres puis Entrée : il part ici, sans attendre la recherche
+   * (les résultats affichés seraient ceux de la frappe d'avant).
+   */
+  onCode?: (code: string) => void;
   className?: string;
 }) {
   const id = useId();
@@ -121,6 +130,11 @@ export function SearchList<T>({
     } else if (event.key === "End" && shown) {
       event.preventDefault();
       setActive(last);
+    } else if (event.key === "Enter" && onCode && BARCODE.test(text.trim())) {
+      event.preventDefault();
+      setText("");
+      setOpen(false);
+      onCode(text.trim());
     } else if (event.key === "Enter" && shown && results[current]) {
       event.preventDefault();
       choose(results[current]);

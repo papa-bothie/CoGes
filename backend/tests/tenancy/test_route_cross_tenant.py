@@ -105,6 +105,8 @@ class CrossTenantCase:
     parameters: dict[str, str]
     #: Corps minimal pour les méthodes qui en exigent un.
     body: dict[str, Any] | None = None
+    #: Fichier joint, pour une route `multipart` (feuille de comptage, ADR 0157).
+    files: dict[str, tuple[str, bytes, str]] | None = None
     #: Code de la 404. `not_found` partout, sauf la recherche par code-barres (ADR 0106) :
     #: le code d'une autre entreprise y répond comme un code inconnu, `product_not_found`.
     not_found_code: str = "not_found"
@@ -253,6 +255,37 @@ CROSS_TENANT_ROUTES: dict[str, CrossTenantCase] = {
     "/api/v1/quotes/{quote_id}/duplicate": CrossTenantCase(parameters={"quote_id": "quote"}),
     "/api/v1/quotes/{quote_id}/convert": CrossTenantCase(parameters={"quote_id": "quote"}),
     "/api/v1/quotes/{quote_id}/pdf": CrossTenantCase(parameters={"quote_id": "quote"}),
+    # Inventaires (ADR 0157) : celui de Beta, ouvert.
+    "/api/v1/stock-counts/{count_id}": CrossTenantCase(parameters={"count_id": "stock_count"}),
+    "/api/v1/stock-counts/{count_id}/lines": CrossTenantCase(
+        parameters={"count_id": "stock_count"}
+    ),
+    "/api/v1/stock-counts/{count_id}/lines/{line_id}/entries": CrossTenantCase(
+        parameters={"count_id": "stock_count", "line_id": "stock_count_line"}
+    ),
+    "/api/v1/stock-counts/{count_id}/entries": CrossTenantCase(
+        parameters={"count_id": "stock_count"},
+        body={"product_id": "00000000-0000-0000-0000-000000000001", "qty": "1"},
+    ),
+    "/api/v1/stock-counts/{count_id}/import": CrossTenantCase(
+        parameters={"count_id": "stock_count"},
+        files={"file": ("feuille.csv", b"Identifiant;Compt\xc3\xa9\n", "text/csv")},
+    ),
+    "/api/v1/stock-counts/{count_id}/validate": CrossTenantCase(
+        parameters={"count_id": "stock_count"}, body={}
+    ),
+    "/api/v1/stock-counts/{count_id}/abandon": CrossTenantCase(
+        parameters={"count_id": "stock_count"}
+    ),
+    "/api/v1/stock-counts/{count_id}/sheet/pdf": CrossTenantCase(
+        parameters={"count_id": "stock_count"}
+    ),
+    "/api/v1/stock-counts/{count_id}/sheet/xlsx": CrossTenantCase(
+        parameters={"count_id": "stock_count"}
+    ),
+    "/api/v1/stock-counts/{count_id}/report/pdf": CrossTenantCase(
+        parameters={"count_id": "stock_count"}
+    ),
     # Bons de livraison (ADR 0136) : celui de la vente retournée de Beta.
     "/api/v1/delivery-notes/{note_id}": CrossTenantCase(
         parameters={"note_id": "delivery_note"}, body={"note": "Test de fuite"}
@@ -576,7 +609,18 @@ def _beta_sources(client: TestClient, beta_token: str) -> dict[str, str]:
         json={"status": "sent"},
     )
     assert sent.status_code == 200, sent.text
+    # Beta sert à tous les cas et n'a qu'un inventaire ouvert par lieu : on le reprend.
+    counts = client.get("/api/v1/stock-counts", headers=_write_headers(beta_token))
+    assert counts.status_code == 200, counts.text
+    opened = [count["id"] for count in counts.json()["items"] if count["status"] == "open"]
+    stock_count = opened[0] if opened else _beta_owned(client, beta_token, "stock-counts", {})
+    count_lines = client.get(
+        f"/api/v1/stock-counts/{stock_count}/lines", headers=_write_headers(beta_token)
+    )
+    assert count_lines.status_code == 200, count_lines.text
     return {
+        "stock_count": stock_count,
+        "stock_count_line": str(count_lines.json()["items"][0]["id"]),
         "quote": quote_id,
         "sale": sale_id,
         "sale_item": sale_item_id,
@@ -635,7 +679,11 @@ def test_cross_tenant_access_is_not_found(
         # dont tous les champs sont optionnels.
         payload = (body or {}) if method in {"POST", "PATCH", "PUT"} else None
         response = api_client.request(
-            method, concrete_path, headers=_write_headers(alpha_token), json=payload
+            method,
+            concrete_path,
+            headers=_write_headers(alpha_token),
+            json=None if case.files else payload,
+            files=case.files,
         )
         assert response.status_code == 404, (
             f"{method} {path} a répondu {response.status_code} sur la donnée d'un autre "

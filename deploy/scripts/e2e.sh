@@ -171,6 +171,11 @@ SQL
     uv run --directory backend python -m app.cli create-company --name "Parcours dépôt Pro" \
       --slug depot-pro-e2e --manager-email gerant@depot-pro-e2e.example.com \
       --manager-name "Gérante repassée sur Pro" --password demo-coges-2026
+    # Inventaire physique (ADR 0157) : une boutique Business à part, son inventaire ouvert et
+    # ses corrections ne changent aucun autre parcours.
+    uv run --directory backend python -m app.cli create-company --name "Parcours inventaire" \
+      --slug inventaire-e2e --manager-email gerant@inventaire-e2e.example.com \
+      --manager-name "Gérante qui compte" --password demo-coges-2026
     # L'épicerie de la maquette v2, à part : la démo et `e2e` ne changent pas (ADR 0065).
     uv run --directory backend python -m app.seed_maquette --intelligence
     # La démo et la maquette montrent tout le produit (elles étaient en essai Premium avant
@@ -178,7 +183,8 @@ SQL
     docker compose exec -T postgres psql -U postgres -d "$E2E_DB" -v ON_ERROR_STOP=1 -q <<'SQL'
 UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = 'business')
 WHERE company_id IN (SELECT id FROM companies
-                     WHERE slug IN ('demo', 'maquette', 'depot-e2e', 'depot-pro-e2e'));
+                     WHERE slug IN ('demo', 'maquette', 'depot-e2e', 'depot-pro-e2e',
+                                  'inventaire-e2e'));
 SQL
     ;;
   maquette)

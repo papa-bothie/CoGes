@@ -29,6 +29,7 @@ const SECTIONS: Record<string, string> = {
   "/products": labels.kit.nav.stock,
   "/inventory": labels.back.allMovements,
   "/inventory/depot": labels.depot.page.title,
+  "/inventory/counts": labels.stockCount.title,
   "/customers": labels.kit.nav.clients,
   "/suppliers": labels.back.suppliers,
   "/insights": labels.kit.nav.advice,

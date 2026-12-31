@@ -12,8 +12,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, Select, func, not_, select, text
+from sqlalchemy.orm import Session, aliased
 
 from app.core.repository import MAX_PAGE_SIZE, TenantRepository
 from app.core.tenancy import TenantContext
@@ -180,6 +180,40 @@ class InventoryMovementRepository(TenantRepository[InventoryMovement]):
         )
         cost = self.session.execute(stmt).scalar_one_or_none()
         return None if cost is None else Decimal(cost)
+
+    def goods_moved_since(
+        self, product_ids: Sequence[UUID], since: datetime
+    ) -> Sequence[tuple[UUID, UUID, datetime, Decimal]]:
+        """Marchandise entrée ou sortie d'un lieu après `since`, hors erreurs de comptage
+        (et leurs annulations) : elles corrigent le registre, rien n'a bougé (ADR 0157)."""
+        origin = aliased(InventoryMovement)
+        recount = InventoryMovement.reason_code.is_not_distinct_from("count_error")
+        undone = (
+            select(origin.id)
+            .where(
+                origin.company_id == InventoryMovement.company_id,
+                origin.id == InventoryMovement.reversal_of_movement_id,
+                origin.reason_code == "count_error",
+            )
+            .exists()
+        )
+        stmt = select(
+            InventoryMovement.product_id,
+            InventoryMovement.location_id,
+            InventoryMovement.occurred_at,
+            InventoryMovement.qty_delta,
+        ).where(
+            InventoryMovement.company_id == self.ctx.company_id,
+            InventoryMovement.product_id.in_(list(product_ids)),
+            InventoryMovement.occurred_at > since,
+            InventoryMovement.qty_delta != 0,
+            not_(recount),
+            not_(undone),
+        )
+        return [
+            (row.product_id, row.location_id, row.occurred_at, row.qty_delta)
+            for row in self.session.execute(stmt)
+        ]
 
     def for_references(self, ref_type: str, ref_ids: Sequence[UUID]) -> Sequence[InventoryMovement]:
         """Mouvements **directs** rattachés à ces objets métier, les plus anciens d'abord.

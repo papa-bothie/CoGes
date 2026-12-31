@@ -176,6 +176,8 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/products/photos/config": (TENANT, {}),
     # Devis (ADR 0136) : A et B sont au palier qui les donne, chacune a le sien.
     "/api/v1/quotes": (TENANT, {}),
+    # Inventaires (ADR 0157).
+    "/api/v1/stock-counts": (TENANT, {}),
     "/api/v1/delivery-notes": (TENANT, {}),
     "/api/v1/delivery-notes/remaining": (BY_ID, {}),
     "/api/v1/roles": (TENANT, {}),

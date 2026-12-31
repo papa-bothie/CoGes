@@ -46,6 +46,10 @@ export const ROUTE_ACCESS: Readonly<Record<string, PermissionRule | null>> = {
   "/inventory/a-completer": { allOf: ["costs:read", "inventory:read"] },
   "/inventory/receive": { allOf: ["inventory:create", "debts:create"] },
   "/inventory/transfer": "inventory:transfer",
+  // Inventaire physique (ADR 0157) : l'historique se lit avec le stock, sur toute offre.
+  "/inventory/counts": "inventory:read",
+  "/inventory/counts/new": "inventory:count",
+  "/inventory/counts/[id]": "inventory:read",
   // La page Dépôt (prompt 49, point 7) : la liste du dépôt, lue comme le Stock.
   "/inventory/depot": "inventory:read",
 

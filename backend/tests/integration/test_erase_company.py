@@ -40,7 +40,13 @@ from app.modules.importexport.company_archive import (
 from app.modules.platform import service as platform_service
 from app.modules.products import service as products_service
 from app.seed import seed
-from tests.conftest import TEST_BASE_URL, TEST_PASSWORD, _create_demo_company, auth_headers
+from tests.conftest import (
+    TEST_BASE_URL,
+    TEST_PASSWORD,
+    _create_demo_company,
+    auth_headers,
+    write_headers,
+)
 from tests.integration import facts_harness as facts
 from tests.integration.billing_harness import set_subscription
 from tests.integration.test_product_photos import FakeCloudinary, _settings
@@ -217,6 +223,15 @@ def _fill(
     places = _locations(client, token)
     moved = _transfer(client, token, places["store"], places["reserve"], product, "5")
     assert moved.status_code == 201, moved.text
+    count = client.post("/api/v1/stock-counts", headers=auth_headers(token), json={})
+    assert count.status_code == 201, count.text
+    counting = f"/api/v1/stock-counts/{count.json()['id']}"
+    counted = client.post(
+        f"{counting}/entries", headers=auth_headers(token), json={"product_id": product, "qty": "9"}
+    )
+    assert counted.status_code == 201, counted.text
+    validated = client.post(f"{counting}/validate", headers=write_headers(token), json={})
+    assert validated.status_code == 200, validated.text
     debt = _credit_sale(client, token, product, _customer(client, token), "2")["debt_id"]
     settled = _settle(client, token, [("cash", "1000")], [(debt, "1000")])
     assert settled.status_code == 201, settled.text

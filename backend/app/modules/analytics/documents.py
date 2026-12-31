@@ -123,11 +123,14 @@ def _table(
     *,
     numeric_from: int,
     total: Sequence[str] | None = None,
+    padding: float = 3,
+    boxed_from: int | None = None,
 ) -> list[Flowable]:
     """Tableau à en-tête répété ; colonnes numériques alignées à droite ; ligne de total.
 
     Découpé en tableaux de `TABLE_CHUNK` lignes au plus, collés l'un à l'autre : même
     rendu, en-tête en tête de chaque page, total sous le dernier paquet seulement.
+    `padding` et `boxed_from` laissent des cases où écrire à la main (feuille de comptage).
     """
     cell = pdf.style("x-cell", size=CELL_SIZE)
     cell_right = pdf.style("x-cell-right", size=CELL_SIZE, align="right")
@@ -167,9 +170,12 @@ def _table(
             ("LINEBELOW", (0, 0), (-1, 0), 1.2, pdf.INK),
             ("LINEBELOW", (0, 1), (-1, -1), 0.4, pdf.RULE),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), padding),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
         ]
+        if boxed_from is not None:
+            styles.append(("LINEBEFORE", (boxed_from, 0), (-1, -1), 0.4, pdf.RULE))
+            styles.append(("LINEAFTER", (-1, 0), (-1, -1), 0.4, pdf.RULE))
         if total is not None and index == max(len(chunks), 1) - 1:
             data.append(line(total, bold, bold_right))
             styles.append(("LINEABOVE", (0, -1), (-1, -1), 1.2, pdf.INK))
@@ -609,3 +615,10 @@ def filename(kind: str, head: Masthead, *, place: str | None = None, ext: str = 
     else:
         when = head.edited_at.date().isoformat()
     return f"{names[kind]}-{when}-{pdf.slug(head.company_name)}.{ext}"
+
+
+# Le gabarit commun, pour les documents d'un autre module (inventaire, ADR 0157).
+table = _table
+heading = _heading
+empty = _empty
+build = _build

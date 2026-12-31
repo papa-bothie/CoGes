@@ -10179,6 +10179,696 @@
         }
       }
     },
+    "/api/v1/stock-counts": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "List Stock Counts",
+        "description": "Les inventaires, du plus récent au plus ancien.",
+        "operationId": "list_stock_counts_api_v1_stock_counts_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Open Stock Count",
+        "description": "« Nouvel inventaire ». Un seul ouvert par lieu : 409 `stock_count_already_open`.",
+        "operationId": "open_stock_count_api_v1_stock_counts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Read Stock Count",
+        "operationId": "read_stock_count_api_v1_stock_counts__count_id__get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/lines": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "List Stock Count Lines",
+        "description": "« Attendu · Compté · Écart ». Les valeurs demandent `costs:read` (`null` sinon).",
+        "operationId": "list_stock_count_lines_api_v1_stock_counts__count_id__lines_get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LineFilter",
+              "default": "all"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LineSort",
+              "default": "name"
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Place"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Place"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountLinePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/lines/{line_id}/entries": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "List Stock Count Entries",
+        "description": "L'historique des saisies d'une ligne.",
+        "operationId": "list_stock_count_entries_api_v1_stock_counts__count_id__lines__line_id__entries_get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          },
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Line Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountEntryList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/entries": {
+      "post": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Record Stock Count Entry",
+        "description": "Une quantité comptée ; la dernière saisie remplace. Le stock ne bouge pas.",
+        "operationId": "record_stock_count_entry_api_v1_stock_counts__count_id__entries_post",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountEntryCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountLineRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/import": {
+      "post": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Import Stock Count",
+        "description": "La feuille Excel remplie, tout ou rien ; `dry_run=true` rend l'aperçu sans écrire.\n\nUne ligne fausse : 422 `count_import_invalid` avec le détail ligne par ligne.",
+        "operationId": "import_stock_count_api_v1_stock_counts__count_id__import_post",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          },
+          {
+            "name": "counted_at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Counted At"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_stock_count_api_v1_stock_counts__count_id__import_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountImportReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/validate": {
+      "post": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Validate Stock Count",
+        "description": "Corrige le stock de tous les écarts, en une transaction, tout ou rien.\n\nUn écart devenu impossible (trop de ventes depuis) : 409 `stock_count_recount_needed`,\n`details.products` nomme les articles, rien n'est écrit.",
+        "operationId": "validate_stock_count_api_v1_stock_counts__count_id__validate_post",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountValidate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/abandon": {
+      "post": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Abandon Stock Count",
+        "description": "Ferme l'inventaire sans toucher au stock.",
+        "operationId": "abandon_stock_count_api_v1_stock_counts__count_id__abandon_post",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/sheet/pdf": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Stock Count Sheet Pdf",
+        "description": "La feuille de comptage à imprimer.",
+        "operationId": "stock_count_sheet_pdf_api_v1_stock_counts__count_id__sheet_pdf_get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/sheet/xlsx": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Stock Count Sheet Xlsx",
+        "description": "La feuille de comptage en Excel, à remplir puis à renvoyer.",
+        "operationId": "stock_count_sheet_xlsx_api_v1_stock_counts__count_id__sheet_xlsx_get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-counts/{count_id}/report/pdf": {
+      "get": {
+        "tags": [
+          "stock-counts"
+        ],
+        "summary": "Stock Count Report Pdf",
+        "description": "Le rapport d'un inventaire validé ; les valeurs demandent `costs:read`.",
+        "operationId": "stock_count_report_pdf_api_v1_stock_counts__count_id__report_pdf_get",
+        "parameters": [
+          {
+            "name": "count_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Count Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/outbox": {
       "get": {
         "tags": [
@@ -13399,6 +14089,21 @@
         ],
         "title": "Body_import_file_api_v1_imports__kind__post"
       },
+      "Body_import_stock_count_api_v1_stock_counts__count_id__import_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "La feuille de comptage remplie (.xlsx)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_stock_count_api_v1_stock_counts__count_id__import_post"
+      },
       "Body_put_logo_api_v1_companies_me_logo_put": {
         "properties": {
           "file": {
@@ -14680,6 +15385,160 @@
           "typing_error",
           "supplier_price",
           "other"
+        ]
+      },
+      "CountImportError": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row",
+          "column",
+          "code",
+          "message"
+        ],
+        "title": "CountImportError"
+      },
+      "CountImportReport": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run"
+          },
+          "counted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Counted At"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "counted": {
+            "type": "integer",
+            "title": "Counted"
+          },
+          "blank": {
+            "type": "integer",
+            "title": "Blank"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CountImportRow"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/CountImportError"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dry_run",
+          "counted_at",
+          "rows",
+          "counted",
+          "blank",
+          "lines",
+          "errors"
+        ],
+        "title": "CountImportReport",
+        "description": "Lecture d'une feuille remplie, simulée (`dry_run`) ou enregistrée (tout ou rien)."
+      },
+      "CountImportRow": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place"
+          },
+          "expected_qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "counted_qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "gap": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row",
+          "product_name",
+          "unit",
+          "place",
+          "expected_qty",
+          "counted_qty",
+          "gap",
+          "replaces"
+        ],
+        "title": "CountImportRow"
+      },
+      "CountPlace": {
+        "type": "string",
+        "enum": [
+          "store",
+          "reserve",
+          "both"
+        ]
+      },
+      "CountStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "validated",
+          "abandoned"
         ]
       },
       "CreditLimit-Input": {
@@ -17023,6 +17882,14 @@
         "type": "string",
         "maxLength": 120
       },
+      "EntrySource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "import",
+          "zeroed"
+        ]
+      },
       "ExpenseAmount": {
         "$ref": "#/components/schemas/Amount-Input",
         "gt": "0",
@@ -18941,9 +19808,25 @@
         "$ref": "#/components/schemas/Amount-Input",
         "ge": "0"
       },
+      "LineFilter": {
+        "type": "string",
+        "enum": [
+          "all",
+          "gap",
+          "uncounted",
+          "counted"
+        ]
+      },
       "LinePrice": {
         "$ref": "#/components/schemas/Amount-Input",
         "ge": "0"
+      },
+      "LineSort": {
+        "type": "string",
+        "enum": [
+          "name",
+          "gap_value"
+        ]
       },
       "LocationKind": {
         "type": "string",
@@ -21899,6 +22782,13 @@
         ],
         "title": "PhotoConfig",
         "description": "Les photos sont-elles disponibles ? Sans compte Cloudinary : non, sans erreur."
+      },
+      "Place": {
+        "type": "string",
+        "enum": [
+          "store",
+          "reserve"
+        ]
       },
       "PlanBreakdown": {
         "properties": {
@@ -28546,6 +29436,565 @@
           "without_subscription"
         ],
         "title": "StatsOverview"
+      },
+      "StockCountCreate": {
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/CountPlace",
+            "default": "store"
+          },
+          "category_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Category Ids",
+            "default": []
+          },
+          "print_expected": {
+            "type": "boolean",
+            "title": "Print Expected",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StockCountCreate"
+      },
+      "StockCountEntryCreate": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted At"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "qty"
+        ],
+        "title": "StockCountEntryCreate"
+      },
+      "StockCountEntryList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockCountEntryRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "StockCountEntryList"
+      },
+      "StockCountEntryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Counted At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EntrySource"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
+          "by_name": {
+            "type": "string",
+            "title": "By Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "qty",
+          "counted_at",
+          "created_at",
+          "source",
+          "remark",
+          "by_name"
+        ],
+        "title": "StockCountEntryRead"
+      },
+      "StockCountLinePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockCountLineRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StockCountTotals"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "totals"
+        ],
+        "title": "StockCountLinePage"
+      },
+      "StockCountLineRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProductUnit"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductPhoto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place"
+          },
+          "expected_qty": {
+            "$ref": "#/components/schemas/Quantity-Output"
+          },
+          "counted_qty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quantity-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gap_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "counted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted At"
+          },
+          "counted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted By Name"
+          },
+          "remark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remark"
+          },
+          "zeroed": {
+            "type": "boolean",
+            "title": "Zeroed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "product_name",
+          "sku",
+          "barcode",
+          "unit",
+          "photo",
+          "category_id",
+          "category_name",
+          "place",
+          "expected_qty",
+          "counted_qty",
+          "gap",
+          "gap_value",
+          "counted_at",
+          "counted_by_name",
+          "remark",
+          "zeroed"
+        ],
+        "title": "StockCountLineRead"
+      },
+      "StockCountPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockCountRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "StockCountPage"
+      },
+      "StockCountRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "count_no": {
+            "type": "string",
+            "title": "Count No"
+          },
+          "place": {
+            "$ref": "#/components/schemas/CountPlace"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CountStatus"
+          },
+          "category_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Category Ids"
+          },
+          "category_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Category Names"
+          },
+          "print_expected": {
+            "type": "boolean",
+            "title": "Print Expected"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "opened_by_name": {
+            "type": "string",
+            "title": "Opened By Name"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By Name"
+          },
+          "line_count": {
+            "type": "integer",
+            "title": "Line Count"
+          },
+          "counted_count": {
+            "type": "integer",
+            "title": "Counted Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "count_no",
+          "place",
+          "status",
+          "category_ids",
+          "category_names",
+          "print_expected",
+          "opened_at",
+          "opened_by_name",
+          "closed_at",
+          "closed_by_name",
+          "line_count",
+          "counted_count"
+        ],
+        "title": "StockCountRead"
+      },
+      "StockCountTotals": {
+        "properties": {
+          "gap_count": {
+            "type": "integer",
+            "title": "Gap Count"
+          },
+          "missing_count": {
+            "type": "integer",
+            "title": "Missing Count"
+          },
+          "surplus_count": {
+            "type": "integer",
+            "title": "Surplus Count"
+          },
+          "missing_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "surplus_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-coges-cost": "article"
+          },
+          "unvalued_count": {
+            "type": "integer",
+            "title": "Unvalued Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gap_count",
+          "missing_count",
+          "surplus_count",
+          "missing_value",
+          "surplus_value",
+          "unvalued_count"
+        ],
+        "title": "StockCountTotals",
+        "description": "Les écarts de tout l'inventaire, quels que soient les filtres de la liste."
+      },
+      "StockCountValidate": {
+        "properties": {
+          "zero_uncounted": {
+            "type": "boolean",
+            "title": "Zero Uncounted",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StockCountValidate"
       },
       "StockFilter": {
         "type": "string",

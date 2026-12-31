@@ -3474,6 +3474,232 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/stock-counts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Stock Counts
+     * @description Les inventaires, du plus récent au plus ancien.
+     */
+    get: operations["list_stock_counts_api_v1_stock_counts_get"];
+    put?: never;
+    /**
+     * Open Stock Count
+     * @description « Nouvel inventaire ». Un seul ouvert par lieu : 409 `stock_count_already_open`.
+     */
+    post: operations["open_stock_count_api_v1_stock_counts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Stock Count */
+    get: operations["read_stock_count_api_v1_stock_counts__count_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/lines": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Stock Count Lines
+     * @description « Attendu · Compté · Écart ». Les valeurs demandent `costs:read` (`null` sinon).
+     */
+    get: operations["list_stock_count_lines_api_v1_stock_counts__count_id__lines_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/lines/{line_id}/entries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Stock Count Entries
+     * @description L'historique des saisies d'une ligne.
+     */
+    get: operations["list_stock_count_entries_api_v1_stock_counts__count_id__lines__line_id__entries_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/entries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Stock Count Entry
+     * @description Une quantité comptée ; la dernière saisie remplace. Le stock ne bouge pas.
+     */
+    post: operations["record_stock_count_entry_api_v1_stock_counts__count_id__entries_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import Stock Count
+     * @description La feuille Excel remplie, tout ou rien ; `dry_run=true` rend l'aperçu sans écrire.
+     *
+     *     Une ligne fausse : 422 `count_import_invalid` avec le détail ligne par ligne.
+     */
+    post: operations["import_stock_count_api_v1_stock_counts__count_id__import_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/validate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Validate Stock Count
+     * @description Corrige le stock de tous les écarts, en une transaction, tout ou rien.
+     *
+     *     Un écart devenu impossible (trop de ventes depuis) : 409 `stock_count_recount_needed`,
+     *     `details.products` nomme les articles, rien n'est écrit.
+     */
+    post: operations["validate_stock_count_api_v1_stock_counts__count_id__validate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/abandon": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Abandon Stock Count
+     * @description Ferme l'inventaire sans toucher au stock.
+     */
+    post: operations["abandon_stock_count_api_v1_stock_counts__count_id__abandon_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/sheet/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stock Count Sheet Pdf
+     * @description La feuille de comptage à imprimer.
+     */
+    get: operations["stock_count_sheet_pdf_api_v1_stock_counts__count_id__sheet_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/sheet/xlsx": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stock Count Sheet Xlsx
+     * @description La feuille de comptage en Excel, à remplir puis à renvoyer.
+     */
+    get: operations["stock_count_sheet_xlsx_api_v1_stock_counts__count_id__sheet_xlsx_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/stock-counts/{count_id}/report/pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Stock Count Report Pdf
+     * @description Le rapport d'un inventaire validé ; les valeurs demandent `costs:read`.
+     */
+    get: operations["stock_count_report_pdf_api_v1_stock_counts__count_id__report_pdf_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/system/outbox": {
     parameters: {
       query?: never;
@@ -4735,6 +4961,14 @@ export interface components {
        */
       file: string;
     };
+    /** Body_import_stock_count_api_v1_stock_counts__count_id__import_post */
+    Body_import_stock_count_api_v1_stock_counts__count_id__import_post: {
+      /**
+       * File
+       * @description La feuille de comptage remplie (.xlsx)
+       */
+      file: string;
+    };
     /** Body_put_logo_api_v1_companies_me_logo_put */
     Body_put_logo_api_v1_companies_me_logo_put: {
       /**
@@ -5223,6 +5457,57 @@ export interface components {
     "CostPrice-Output": components["schemas"]["UnitCost-Output"];
     /** @enum {string} */
     CostReason: "typing_error" | "supplier_price" | "other";
+    /** CountImportError */
+    CountImportError: {
+      /** Row */
+      row: number;
+      /** Column */
+      column: string | null;
+      /** Code */
+      code: string;
+      /** Message */
+      message: string;
+    };
+    /**
+     * CountImportReport
+     * @description Lecture d'une feuille remplie, simulée (`dry_run`) ou enregistrée (tout ou rien).
+     */
+    CountImportReport: {
+      /** Dry Run */
+      dry_run: boolean;
+      /**
+       * Counted At
+       * Format: date-time
+       */
+      counted_at: string;
+      /** Rows */
+      rows: number;
+      /** Counted */
+      counted: number;
+      /** Blank */
+      blank: number;
+      /** Lines */
+      lines: components["schemas"]["CountImportRow"][];
+      /** Errors */
+      errors: components["schemas"]["CountImportError"][];
+    };
+    /** CountImportRow */
+    CountImportRow: {
+      /** Row */
+      row: number;
+      /** Product Name */
+      product_name: string;
+      unit: components["schemas"]["ProductUnit"];
+      place: components["schemas"]["Place"];
+      expected_qty: components["schemas"]["Quantity-Output"];
+      counted_qty: components["schemas"]["Quantity-Output"];
+      gap: components["schemas"]["Quantity-Output"];
+      replaces: components["schemas"]["Quantity-Output"] | null;
+    };
+    /** @enum {string} */
+    CountPlace: "store" | "reserve" | "both";
+    /** @enum {string} */
+    CountStatus: "open" | "validated" | "abandoned";
     "CreditLimit-Input": components["schemas"]["Amount-Input"];
     "CreditLimit-Output": components["schemas"]["Amount-Output"];
     /**
@@ -5938,6 +6223,8 @@ export interface components {
     DeliveryTarget: "in_transit" | "delivered" | "cancelled";
     Description: string | null;
     District: string;
+    /** @enum {string} */
+    EntrySource: "manual" | "import" | "zeroed";
     ExpenseAmount: components["schemas"]["Amount-Input"];
     /** ExpenseCategoryCreate */
     ExpenseCategoryCreate: {
@@ -6683,7 +6970,11 @@ export interface components {
      */
     LegalAcceptance: Record<string, never>;
     LineDiscount: components["schemas"]["Amount-Input"];
+    /** @enum {string} */
+    LineFilter: "all" | "gap" | "uncounted" | "counted";
     LinePrice: components["schemas"]["Amount-Input"];
+    /** @enum {string} */
+    LineSort: "name" | "gap_value";
     /** @enum {string} */
     LocationKind: "store" | "reserve";
     /** LocationPage */
@@ -7771,6 +8062,8 @@ export interface components {
       /** Enabled */
       enabled: boolean;
     };
+    /** @enum {string} */
+    Place: "store" | "reserve";
     /**
      * PlanBreakdown
      * @description Une offre et ses entreprises, d'après l'**abonnement** : les essais (tous sur
@@ -10164,6 +10457,182 @@ export interface components {
       plans: components["schemas"]["PlanBreakdown"][];
       /** Without Subscription */
       without_subscription: number;
+    };
+    /** StockCountCreate */
+    StockCountCreate: {
+      /** @default store */
+      place: components["schemas"]["CountPlace"];
+      /**
+       * Category Ids
+       * @default []
+       */
+      category_ids: string[];
+      /**
+       * Print Expected
+       * @default true
+       */
+      print_expected: boolean;
+    };
+    /** StockCountEntryCreate */
+    StockCountEntryCreate: {
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      place?: components["schemas"]["Place"] | null;
+      qty: components["schemas"]["Quantity-Input"] | null;
+      /** Counted At */
+      counted_at?: string | null;
+      /** Remark */
+      remark?: string | null;
+    };
+    /** StockCountEntryList */
+    StockCountEntryList: {
+      /** Items */
+      items: components["schemas"]["StockCountEntryRead"][];
+    };
+    /** StockCountEntryRead */
+    StockCountEntryRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      qty: components["schemas"]["Quantity-Output"] | null;
+      /**
+       * Counted At
+       * Format: date-time
+       */
+      counted_at: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      source: components["schemas"]["EntrySource"];
+      /** Remark */
+      remark: string | null;
+      /** By Name */
+      by_name: string;
+    };
+    /** StockCountLinePage */
+    StockCountLinePage: {
+      /** Items */
+      items: components["schemas"]["StockCountLineRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+      totals: components["schemas"]["StockCountTotals"];
+    };
+    /** StockCountLineRead */
+    StockCountLineRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Product Id
+       * Format: uuid
+       */
+      product_id: string;
+      /** Product Name */
+      product_name: string;
+      /** Sku */
+      sku: string;
+      /** Barcode */
+      barcode: string | null;
+      unit: components["schemas"]["ProductUnit"];
+      photo: components["schemas"]["ProductPhoto"] | null;
+      /** Category Id */
+      category_id: string | null;
+      /** Category Name */
+      category_name: string | null;
+      place: components["schemas"]["Place"];
+      expected_qty: components["schemas"]["Quantity-Output"];
+      counted_qty: components["schemas"]["Quantity-Output"] | null;
+      gap: components["schemas"]["Quantity-Output"] | null;
+      gap_value: components["schemas"]["Amount-Output"] | null;
+      /** Counted At */
+      counted_at: string | null;
+      /** Counted By Name */
+      counted_by_name: string | null;
+      /** Remark */
+      remark: string | null;
+      /** Zeroed */
+      zeroed: boolean;
+    };
+    /** StockCountPage */
+    StockCountPage: {
+      /** Items */
+      items: components["schemas"]["StockCountRead"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+      /** Total */
+      total: number;
+    };
+    /** StockCountRead */
+    StockCountRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Count No */
+      count_no: string;
+      place: components["schemas"]["CountPlace"];
+      status: components["schemas"]["CountStatus"];
+      /** Category Ids */
+      category_ids: string[];
+      /** Category Names */
+      category_names: string[];
+      /** Print Expected */
+      print_expected: boolean;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /** Opened By Name */
+      opened_by_name: string;
+      /** Closed At */
+      closed_at: string | null;
+      /** Closed By Name */
+      closed_by_name: string | null;
+      /** Line Count */
+      line_count: number;
+      /** Counted Count */
+      counted_count: number;
+    };
+    /**
+     * StockCountTotals
+     * @description Les écarts de tout l'inventaire, quels que soient les filtres de la liste.
+     */
+    StockCountTotals: {
+      /** Gap Count */
+      gap_count: number;
+      /** Missing Count */
+      missing_count: number;
+      /** Surplus Count */
+      surplus_count: number;
+      missing_value: components["schemas"]["Amount-Output"] | null;
+      surplus_value: components["schemas"]["Amount-Output"] | null;
+      /** Unvalued Count */
+      unvalued_count: number;
+    };
+    /** StockCountValidate */
+    StockCountValidate: {
+      /**
+       * Zero Uncounted
+       * @default false
+       */
+      zero_uncounted: boolean;
     };
     /** @enum {string} */
     StockFilter: "ok" | "low" | "out" | "watch";
@@ -17453,6 +17922,400 @@ export interface operations {
       header?: never;
       path: {
         export_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_stock_counts_api_v1_stock_counts_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountPage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  open_stock_count_api_v1_stock_counts_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StockCountCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  read_stock_count_api_v1_stock_counts__count_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_stock_count_lines_api_v1_stock_counts__count_id__lines_get: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+        show?: components["schemas"]["LineFilter"];
+        sort?: components["schemas"]["LineSort"];
+        place?: components["schemas"]["Place"] | null;
+        category_id?: string | null;
+        product_id?: string | null;
+        search?: string | null;
+      };
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountLinePage"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_stock_count_entries_api_v1_stock_counts__count_id__lines__line_id__entries_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+        line_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountEntryList"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_stock_count_entry_api_v1_stock_counts__count_id__entries_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StockCountEntryCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountLineRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  import_stock_count_api_v1_stock_counts__count_id__import_post: {
+    parameters: {
+      query?: {
+        counted_at?: string | null;
+        dry_run?: boolean;
+      };
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_import_stock_count_api_v1_stock_counts__count_id__import_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CountImportReport"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  validate_stock_count_api_v1_stock_counts__count_id__validate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StockCountValidate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  abandon_stock_count_api_v1_stock_counts__count_id__abandon_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StockCountRead"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  stock_count_sheet_pdf_api_v1_stock_counts__count_id__sheet_pdf_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  stock_count_sheet_xlsx_api_v1_stock_counts__count_id__sheet_xlsx_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  stock_count_report_pdf_api_v1_stock_counts__count_id__report_pdf_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        count_id: string;
       };
       cookie?: never;
     };
