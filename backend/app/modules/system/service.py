@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import redis
@@ -32,6 +32,7 @@ from app.modules.system.schemas import (
 from app.workers.beat import (
     BEAT_TICK_MAX_AGE,
     JOB_FRESHNESS,
+    PARTITION_MONTHS_REQUIRED,
     TASK_TIME_LIMIT_SECONDS,
     Freshness,
 )
@@ -70,7 +71,9 @@ def workers_health(
     * une tâche planifiée n'a pas réussi dans sa fenêtre (26 h ou 8 jours), sa
       dernière exécution a échoué, ou une entreprise a vu échouer sa sous-tâche ;
     * `system.beat_tick` n'a pas tourné depuis 15 min ;
-    * un événement de l'outbox est au rebut (`outbox_dead_lettered:<nombre>`, ADR 0087).
+    * un événement de l'outbox est au rebut (`outbox_dead_lettered:<nombre>`, ADR 0087) ;
+    * une partition d'audit manque pour le mois courant ou l'un des deux suivants, et
+      l'audit tombe déjà dans la partition par défaut (ADR 0159).
 
     Le calcul se fait sur l'horloge réelle, jamais sur l'heure figée des lectures
     métier (`COGES_FROZEN_NOW`) : une panne n'attend pas la maquette.
@@ -119,6 +122,8 @@ def workers_health(
     if outbox.dead_lettered:
         problems.append(f"outbox_dead_lettered:{outbox.dead_lettered}")
 
+    problems.extend(_partition_problems(repository, current))
+
     runs = {
         cast(str, row["job"]): row
         for row in repository.job_runs_latest(stale_seconds=TASK_TIME_LIMIT_SECONDS)
@@ -136,6 +141,26 @@ def workers_health(
         queue=QueueDepth(name=CELERY_QUEUE, length=queue_length),
         jobs=jobs,
     )
+
+
+def _partition_problems(repository: PlatformHealthRepository, now: datetime) -> list[str]:
+    """`audit_partition_missing:<AAAA-MM>`, puis `audit_default_not_empty` (ADR 0159).
+
+    Le second ne sort que si le mois **courant** manque : c'est là que relancer la tâche
+    ne suffit plus, il faut d'abord sortir les lignes de la partition par défaut. Des
+    lignes de mois passés (jeu de démonstration, panne ancienne) n'empêchent rien.
+    """
+    names, default_used = repository.audit_partitions()
+    month = now.astimezone(UTC).date().replace(day=1)
+    missing: list[str] = []
+    current_missing = f"audit_logs_{month:%Y}m{month:%m}" not in names
+    for _ in range(PARTITION_MONTHS_REQUIRED + 1):
+        if f"audit_logs_{month:%Y}m{month:%m}" not in names:
+            missing.append(f"audit_partition_missing:{month:%Y-%m}")
+        month = (month + timedelta(days=32)).replace(day=1)
+    if current_missing and default_used:
+        missing.append("audit_default_not_empty")
+    return missing
 
 
 def _outbox_lag(repository: PlatformHealthRepository, now: datetime) -> OutboxLag:

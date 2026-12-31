@@ -420,11 +420,11 @@ versions gardées).
 
 | Gardée | Comment on la reconnaît |
 |---|---|
-| celle qui tourne en production | étiquette **`production`**, posée par le job `deploy` après la fumée de production |
+| celle qui tourne en production | étiquette **`production`**, posée par le job `deploy` après la fumée de production, ou par le workflow **« Marquer la production »** après un déploiement à la main (ADR 0159) |
 | la précédente (retour arrière, reconstruction du VPS) | étiquette **`production-previous`**, déplacée au même moment |
 | celles des PC sur site | étiquette ou digest cité par `deploy/onprem/canal/stable.json` ou `test.json` **sur `main`** |
 | les trois plus hautes `vX.Y.Z` | ordre des numéros, pas des dates (installation et retour arrière sur site, préproduction) |
-| la dernière préproduction par SHA | la plus récente des versions sans étiquette `vX.Y.Z` |
+| les trois derniers SHA | les plus récentes des versions sans étiquette `vX.Y.Z` (ADR 0159) |
 
 Tout le reste est supprimé par le job `cleanup` (`deploy/scripts/registry_cleanup.py`) ;
 une version sans étiquette n'est jamais touchée, et un canal illisible arrête le job sans rien

@@ -10,6 +10,7 @@ période. L'import des articles range le stock initial au dépôt par la colonne
 from __future__ import annotations
 
 import io
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -276,10 +277,9 @@ def test_the_transfer_history_exports_on_a_period(
     text = _text(pdf.content)
     assert "Du dépôt vers la boutique" in text and "De la boutique vers le dépôt" in text
     assert "2 transferts" in text
-    assert (
-        " F"
-        not in text.split("Transferts entre la boutique et le dépôt")[-1].split("2 transferts")[0]
-    ), "aucun montant dans l'historique"
+    # Un montant est un chiffre, une espace, puis F ou FCFA : la boutique de test, au nom
+    # tiré au hasard, peut s'appeler « Depot Fb93Fa14 ».
+    assert not re.search(r"\d\sF(CFA)?\b", text), "aucun montant dans l'historique"
     sheet = api_client.get(
         "/api/v1/analytics/transfers/xlsx", params=PERIOD, headers=auth_headers(token)
     )

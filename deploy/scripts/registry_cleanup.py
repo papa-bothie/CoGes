@@ -13,9 +13,9 @@ Deux décisions, toutes deux pures et testées (backend/tests/unit/test_registry
     différent sous une étiquette existante.
 
 ``plan`` — versions à supprimer, d'après la liste de l'API des paquets GitHub :
-  • jamais celles qui portent `production` ou `production-previous` (posées par le job
-    de déploiement après la fumée de production) : retour arrière et reconstruction du
-    VPS en dépendent ;
+  • jamais celles qui portent `production` ou `production-previous` (posées par
+    `mark_production.sh` après la fumée, ou par « Marquer la production ») :
+    retour arrière et reconstruction du VPS en dépendent ;
   • jamais une version sans étiquette (un manifeste enfant d'une image vivante, ou un
     reste que le registre purge seul) ;
   • jamais une version citée par un canal du sur-site (`deploy/onprem/canal/stable.json`
@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROTECTED_TAGS = frozenset({"production", "production-previous"})
-KEEP_LATEST = 1
+KEEP_LATEST = 3
 KEEP_RELEASES = 3
 RELEASE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?$")
 CHANNEL_FORMAT = "COGES-CANAL-1"

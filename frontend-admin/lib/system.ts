@@ -69,6 +69,12 @@ export function describeProblem(code: string): string {
       const count = Number(subject);
       return `${count} événement${count > 1 ? "s" : ""} au rebut, à rejouer à la main`;
     }
+    case "audit_partition_missing": {
+      const [year, month] = subject.split("-");
+      return `Partition du journal d'audit manquante : ${month}/${year}`;
+    }
+    case "audit_default_not_empty":
+      return "Le journal d'audit s'écrit dans la partition par défaut : lignes à déplacer";
     case "job_failed":
     case "job_stale":
     case "job_never_ran":

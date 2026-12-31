@@ -44,7 +44,7 @@ def test_five_recent_preprods_never_remove_an_old_production() -> None:
     doomed = cleanup.plan(versions)
 
     assert 1 not in doomed and 2 not in doomed, "la production ou la précédente part"
-    assert doomed == [10, 11, 12, 13], "seule la préproduction la plus récente reste"
+    assert doomed == [10, 11], "les trois derniers SHA restent"
 
 
 def test_untagged_versions_are_never_deleted() -> None:
@@ -54,7 +54,7 @@ def test_untagged_versions_are_never_deleted() -> None:
         _version(cleanup, 2, 2, "c" * 12),
         _version(cleanup, 3, 3, "d" * 12),
     ]
-    assert cleanup.plan(versions) == [2]
+    assert cleanup.plan(versions, keep_latest=1) == [2]
 
 
 def test_nothing_to_delete_when_only_protected_and_latest_remain() -> None:
@@ -113,7 +113,7 @@ def test_the_cli_reads_paginated_api_output(
         + json.dumps([item(3, 3, ["f" * 12]), item(4, 4, [])])
     )
     monkeypatch.setattr("sys.stdin", io.StringIO(pages))
-    assert _module().main(["plan"]) == 0
+    assert _module().main(["plan", "--keep-latest", "1"]) == 0
     assert capsys.readouterr().out.strip() == "2"
 
 
@@ -239,15 +239,25 @@ def test_both_channels_are_honoured(tmp_path: Path) -> None:
 
 
 def test_sha_preprods_keep_the_current_rule_next_to_releases() -> None:
-    """Des SHA seuls : la plus récente reste ; les vX.Y.Z ne lui prennent pas sa place."""
+    """Les trois derniers SHA restent ; les vX.Y.Z ne leur prennent pas leur place."""
     cleanup = _module()
     versions = [
         _release(cleanup, 1, 1, "v0.4.0"),
-        cleanup.PackageVersion(id=2, created_at="2026-11-02T10:00:00Z", tags=("c" * 12,)),
-        cleanup.PackageVersion(id=3, created_at="2026-11-03T10:00:00Z", tags=("d" * 12,)),
-        _release(cleanup, 4, 4, "v0.4.1"),
+        *[_version(cleanup, 10 + day, day, f"{day:x}" * 12) for day in (2, 3, 4, 5)],
+        _release(cleanup, 4, 6, "v0.4.1"),
     ]
-    assert cleanup.plan(versions) == [2]
+    assert cleanup.plan(versions) == [12]
+
+
+def test_the_previous_unmarked_production_survives_the_next_deployment() -> None:
+    """Le cas du 2026-12-31 : `3638bf351b9a` en service, jamais étiquetée `production`
+    (déploiement fini à la main), supprimée par le déploiement suivant."""
+    cleanup = _module()
+    versions = [
+        _version(cleanup, 1, 29, "3638bf351b9a", "3638bf351b9ae8e3afc3ddfaeee8f4cc83d767b8"),
+        _version(cleanup, 2, 31, "7b852befa524", "7b852befa5243d45ea07da6f756d13b7b1781210"),
+    ]
+    assert cleanup.plan(versions) == []
 
 
 def test_production_does_not_take_one_of_the_three_release_places() -> None:
@@ -336,7 +346,7 @@ def test_the_cli_reads_digests_and_channels(
     )
     channel = _channel(tmp_path, "stable", "v0.4.0", DIGEST_040)
     monkeypatch.setattr("sys.stdin", io.StringIO(pages))
-    assert _module().main(["plan", "--channel", str(channel)]) == 0
+    assert _module().main(["plan", "--keep-latest", "1", "--channel", str(channel)]) == 0
     assert capsys.readouterr().out.strip() == "2"
 
 

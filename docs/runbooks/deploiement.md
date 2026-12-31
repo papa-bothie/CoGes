@@ -81,6 +81,13 @@ ssh coges@<vps>
 sudo -u deploy /opt/coges/deploy.sh production v1.4.0
 ```
 
+Puis, une fois la version vérifiée : GitHub → Actions → **« Marquer la production »** → *Run
+workflow*, depuis `main`, avec la même version (celle que donne `deploy.sh production
+status`). Il pose les étiquettes `production` et `production-previous` du registre, que le
+workflow de déploiement ne pose qu'avec la clé. Sans elles, un nettoyage suivant finit par
+supprimer l'image de la version en service, et reconstruire le VPS n'est plus possible
+(arrivé à `3638bf351b9a` le 2026-12-31, ADR 0159). Il ne déploie rien et se relance sans risque.
+
 ## Mettre en place le déploiement automatique (une fois, par le propriétaire)
 
 1. Sur le poste : `ssh-keygen -t ed25519 -f coges-deploy -C "github-actions coges"` (sans

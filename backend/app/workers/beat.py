@@ -53,6 +53,12 @@ TASK_TIME_LIMIT_SECONDS = 360
 BEAT_TICK_SECONDS = 300
 BEAT_TICK_MAX_AGE = timedelta(minutes=15)
 
+#: Mois de partitions d'audit créés d'avance, en plus du mois courant (ADR 0077).
+PARTITION_MONTHS_AHEAD = 3
+#: Mois d'avance en dessous desquels le bilan s'alarme (ADR 0159). Un de moins que ce que
+#: la tâche garantit : le 1er du mois, avant 01 h 00, le dernier n'est pas encore créé.
+PARTITION_MONTHS_REQUIRED = 2
+
 #: Nombre de jours de faits réécrits chaque nuit. C'est le filet du § 12.1 point 3 :
 #: un événement perdu ne laisse pas un agrégat faux plus d'une nuit.
 NIGHTLY_FACTS_WINDOW_DAYS = 7
@@ -61,9 +67,9 @@ NIGHTLY_FACTS_WINDOW_DAYS = 7
 RECONCILIATION_WINDOW_DAYS = 90
 
 BEAT_SCHEDULE: dict[str, dict[str, Any]] = {
-    # 01 h 00 — les partitions du mois suivant, avant tout le reste. Une partition
-    # manquante ferait échouer tout INSERT dans `audit_logs`, donc toute vente
-    # (ADR 0008) : ce créneau passe en premier et ne dépend de rien.
+    # 01 h 00 — les partitions d'audit d'avance, avant tout le reste. Sans elles, l'audit
+    # tombe dans la partition par défaut (ADR 0008), d'où il faut le sortir à la main
+    # (ADR 0159) : ce créneau passe en premier et ne dépend de rien.
     "ensure-audit-partitions": {
         "task": ENSURE_PARTITIONS,
         "schedule": crontab(hour="1", minute="0"),
