@@ -12,6 +12,7 @@
       "semiannual": 29400,
       "annual": 52920,
       "maxUsers": 3,
+      "maxProducts": null,
       "features": [
         "sales",
         "purchases",
@@ -30,6 +31,7 @@
       "semiannual": 59400,
       "annual": 106920,
       "maxUsers": 7,
+      "maxProducts": null,
       "features": [
         "sales",
         "purchases",
@@ -54,6 +56,7 @@
       "semiannual": null,
       "annual": null,
       "maxUsers": 10,
+      "maxProducts": null,
       "features": [
         "sales",
         "purchases",

@@ -207,6 +207,10 @@ PaymentMethod = Literal["wave", "orange_money", "cash", "bank_transfer"]
 PeriodMonths = Literal[1, 6, 12]
 
 
+#: Plus grande exception d'articles qui s'accorde (ADR 0162).
+MAX_PRODUCTS_OVERRIDE = 100_000
+
+
 class PlanRead(BaseModel):
     """Une offre. `max_users` à `None` : pas de plafond (palier « sur devis »)."""
 
@@ -222,6 +226,8 @@ class PlanRead(BaseModel):
     #: Prix d'un an (-10 %), écrit en base ; `None` : pas de paiement annuel.
     annual_price_fcfa: Amount | None
     max_users: int | None
+    #: Articles actifs permis ; `None` : sans limite (ADR 0162).
+    max_products: int | None
     features: list[str]
     is_orderable: bool
 
@@ -258,6 +264,10 @@ class SubscriptionDetail(BaseModel):
     max_users_override: int | None
     #: Plafond effectif : le plafond acquis s'il existe, sinon celui de l'offre.
     max_users: int | None
+    #: Exception à la limite d'articles ; `None` : celle de l'offre (ADR 0162).
+    max_products_override: int | None
+    #: Limite effective d'articles actifs ; `None` : sans limite.
+    max_products: int | None
     #: Relances (ADR 0133) : dernière étape envoyée par la tâche de nuit, pour quelle
     #: échéance, et quand ; `None` : rien envoyé pour l'échéance en cours.
     reminder_stage: Literal["eve", "due", "last", "suspended"] | None
@@ -292,6 +302,8 @@ class AcquiredRightsUpdate(BaseModel):
 
     extra_features: list[str] = Field(max_length=20)
     max_users_override: int | None = Field(default=None, ge=1, le=1000)
+    #: Absent : l'exception en place ne change pas ; `null` : elle est retirée (ADR 0162).
+    max_products_override: int | None = Field(default=None, ge=1, le=MAX_PRODUCTS_OVERRIDE)
     reason: str = Field(min_length=3, max_length=500)
 
 

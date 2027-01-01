@@ -112,7 +112,11 @@ export function describeEntry(entry: AuditEntry): string {
           `${actor} a mis l'abonnement de ${company} en « ${SUBSCRIPTION_STATUS[String(after.status)] ?? after.status} »`,
         );
       }
-      if ("extra_features" in after || "max_users_override" in after) {
+      if (
+        "extra_features" in after ||
+        "max_users_override" in after ||
+        "max_products_override" in after
+      ) {
         sentences.push(`${actor} a changé les droits acquis de ${company}`);
       }
       return withReason(

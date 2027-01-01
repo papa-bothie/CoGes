@@ -5,6 +5,7 @@ import { Check, MessageCircle, Plus } from "lucide-react";
 
 import { ErrorState } from "@/components/error-state";
 import { KitCard } from "@/components/kit/kit-card";
+import { ProductUsage } from "@/components/product-limit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanyLocale } from "@/hooks/use-me";
 import { api, unwrap } from "@/lib/api/client";
@@ -112,6 +113,7 @@ export function SubscriptionView() {
         <p className="mt-1 text-encre-2">
           {t.accounts(subscription.active_users, subscription.max_users)}
         </p>
+        <ProductUsage active={subscription.active_products} max={subscription.max_products} />
         {(acquiredImports || acquiredAccounts !== null) && (
           <div className="mt-4 rounded-champ bg-ventes-teinte p-3.5 text-ventes-encre">
             <p className="font-bold">{t.acquired}</p>

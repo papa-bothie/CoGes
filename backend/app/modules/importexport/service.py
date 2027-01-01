@@ -123,6 +123,27 @@ class ExportNotReadyError(BusinessRuleError):
 # ------------------------------------------------------------------- import
 
 
+def _plan_limit_error(
+    row: int, passing: int, total: int, exc: products_service.PlanProductLimitReachedError
+) -> ImportRowError:
+    """« 40 articles passeront sur 120 : votre offre en permet 500, vous en avez 460. »"""
+    if passing == 0:
+        count = "Aucun article ne passera"
+    else:
+        count = (
+            f"{passing} article{'s' if passing > 1 else ''} passer{'ont' if passing > 1 else 'a'}"
+        )
+    return ImportRowError(
+        row=row,
+        column=None,
+        code=exc.code,
+        message=(
+            f"{count} sur {total} : votre offre en permet {exc.max_products}, "
+            f"vous en avez {exc.active_products - passing}."
+        ),
+    )
+
+
 def import_file(
     session: Session,
     ctx: TenantContext,
@@ -146,6 +167,7 @@ def import_file(
         for header in importer.missing_headers(table.headers)
     ]
     created = 0
+    plan_limited = False
     if not errors:
         state = initial_state(session, ctx)
         file_savepoint = session.begin_nested()
@@ -156,9 +178,17 @@ def import_file(
                 except RowRejectedError as rejected:
                     errors.extend(rejected.errors)
                     continue
+                if plan_limited:
+                    continue
                 try:
                     with session.begin_nested():
                         importer.write(session, ctx, payload, state, ip_address)
+                except products_service.PlanProductLimitReachedError as exc:
+                    # Une fois, et non une erreur par ligne ; la suite du fichier est
+                    # encore contrôlée (ADR 0162).
+                    plan_limited = True
+                    errors.append(_plan_limit_error(row.number, created, len(table.rows), exc))
+                    continue
                 except CogesError as exc:
                     column = WRITE_ERROR_COLUMNS.get(exc.code)
                     errors.append(

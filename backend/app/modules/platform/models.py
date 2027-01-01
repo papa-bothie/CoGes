@@ -178,6 +178,8 @@ class Plan(Base):
     annual_price_fcfa: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     #: `None` : aucun plafond (futur palier « sur devis »).
     max_users: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: Articles actifs permis ; `None` : sans limite (ADR 0162).
+    max_products: Mapped[int | None] = mapped_column(Integer, nullable=True)
     features: Mapped[list[str]] = mapped_column(JSONB)
     is_orderable: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(
@@ -224,6 +226,8 @@ class Subscription(Base):
     extra_features: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     #: Plafond de comptes acquis ; `None` : celui de l'offre.
     max_users_override: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    #: Exception à la limite d'articles de l'offre ; `None` : celle de l'offre (ADR 0162).
+    max_products_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
     #: Licence sur site (ADR 0125), posée par `activate-license`.
     is_license: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(

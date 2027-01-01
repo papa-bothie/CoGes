@@ -13876,6 +13876,19 @@
             ],
             "title": "Max Users Override"
           },
+          "max_products_override": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products Override"
+          },
           "reason": {
             "type": "string",
             "maxLength": 500,
@@ -23299,6 +23312,17 @@
             ],
             "title": "Max Users"
           },
+          "max_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products"
+          },
           "features": {
             "items": {
               "type": "string"
@@ -23321,6 +23345,7 @@
           "semiannual_price_fcfa",
           "annual_price_fcfa",
           "max_users",
+          "max_products",
           "features",
           "is_orderable"
         ],
@@ -30956,6 +30981,28 @@
             ],
             "title": "Max Users"
           },
+          "max_products_override": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products Override"
+          },
+          "max_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products"
+          },
           "reminder_stage": {
             "anyOf": [
               {
@@ -31023,6 +31070,8 @@
           "extra_features",
           "max_users_override",
           "max_users",
+          "max_products_override",
+          "max_products",
           "reminder_stage",
           "reminder_for_end",
           "reminder_at",
@@ -31253,6 +31302,21 @@
             "type": "integer",
             "title": "Active Users"
           },
+          "max_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products"
+          },
+          "active_products": {
+            "type": "integer",
+            "title": "Active Products"
+          },
           "extra_features": {
             "items": {
               "type": "string"
@@ -31273,6 +31337,8 @@
           "current_period_end",
           "max_users",
           "active_users",
+          "max_products",
+          "active_products",
           "extra_features"
         ],
         "title": "SubscriptionRead",

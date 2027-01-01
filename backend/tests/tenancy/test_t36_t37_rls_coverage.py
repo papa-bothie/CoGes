@@ -36,10 +36,10 @@ BUS_TABLES = ["business_events", "companies", "idempotency_keys"]
 #: Seule table que `coges_ops` atteint : le journal des tâches planifiées.
 OPS_TABLES = ["job_runs"]
 
-#: Tables entières que `coges_billing` atteint (plus quatre colonnes de `users`). Il n'a
-#: pas BYPASSRLS : sur `subscriptions` et `users`, il ne voit que l'entreprise du contexte.
+#: Tables entières que `coges_billing` atteint (plus quatre colonnes de `users` et de
+#: `products`). Il n'a pas BYPASSRLS : il ne voit que l'entreprise du contexte.
 BILLING_TABLES = ["plans", "subscriptions"]
-BILLING_USER_COLUMNS = ["company_id", "deleted_at", "id", "is_active"]
+BILLING_COUNTED_COLUMNS = ["company_id", "deleted_at", "id", "is_active"]
 
 #: Inscription libre-service (ADR 0118) : propriétaire des neuf fonctions qui lisent et
 #: écrivent les demandes, appelées sous `coges_app`. NOLOGIN, sans BYPASSRLS.
@@ -653,21 +653,25 @@ def test_t36_billing_role_reach_is_named(app_engine: Engine) -> None:
             | set(_table_privileges(connection, BILLING_ROLE, "UPDATE"))
             | set(_table_privileges(connection, BILLING_ROLE, "DELETE"))
         )
-        user_columns = sorted(
-            connection.execute(
-                text(
-                    "SELECT a.attname FROM pg_attribute a "
-                    "WHERE a.attrelid = 'public.users'::regclass AND a.attnum > 0 "
-                    "AND NOT a.attisdropped "
-                    "AND has_column_privilege(:role, a.attrelid, a.attnum, 'SELECT')"
-                ),
-                {"role": BILLING_ROLE},
-            ).scalars()
-        )
+        columns = {
+            table: sorted(
+                connection.execute(
+                    text(
+                        "SELECT a.attname FROM pg_attribute a "
+                        "WHERE a.attrelid = CAST(:table AS regclass) AND a.attnum > 0 "
+                        "AND NOT a.attisdropped "
+                        "AND has_column_privilege(:role, a.attrelid, a.attnum, 'SELECT')"
+                    ),
+                    {"role": BILLING_ROLE, "table": f"public.{table}"},
+                ).scalars()
+            )
+            for table in ("users", "products")
+        }
     assert row.rolcanlogin is False, f"{BILLING_ROLE} doit rester NOLOGIN"
     assert row.rolbypassrls is False, f"{BILLING_ROLE} lit sous la RLS"
     assert reachable == BILLING_TABLES, f"portée inattendue : {reachable}"
-    assert user_columns == BILLING_USER_COLUMNS
+    # Juste de quoi compter les comptes et les articles actifs (ADR 0091, 0162).
+    assert columns == {table: BILLING_COUNTED_COLUMNS for table in columns}
 
 
 @pytest.mark.parametrize("role", [APP_ROLE, RELAY_ROLE, ANALYTICS_ROLE])

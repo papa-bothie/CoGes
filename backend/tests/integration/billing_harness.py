@@ -90,3 +90,20 @@ def unlimited_plan(owner_engine: Engine) -> Iterator[str]:
             {"code": UNLIMITED, "features": json.dumps(plan_features.CATALOGUE)},
         )
     yield UNLIMITED
+
+
+@contextmanager
+def product_cap(owner_engine: Engine, cap: int | None, *, plan: str = "starter") -> Iterator[None]:
+    """La limite d'articles d'une offre, le temps d'un test (ADR 0162) : les offres
+    partagées par la suite la retrouvent telle qu'elle était."""
+    statement = text("UPDATE plans SET max_products = :cap WHERE code = :plan")
+    with owner_engine.begin() as connection:
+        before = connection.execute(
+            text("SELECT max_products FROM plans WHERE code = :plan"), {"plan": plan}
+        ).scalar_one()
+        connection.execute(statement, {"cap": cap, "plan": plan})
+    try:
+        yield
+    finally:
+        with owner_engine.begin() as connection:
+            connection.execute(statement, {"cap": before, "plan": plan})

@@ -37,6 +37,8 @@ export type Offre = {
   semiannual: number | null;
   annual: number | null;
   maxUsers: number;
+  /** Articles actifs permis ; `null` : sans limite (ADR 0162). */
+  maxProducts: number | null;
   features: FeatureCode[];
 };
 

@@ -60,11 +60,32 @@ l'import et, au-delà de 3 comptes, leur nombre de comptes de ce jour-là.
 2. Cocher ou décocher les droits (« Import Excel ou CSV », « Support prioritaire » ; les
    fonctions des lots E et F n'ont encore aucun effet).
 3. **Plafond de comptes acquis** : un nombre, ou vide pour revenir au plafond de l'offre.
-4. **Raison** obligatoire (elle va au journal), puis **Enregistrer les droits acquis**.
+4. **Articles permis** : un nombre, ou vide pour la limite de l'offre (ADR 0162). Sans effet
+   sur une offre sans limite.
+5. **Raison** obligatoire (elle va au journal), puis **Enregistrer les droits acquis**.
 
 Retirer un plafond (ou le baisser) sous le nombre de comptes actifs est refusé avec le nombre à
-désactiver. Le gérant voit ses droits acquis dans **Réglages → Mon abonnement** (« Import inclus
+désactiver. Une limite d'articles, elle, se baisse toujours : la boutique garde ses articles et
+seul un article de plus est refusé. Le gérant voit ses droits acquis dans **Réglages → Mon abonnement** (« Import inclus
 pour votre boutique »). Le changement prend effet à la requête suivante.
+
+## Combien de boutiques Pro dépassent 500 articles
+
+À regarder **avant** de poser la limite (bloc T du prompt 58). Lecture seule, deux nombres,
+aucun nom ni article :
+
+```sql
+SELECT count(*) AS boutiques_pro, count(*) FILTER (WHERE actifs > 500) AS au_dessus_de_500
+  FROM (SELECT s.company_id,
+               (SELECT count(*) FROM products a
+                 WHERE a.company_id = s.company_id AND a.is_active AND a.deleted_at IS NULL) AS actifs
+          FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         WHERE p.code = 'starter') t;
+```
+
+Les tables sont en RLS `FORCE` : il faut un rôle qui la franchit en lecture (`coges_backup`,
+ou `neondb_owner`). En `coges_owner`, le rôle habituel du *SQL Editor*, la réponse est `0 | 0` :
+**si `boutiques_pro` vaut 0, le résultat ne dit rien**, c'est le rôle qui ne convient pas.
 
 ## Vérifier
 

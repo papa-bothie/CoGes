@@ -2270,6 +2270,14 @@ export const labels = {
     },
   },
   /** Réglages, maquette v2 (écrans 24 à 24e, ADR 0075). */
+  /** Limite d'articles de l'offre (prompt 58, ADR 0162). */
+  productLimit: {
+    usage: (count: number, active: string, max: string | null) =>
+      `${active} article${count > 1 ? "s" : ""}${max === null ? "" : ` sur ${max}`}`,
+    near: "Bientôt la limite de votre offre.",
+    full: "Vous gardez tous vos articles. Pour en ajouter, désactivez-en ou passez à Business.",
+    link: "Voir l'offre Business",
+  },
   settingsScreens: {
     title: "Réglages",
     sections: "Rubriques des réglages",

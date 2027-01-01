@@ -14,6 +14,7 @@ la façade `categories.service`.
 
 from __future__ import annotations
 
+import json
 import secrets
 import unicodedata
 from collections.abc import Sequence
@@ -405,6 +406,33 @@ def _assert_codes_are_free(
             raise ProductBarcodeTakenError(details={"barcode": barcode})
 
 
+class PlanProductLimitReachedError(BusinessRuleError):
+    """`CG080` (révision 0067, ADR 0162) : l'offre n'admet pas un article actif de plus.
+
+    La limite est tenue **en base** (`products_plan_limit`) ; ce module traduit son refus,
+    dont le DETAIL porte l'offre, la limite et le nombre d'articles actifs.
+    """
+
+    code = "plan_product_limit_reached"
+
+    def __init__(self, *, plan: str, max_products: int, active_products: int) -> None:
+        self.max_products = max_products
+        self.active_products = active_products
+        super().__init__(
+            f"Votre offre {plan} permet {max_products} articles actifs. "
+            "Désactivez-en, ou passez à Business.",
+            details={"max_products": max_products, "active_products": active_products},
+        )
+
+
+def _raise_plan_limit(exc: DBAPIError) -> None:
+    """Lève l'erreur métier si `exc` est le refus de `products_plan_limit`."""
+    if sqlstate(exc) != "CG080":
+        return
+    diag = getattr(exc.orig, "diag", None)
+    raise PlanProductLimitReachedError(**json.loads(diag.message_detail)) from exc  # type: ignore[union-attr]
+
+
 def _add_with_codes(
     session: Session,
     ctx: TenantContext,
@@ -443,9 +471,10 @@ def _add_with_codes(
         )
         try:
             session.flush()
-        except IntegrityError as exc:
+        except DBAPIError as exc:
             savepoint.rollback()
-            if sqlstate(exc) != _UNIQUE_VIOLATION:
+            _raise_plan_limit(exc)
+            if sqlstate(exc) != _UNIQUE_VIOLATION or not isinstance(exc, IntegrityError):
                 raise
             # Un code imposé par l'appelant ne se corrige pas tout seul.
             constraint = constraint_name(exc)
@@ -566,6 +595,7 @@ def _flush_guarded(session: Session, product: Product) -> None:
     try:
         session.flush()
     except DBAPIError as exc:
+        _raise_plan_limit(exc)
         error = _GUARD_ERRORS.get(sqlstate(exc) or "")
         if error is None:
             raise
