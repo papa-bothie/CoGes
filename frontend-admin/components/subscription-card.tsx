@@ -23,7 +23,7 @@ type Method = "wave" | "orange_money" | "cash" | "bank_transfer";
 export const GRANTABLE_FEATURES: [string, string][] = [
   ["imports", "Import Excel ou CSV"],
   ["priority_support", "Support prioritaire"],
-  ["physical_inventory", "Inventaire physique (lot E)"],
+  ["physical_inventory", "Inventaire physique"],
   ["invoice_branding", "Facture personnalisée (lot E)"],
   ["stock_locations", "Dépôt et réserve (lot F)"],
   ["quotes", "Devis (ADR 0136)"],

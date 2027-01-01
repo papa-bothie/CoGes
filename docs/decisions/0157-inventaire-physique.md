@@ -69,3 +69,9 @@ ce qu'il y a maintenant, moins ce qui a bougé depuis. La validation le fige.
 - **Limite connue** : un mouvement est daté du début de sa transaction. Une vente en cours
   d'enregistrement à la seconde du comptage peut tomber d'un côté ou de l'autre.
 - « (bientôt) » reste sur la vitrine jusqu'au bloc Z.
+
+## Fin du lot (bloc Z, 2026-12-31)
+- « Inventaire du stock » perd son « (bientôt) » sur la page Tarifs et dans « Mon abonnement ».
+- **CGU inchangées** (choix du propriétaire) : l'article 6 ne cite pas l'inventaire, mais renvoie
+  à la page Tarifs pour le détail à jour. Une nouvelle version obligerait chaque gérant à
+  accepter de nouveau ; l'inventaire y entrera à la prochaine vraie mise à jour.

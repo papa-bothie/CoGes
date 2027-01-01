@@ -88,8 +88,12 @@ test("payer une livraison sur deux donne une pièce PF, retrouvée sur la fiche"
   await expect(
     page.getByRole("heading", { name: `Relevé du fournisseur ${supplier.name}` }),
   ).toBeVisible();
-  await expect(page.getByText(/^Paiement Espèces \(livraison du /)).toBeVisible();
-  await expect(page.getByText(/^Reste à payer au /).locator("..")).toContainText(/10\s000\sF/);
+  // La feuille à imprimer répète la ligne : on lit celle de l'écran.
+  const screenView = page.getByRole("region", { name: "Relevé du fournisseur" });
+  await expect(screenView.getByText(/^Paiement Espèces \(livraison du /)).toBeVisible();
+  await expect(screenView.getByText(/^Reste à payer au /).locator("..")).toContainText(
+    /10\s000\sF/,
+  );
   await checkPage(page);
   const statement = page.waitForEvent("download");
   await page.getByRole("button", { name: "Télécharger le PDF" }).click();
