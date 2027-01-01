@@ -10,6 +10,7 @@ atomique et idempotente, l'abandon, les droits, l'offre, les coûts, les documen
 from __future__ import annotations
 
 import io
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -1045,7 +1046,9 @@ def test_the_audit_names_the_count_without_any_cost(
             {"id": count},
         ).all()
     assert sorted(row.action for row in rows) == ["confirm", "insert"]
-    assert all("cost" not in row[1] and "600" not in row[1] for row in rows)
+    # Un identifiant tiré au hasard peut contenir « 600 » : on le retire avant de chercher.
+    said = [re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", row[1]) for row in rows]
+    assert all("cost" not in diff and "600" not in diff for diff in said)
 
 
 # ------------------------------------------------------------------ migration

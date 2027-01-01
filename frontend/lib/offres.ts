@@ -58,8 +58,8 @@ export const PREMIUM = offre("premium");
 /** L'offre dont l'essai ouvre toutes les fonctions (`trialPlan`, trigger `companies_start_trial`). */
 export const TRIAL_OFFER = offre(data.trialPlan as PlanCode);
 
-/** Ce que chaque droit veut dire, en mots simples. Les fonctions des lots E et F sont dites
- * « bientôt » : leur code existe, la fonction pas encore. */
+/** Ce que chaque droit veut dire, en mots simples. La facture à vos couleurs est
+ * dite « bientôt » : son code existe, la fonction pas encore. */
 export const FEATURE_LABELS: Record<FeatureCode, string> = {
   sales: "Ventes et caisse",
   purchases: "Livraisons et fournisseurs",
@@ -70,7 +70,7 @@ export const FEATURE_LABELS: Record<FeatureCode, string> = {
   documents: "Tickets et factures",
   stock_alerts: "Alertes de stock",
   imports: "Ajouter vos articles depuis Excel",
-  physical_inventory: "Inventaire du stock (bientôt)",
+  physical_inventory: "Inventaire du stock",
   invoice_branding: "Facture à vos couleurs (bientôt)",
   stock_locations: "Stock en boutique et au dépôt",
   priority_support: "Support prioritaire",

@@ -78,6 +78,12 @@ describe("vitrine : Nos offres (prompt 41, B5)", () => {
     expect(within(business).queryByText(/24/)).toBeNull();
   });
 
+  it("l'inventaire est en service : seule la facture à vos couleurs est « bientôt »", () => {
+    expect(FEATURE_LABELS.physical_inventory).toBe("Inventaire du stock");
+    const soon = Object.entries(FEATURE_LABELS).filter(([, label]) => /bientôt/i.test(label));
+    expect(soon.map(([code]) => code)).toEqual(["invoice_branding"]);
+  });
+
   it("« 0 F » ne paraît que dans la carte d'essai, tiré de la source partagée", () => {
     const { container } = render(<NosOffres signupEnabled />);
     const zero = formatAmount(String(offres.trialPrice));

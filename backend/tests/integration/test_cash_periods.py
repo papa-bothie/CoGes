@@ -105,7 +105,8 @@ def test_a_month_and_the_31_day_limit(api_client: TestClient) -> None:
     today = _today(api_client, token)
     first = today.replace(day=1)
     loyer = _category(api_client, token, "Loyer")
-    _spend_at(api_client, token, loyer, "2000", _local(first, 9))
+    # Minuit, et non 9 h : le 1er du mois au matin, 9 h serait dans le futur.
+    _spend_at(api_client, token, loyer, "2000", _local(first, 0))
     _spend_at(api_client, token, loyer, "999", _local(first - timedelta(days=1), 20))
 
     month = _get(
