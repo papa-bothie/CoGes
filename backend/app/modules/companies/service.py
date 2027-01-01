@@ -360,6 +360,8 @@ def subscription(session: Session, ctx: TenantContext) -> SubscriptionRead:
         current_period_end=plan.current_period_end,
         max_users=plan.max_users,
         active_users=plan.active_users,
+        max_products=plan.max_products,
+        active_products=plan.active_products,
         extra_features=list(plan.extra_features),
         renewal=_renewal(plan, get_timezone(session, ctx)),
     )

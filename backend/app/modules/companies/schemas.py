@@ -250,6 +250,9 @@ class SubscriptionRead(PlanSummary):
     #: Plafond effectif : le plafond acquis s'il existe, sinon celui de l'offre.
     max_users: int | None
     active_users: int
+    #: Limite effective d'articles actifs, exception comprise ; `None` : sans limite (ADR 0162).
+    max_products: int | None
+    active_products: int
     #: Droits acquis (accordés en plus de l'offre, par exemple l'import des boutiques
     #: d'avant les offres Pro et Business).
     extra_features: list[str]

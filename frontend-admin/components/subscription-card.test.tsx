@@ -15,6 +15,7 @@ const PLANS: PlanRead[] = [
     semiannual_price_fcfa: "29400.00",
     annual_price_fcfa: "52920.00",
     max_users: 3,
+    max_products: null,
     features: [],
     is_orderable: true,
   },
@@ -26,6 +27,7 @@ const PLANS: PlanRead[] = [
     semiannual_price_fcfa: "59400.00",
     annual_price_fcfa: "106920.00",
     max_users: 7,
+    max_products: null,
     features: [],
     is_orderable: true,
   },
@@ -37,6 +39,7 @@ const PLANS: PlanRead[] = [
     semiannual_price_fcfa: null,
     annual_price_fcfa: null,
     max_users: 10,
+    max_products: null,
     features: [],
     is_orderable: false,
   },
@@ -48,6 +51,7 @@ const PLANS: PlanRead[] = [
     semiannual_price_fcfa: null,
     annual_price_fcfa: null,
     max_users: null,
+    max_products: null,
     features: [],
     is_orderable: false,
   },
@@ -65,6 +69,8 @@ const DETAIL: SubscriptionDetail = {
   extra_features: [],
   max_users_override: null,
   max_users: 3,
+  max_products_override: null,
+  max_products: null,
   reminder_stage: null,
   reminder_for_end: null,
   reminder_at: null,
@@ -217,8 +223,29 @@ describe("carte abonnement", () => {
     expect(PUT.mock.calls[0]?.[1].body).toEqual({
       extra_features: [],
       max_users_override: null,
+      max_products_override: null,
       reason: "Fin du geste",
     });
+  });
+
+  it("une exception d'articles s'affiche et s'enregistre (ADR 0162)", async () => {
+    GET.mockImplementation(async (path: string) =>
+      ok(path.endsWith("/plans") ? PLANS : { ...DETAIL, max_products: 500 }),
+    );
+    PUT.mockResolvedValue(ok({ ...DETAIL, max_products_override: 800, max_products: 800 }));
+    render(<SubscriptionCard companyId="c" canChange onAccessChanged={() => undefined} />);
+    expect(await screen.findByText("500 actifs au plus")).toBeVisible();
+    const field = screen.getByLabelText(/Articles permis/);
+    await userEvent.type(field, "beaucoup");
+    await userEvent.type(screen.getByLabelText("Raison des droits acquis"), "Gros catalogue");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer les droits acquis" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saisissez un nombre d'articles");
+    await userEvent.clear(field);
+    await userEvent.type(field, "800");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer les droits acquis" }));
+    expect(await screen.findByText("800 actifs au plus")).toBeVisible();
+    expect(screen.getByText("800 articles")).toBeVisible();
+    expect(PUT.mock.lastCall?.[1].body.max_products_override).toBe(800);
   });
 
   it("une descente refusée dit combien désactiver", async () => {

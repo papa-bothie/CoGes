@@ -247,6 +247,10 @@ def _day(moment: dt.datetime | None) -> str:
     return moment.astimezone(dt.UTC).strftime("%d/%m/%Y") if moment else "—"
 
 
+def _product_limit(limit: int | None) -> str:
+    return f"{limit} actifs au plus" if limit is not None else "sans limite"
+
+
 def _license_lines(result: platform_service.LicenseResult) -> list[str]:
     if not result.changed:
         return [f"Licence déjà active, offre {result.plan_code} : rien à faire."]
@@ -255,6 +259,7 @@ def _license_lines(result: platform_service.LicenseResult) -> list[str]:
         f"Entreprise       : {result.company_name} ({result.slug})",
         f"Offre            : {result.plan_name} ({result.plan_code})",
         f"Comptes          : {result.active_users} actif(s) {cap}",
+        f"Articles         : {_product_limit(result.max_products)}",
         f"Abonnement       : {_words(result.status_before)} → "
         f"{_words(result.status_after)}, sans fin",
         f"Accès            : {_words(result.access_before)} → {_words(result.access_after)}",
@@ -276,6 +281,7 @@ def _status_lines(status: platform_service.LicenseStatus) -> list[str]:
         f"Abonnement       : {_words(status.subscription_status)}",
         f"Offre            : {status.plan_name} ({status.plan_code}), {cap}",
         f"Comptes actifs   : {status.active_users}",
+        f"Articles         : {_product_limit(status.max_products)}",
         f"Fin d'essai      : {_day(status.trial_ends_at)}",
         f"Fin de période   : {end}",
         f"Dernière licence : {last}",
@@ -289,7 +295,10 @@ def run_license_command(args: argparse.Namespace) -> int:
         if args.command == "activate-license":
             lines = _license_lines(
                 platform_service.activate_license(
-                    slug=args.slug, plan_code=args.plan, note=args.note
+                    slug=args.slug,
+                    plan_code=args.plan,
+                    note=args.note,
+                    max_products=args.max_products,
                 )
             )
         else:
@@ -490,6 +499,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     license_cmd.add_argument(
         "--note", default=None, help="Texte libre : date du contrat, fin de maintenance…"
+    )
+
+    license_cmd.add_argument(
+        "--max-products",
+        type=int,
+        default=None,
+        help="Exception : articles actifs permis, au-dessus de la limite de l'offre (ADR 0162)",
     )
 
     license_state = subparsers.add_parser(

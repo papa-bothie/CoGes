@@ -153,7 +153,7 @@ def test_the_front_source_matches_the_database(owner_engine: Engine) -> None:
             for row in connection.execute(
                 text(
                     "SELECT code, name, price_fcfa, semiannual_price_fcfa, annual_price_fcfa, "
-                    "max_users FROM plans"
+                    "max_users, max_products FROM plans"
                 )
             )
         }
@@ -163,6 +163,7 @@ def test_the_front_source_matches_the_database(owner_engine: Engine) -> None:
         row = rows[code]
         assert offer["name"] == row.name
         assert offer["maxUsers"] == row.max_users
+        assert offer["maxProducts"] == row.max_products
         assert offer["monthly"] == (None if row.price_fcfa is None else int(row.price_fcfa))
         assert offer["semiannual"] == (
             None if row.semiannual_price_fcfa is None else int(row.semiannual_price_fcfa)
@@ -436,6 +437,8 @@ def test_the_manager_reads_the_subscription(
         "current_period_end",
         "max_users",
         "active_users",
+        "max_products",
+        "active_products",
         "extra_features",
     }
     assert (body["code"], body["max_users"], body["active_users"]) == ("starter", 5, 1)

@@ -160,3 +160,31 @@ test("vitrine : la carte « Essai gratuit » vient d'abord, à 0 F par mois comm
   expect(new Set(stacked).size).toBe(3);
   await noHorizontalScroll(page);
 });
+
+/** Aucune offre n'a de limite avant les CGU 1.2 : la réponse du serveur est complétée ici. */
+test("limite d'articles : le compteur, le rappel de Stock et le message (ADR 0162)", async ({
+  page,
+  request,
+}) => {
+  const token = await managerToken(request, OFFRES);
+  const real = await request.get("/api/v1/subscription", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = { ...(await real.json()), active_products: 460, max_products: 500 };
+  await page.route("**/api/v1/subscription", (route) => route.fulfill({ json: body }));
+  await login(page, OFFRES);
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/products");
+    const notice = page.getByRole("status").filter({ hasText: "460 articles sur 500" });
+    await expect(notice).toBeVisible();
+    await noAxeViolation(page);
+    await noHorizontalScroll(page);
+    await notice.getByRole("link", { name: "Voir l'offre Business" }).click();
+    await expect(page).toHaveURL(/\/settings\/subscription$/);
+    await expect(page.getByRole("progressbar", { name: "460 articles sur 500" })).toBeVisible();
+    await noAxeViolation(page);
+    await noHorizontalScroll(page);
+  }
+});

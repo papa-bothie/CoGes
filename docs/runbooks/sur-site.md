@@ -276,6 +276,8 @@ coges --profile tools run --rm cli activate-license --slug boutique-diallo --pla
 
 - `--plan` : l'offre achetée, `starter` (3 comptes), `business` (7) ou `premium` (10).
   L'offre fixe le **nombre de comptes actifs** ; les écrans sont les mêmes.
+- `--max-products N` (facultatif) : accorde N articles actifs à ce client, au lieu de la
+  limite de son offre (ADR 0162). Sans l'option, une exception déjà posée reste.
 - `--note` : écrivez-y **la date du contrat et celle de fin de maintenance**. Elle est
   gardée dans le journal et relue par `license-status`.
 
@@ -285,6 +287,7 @@ Réponse attendue :
 Entreprise       : Boutique Diallo (boutique-diallo)
 Offre            : Business (business)
 Comptes          : 1 actif(s) sur 7 au plus
+Articles         : sans limite
 Abonnement       : essai → actif, sans fin
 Accès            : essai → actif
 Licence activée.

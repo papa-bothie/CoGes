@@ -44,6 +44,7 @@ PLAN_KEYS = {
     "semiannual_price_fcfa",
     "annual_price_fcfa",
     "max_users",
+    "max_products",
     "features",
     "is_orderable",
 }
@@ -59,6 +60,8 @@ DETAIL_KEYS = {
     "extra_features",
     "max_users_override",
     "max_users",
+    "max_products_override",
+    "max_products",
     "reminder_stage",
     "reminder_for_end",
     "reminder_at",

@@ -92,6 +92,7 @@ from app.modules.platform.repository import (
     TeamRepository,
 )
 from app.modules.platform.schemas import (
+    MAX_PRODUCTS_OVERRIDE,
     AcquiredRightsUpdate,
     AttentionRead,
     AuditEntry,
@@ -1057,6 +1058,7 @@ def _plan_read(plan: Plan) -> PlanRead:
         semiannual_price_fcfa=plan.semiannual_price_fcfa,
         annual_price_fcfa=plan.annual_price_fcfa,
         max_users=plan.max_users,
+        max_products=plan.max_products,
         features=list(plan.features),
         is_orderable=plan.is_orderable,
     )
@@ -1079,6 +1081,14 @@ def _cap(plan: Plan, subscription: Subscription) -> int | None:
     return plan.max_users
 
 
+def _product_cap(plan: Plan, subscription: Subscription) -> int | None:
+    """Limite effective d'articles (comme `products_plan_limit()` en base) : l'exception
+    de la boutique, sinon l'offre ; une offre sans limite le reste toujours (ADR 0162)."""
+    if plan.max_products is None:
+        return None
+    return subscription.max_products_override or plan.max_products
+
+
 def list_plans(session: Session) -> list[PlanRead]:
     return [_plan_read(plan) for plan in SubscriptionRepository(session).plans()]
 
@@ -1099,6 +1109,8 @@ def _detail(session: Session, company_id: UUID, subscription: Subscription) -> S
         extra_features=list(subscription.extra_features),
         max_users_override=subscription.max_users_override,
         max_users=_cap(plan, subscription),
+        max_products_override=subscription.max_products_override,
+        max_products=_product_cap(plan, subscription),
         reminder_stage=cast(Any, subscription.reminder_stage),
         reminder_for_end=subscription.reminder_for_end,
         reminder_at=subscription.reminder_at,
@@ -1404,17 +1416,22 @@ def set_acquired_rights(
     _access, subscription = _lock(session, company_id)
     repository = SubscriptionRepository(session)
     plan = repository.plan(subscription.plan_id)
-    before = {
+    before: dict[str, Any] = {
         "extra_features": list(subscription.extra_features),
         "max_users_override": subscription.max_users_override,
     }
-    after = {
+    after: dict[str, Any] = {
         "extra_features": sorted(set(payload.extra_features)),
         "max_users_override": payload.max_users_override,
     }
+    # Un écran d'avant l'ADR 0162 n'envoie pas l'exception d'articles : elle reste.
+    if "max_products_override" in payload.model_fields_set:
+        before["max_products_override"] = subscription.max_products_override
+        after["max_products_override"] = payload.max_products_override
     unchanged = (
         sorted(subscription.extra_features) == after["extra_features"]
         and subscription.max_users_override == payload.max_users_override
+        and before.get("max_products_override") == after.get("max_products_override")
     )
     if unchanged:
         return _detail(session, company_id, subscription)
@@ -1423,8 +1440,10 @@ def set_acquired_rights(
         active = repository.active_users(company_id)
         if active > cap:
             raise PlanDowngradeTooManyUsersError(active_users=active, max_users=cap)
-    subscription.extra_features = after["extra_features"]  # type: ignore[assignment]
+    subscription.extra_features = after["extra_features"]
     subscription.max_users_override = payload.max_users_override
+    if "max_products_override" in after:
+        subscription.max_products_override = payload.max_products_override
     subscription.updated_at = datetime.now(UTC)
     session.flush()
     _audit(
@@ -1471,6 +1490,8 @@ class LicenseResult:
     #: `None` : sans plafond.
     max_users: int | None
     active_users: int
+    #: `None` : sans limite d'articles (ADR 0162).
+    max_products: int | None
     status_before: str
     status_after: str
     access_before: str
@@ -1489,6 +1510,7 @@ class LicenseStatus:
     plan_name: str
     max_users: int | None
     active_users: int
+    max_products: int | None
     trial_ends_at: datetime | None
     current_period_end: datetime | None
     last_license_at: datetime | None
@@ -1526,14 +1548,23 @@ def _license_note(note: str | None) -> str | None:
     return cleaned or None
 
 
-def activate_license(*, slug: str, plan_code: str, note: str | None = None) -> LicenseResult:
+def activate_license(
+    *, slug: str, plan_code: str, note: str | None = None, max_products: int | None = None
+) -> LicenseResult:
     """Pose la licence sur site : abonnement `active` sans fin, offre `plan_code`, accès
     rendu. Une transaction, sous `coges_app_platform`, verrous dans l'ordre de `_lock`.
 
     Même offre sur une licence déjà active : rien n'est écrit (`changed` faux). Une offre
     plus petite que le nombre de comptes actifs est refusée comme dans l'administration.
+    `max_products` accorde une exception à la limite d'articles de l'offre (ADR 0162) ;
+    sans elle, une exception déjà posée reste.
     Aucun message au gérant (pas de SMTP sur site) ; audit critique sans secret.
     """
+    if max_products is not None and not 1 <= max_products <= MAX_PRODUCTS_OVERRIDE:
+        raise ValidationFailedError(
+            f"Le nombre d'articles doit être entre 1 et {MAX_PRODUCTS_OVERRIDE}.",
+            details={"max_products": max_products},
+        )
     cleaned_note = _license_note(note)
     with platform_transaction() as session:
         company = _company_by_slug(session, slug)
@@ -1546,18 +1577,21 @@ def activate_license(*, slug: str, plan_code: str, note: str | None = None) -> L
             )
         current = repository.plan(subscription.plan_id)
         active = repository.active_users(company.id)
-        before = {
+        before: dict[str, Any] = {
             "plan": current.code,
             "status": subscription.status,
             "current_period_end": _iso(subscription.current_period_end),
             "license": subscription.is_license,
         }
-        after = {
+        after: dict[str, Any] = {
             "plan": plan.code,
             "status": "active",
             "current_period_end": None,
             "license": True,
         }
+        if max_products is not None:
+            before["max_products_override"] = subscription.max_products_override
+            after["max_products_override"] = max_products
         cap = _cap(plan, subscription)
         access_after = ACCESS_OF["active"]
 
@@ -1570,6 +1604,7 @@ def activate_license(*, slug: str, plan_code: str, note: str | None = None) -> L
                 plan_name=plan.name,
                 max_users=cap,
                 active_users=active,
+                max_products=_product_cap(plan, subscription),
                 status_before=str(before["status"]),
                 status_after="active",
                 access_before=access,
@@ -1589,6 +1624,8 @@ def activate_license(*, slug: str, plan_code: str, note: str | None = None) -> L
             subscription.status = "active"
             subscription.current_period_end = None
             subscription.is_license = True
+            if max_products is not None:
+                subscription.max_products_override = max_products
             subscription.updated_at = datetime.now(UTC)
             session.flush()
             _audit(
@@ -1658,6 +1695,7 @@ def license_status(*, slug: str) -> LicenseStatus:
             plan_name=plan.name,
             max_users=plan.max_users,
             active_users=repository.active_users(company.id),
+            max_products=_product_cap(plan, subscription),
             trial_ends_at=subscription.trial_ends_at,
             current_period_end=subscription.current_period_end,
             last_license_at=last_at,

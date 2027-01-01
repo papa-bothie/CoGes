@@ -4802,6 +4802,8 @@ export interface components {
       extra_features: string[];
       /** Max Users Override */
       max_users_override?: number | null;
+      /** Max Products Override */
+      max_products_override?: number | null;
       /** Reason */
       reason: string;
     };
@@ -8166,6 +8168,8 @@ export interface components {
       annual_price_fcfa: components["schemas"]["Amount-Output"] | null;
       /** Max Users */
       max_users: number | null;
+      /** Max Products */
+      max_products: number | null;
       /** Features */
       features: string[];
       /** Is Orderable */
@@ -10849,6 +10853,10 @@ export interface components {
       max_users_override: number | null;
       /** Max Users */
       max_users: number | null;
+      /** Max Products Override */
+      max_products_override: number | null;
+      /** Max Products */
+      max_products: number | null;
       /** Reminder Stage */
       reminder_stage: ("eve" | "due" | "last" | "suspended") | null;
       /** Reminder For End */
@@ -10954,6 +10962,10 @@ export interface components {
       max_users: number | null;
       /** Active Users */
       active_users: number;
+      /** Max Products */
+      max_products: number | null;
+      /** Active Products */
+      active_products: number;
       /** Extra Features */
       extra_features: string[];
     };

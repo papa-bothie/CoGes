@@ -83,6 +83,9 @@ class CurrentPlan:
     is_license: bool
     max_users: int | None
     active_users: int
+    #: `None` : sans limite (ADR 0162).
+    max_products: int | None
+    active_products: int
     features: tuple[str, ...]
     extra_features: tuple[str, ...]
 
@@ -92,7 +95,8 @@ class CurrentPlan:
 
 _READ = text(
     "SELECT plan_code, plan_name, status, trial_ends_at, current_period_end, is_license, "
-    "max_users, active_users, features, extra_features FROM current_plan()"
+    "max_users, active_users, max_products, active_products, features, extra_features "
+    "FROM current_plan()"
 )
 
 
@@ -110,6 +114,8 @@ def read_current_plan(session: Session) -> CurrentPlan | None:
         is_license=row.is_license,
         max_users=row.max_users,
         active_users=row.active_users,
+        max_products=row.max_products,
+        active_products=row.active_products,
         features=tuple(row.features),
         extra_features=tuple(row.extra_features),
     )

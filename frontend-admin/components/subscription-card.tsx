@@ -77,6 +77,7 @@ export function SubscriptionCard({
   const noteId = useId();
   const periodId = useId();
   const overrideId = useId();
+  const productOverrideId = useId();
   const rightsReasonId = useId();
   const [subscription, setSubscription] = useState<SubscriptionDetail | null>(null);
   const [plans, setPlans] = useState<PlanRead[]>([]);
@@ -94,6 +95,7 @@ export function SubscriptionCard({
   const [months, setMonths] = useState<Months>(1);
   const [extra, setExtra] = useState<string[]>([]);
   const [override, setOverride] = useState("");
+  const [productOverride, setProductOverride] = useState("");
   const [rightsReason, setRightsReason] = useState("");
   const [rightsError, setRightsError] = useState<string | null>(null);
   const extendDaysId = useId();
@@ -121,6 +123,9 @@ export function SubscriptionCard({
         setAmount(expectedAmount(detail.plan, 1));
         setExtra(detail.extra_features);
         setOverride(detail.max_users_override === null ? "" : String(detail.max_users_override));
+        setProductOverride(
+          detail.max_products_override === null ? "" : String(detail.max_products_override),
+        );
       },
       (caught: unknown) => alive && setError(errorMessage(caught)),
     );
@@ -165,6 +170,10 @@ export function SubscriptionCard({
       setRightsError("Saisissez un nombre de comptes, ou laissez vide.");
       return;
     }
+    if (productOverride.trim() !== "" && !/^\d+$/.test(productOverride.trim())) {
+      setRightsError("Saisissez un nombre d'articles, ou laissez vide.");
+      return;
+    }
     setBusy(true);
     try {
       const updated = await unwrap(
@@ -173,6 +182,8 @@ export function SubscriptionCard({
           body: {
             extra_features: extra,
             max_users_override: override.trim() === "" ? null : Number(override.trim()),
+            max_products_override:
+              productOverride.trim() === "" ? null : Number(productOverride.trim()),
             reason: rightsReason.trim(),
           },
         }),
@@ -337,14 +348,25 @@ export function SubscriptionCard({
           {subscription.active_users}
           {subscription.max_users !== null ? ` sur ${subscription.max_users}` : " (sans plafond)"}
         </dd>
+        <dt className="text-encre-douce">Articles permis</dt>
+        <dd>
+          {subscription.max_products !== null
+            ? `${subscription.max_products} actifs au plus`
+            : "Sans limite"}
+        </dd>
         <dt className="text-encre-douce">Droits acquis</dt>
         <dd>
-          {subscription.extra_features.length === 0 && subscription.max_users_override === null
+          {subscription.extra_features.length === 0 &&
+          subscription.max_users_override === null &&
+          subscription.max_products_override === null
             ? "Aucun"
             : [
                 ...subscription.extra_features.map((code) => FEATURE_NAMES[code] ?? code),
                 ...(subscription.max_users_override !== null
                   ? [`${subscription.max_users_override} comptes`]
+                  : []),
+                ...(subscription.max_products_override !== null
+                  ? [`${subscription.max_products_override} articles`]
                   : []),
               ].join(", ")}
         </dd>
@@ -605,6 +627,18 @@ export function SubscriptionCard({
                   inputMode="numeric"
                   value={override}
                   onChange={(event) => setOverride(event.target.value)}
+                  className="w-full rounded border border-trait bg-surface px-3 py-2"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor={productOverrideId} className="block font-semibold">
+                  Articles permis (vide : la limite de l&apos;offre)
+                </label>
+                <input
+                  id={productOverrideId}
+                  inputMode="numeric"
+                  value={productOverride}
+                  onChange={(event) => setProductOverride(event.target.value)}
                   className="w-full rounded border border-trait bg-surface px-3 py-2"
                 />
               </div>

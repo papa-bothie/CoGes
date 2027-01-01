@@ -26,6 +26,7 @@ import { fieldClasses } from "@/components/kit/rubrique";
 import { SecondaryLink } from "@/components/kit/secondary-action";
 import { PLACE_TONE, StoreTag } from "@/components/inventory/place-tone";
 import { BusinessBadge } from "@/components/locked-feature";
+import { ProductLimitNotice } from "@/components/product-limit";
 import { ProductHint } from "@/components/products/product-hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -391,6 +392,8 @@ export function ProductsListView() {
           )}
         </section>
       )}
+
+      {isManager && <ProductLimitNotice />}
 
       {isManager && !places.loading && !places.hasReserve && places.canUseReserve && (
         <section className="flex flex-wrap items-center gap-4 rounded-carte border border-border bg-card px-5 py-4">

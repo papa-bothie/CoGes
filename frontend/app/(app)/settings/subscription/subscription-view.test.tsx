@@ -30,6 +30,8 @@ function subscription(overrides: Record<string, unknown> = {}) {
     current_period_end: null,
     max_users: 3,
     active_users: 2,
+    max_products: null,
+    active_products: 312,
     extra_features: [],
     ...overrides,
   };
@@ -67,6 +69,7 @@ describe("Mon abonnement (prompt 41, B4)", () => {
       "Essai gratuit jusqu'au 25 décembre 2026",
     );
     expect(screen.getByText("2 comptes sur 3")).toBeInTheDocument();
+    expect(screen.getByText("312 articles")).toBeInTheDocument();
     // 1 mois, 6 mois sans remise, 1 an à -10 % (ADR 0132, 0134), dans cet ordre.
     const pay = screen.getByRole("heading", { name: t.howToPay }).closest("section")!;
     expect(
