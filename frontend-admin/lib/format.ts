@@ -63,6 +63,17 @@ export function formatDateTime(value: string | null | undefined): string {
   return value ? DATE_TIME.format(new Date(value)).replace(" ", " à ") : "Jamais";
 }
 
+/** « aujourd'hui », « il y a 1 jour », « il y a 12 jours » (jours comptés par le serveur). */
+export function formatDaysAgo(days: number): string {
+  if (days <= 0) return "aujourd'hui";
+  return `il y a ${FCFA.format(days)} jour${days > 1 ? "s" : ""}`;
+}
+
+/** « 312 » sans limite, « 312 sur 500 » quand l'offre en pose une (ADR 0162). */
+export function formatOfLimit(count: number, limit: number | null): string {
+  return limit === null ? FCFA.format(count) : `${FCFA.format(count)} sur ${FCFA.format(limit)}`;
+}
+
 export const STATUS_LABELS: Record<string, string> = {
   trial: "Essai",
   active: "Active",

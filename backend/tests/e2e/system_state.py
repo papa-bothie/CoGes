@@ -40,11 +40,17 @@ def _engine_url() -> str:
 
 
 def healthy() -> None:
+    from app.workers.tasks.reconcile import ensure_audit_partitions
+
+    url = _engine_url()
+    # Les mois d'avance du journal d'audit : sans la tâche de nuit, ceux de la migration ne
+    # suffisent plus dès que le mois change.
+    ensure_audit_partitions()
     client = heartbeat.redis_client()
     for component in heartbeat.COMPONENTS:
         heartbeat.beat(client, component, HOST)
     heartbeat.record_beat_tick(client)
-    engine = create_engine(_engine_url())
+    engine = create_engine(url)
     try:
         with engine.begin() as connection:
             connection.execute(text("SET LOCAL ROLE coges_ops"))

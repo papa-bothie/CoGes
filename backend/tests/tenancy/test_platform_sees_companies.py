@@ -20,7 +20,22 @@ from tests.integration.platform_harness import create_platform_account, platform
 
 pytestmark = pytest.mark.tenancy
 
-SUMMARY_KEYS = {"id", "name", "slug", "status", "created_at", "user_count", "last_activity_at"}
+SUMMARY_KEYS = {
+    "id",
+    "name",
+    "slug",
+    "status",
+    "created_at",
+    "user_count",
+    "last_activity_at",
+    # Usage (ADR 0163) : deux nombres et une date, jamais un nombre de ventes.
+    "plan_name",
+    "active_products",
+    "max_products",
+    "photo_count",
+    "last_sale_at",
+    "days_since_last_sale",
+}
 USER_KEYS = {"id", "full_name", "roles", "is_active", "last_login_at"}
 
 

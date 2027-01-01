@@ -79,6 +79,7 @@ from app.modules.platform.repository import (
     AuditReader,
     CompanyDirectory,
     CompanyRow,
+    CompanyUsage,
     ErasableCompany,
     EraserRepository,
     MerchantUserDirectory,
@@ -100,6 +101,7 @@ from app.modules.platform.schemas import (
     Capability,
     CompanyDetail,
     CompanyPage,
+    CompanySort,
     CompanyStatusCounts,
     CompanySummary,
     CompanyUser,
@@ -869,7 +871,12 @@ def security_notice_recipient(platform_user_id: UUID) -> SecurityNotice | None:
 # ------------------------------------------------------------------ entreprises
 
 
-def _summary(row: CompanyRow) -> dict[str, Any]:
+def _summary(row: CompanyRow, usage: CompanyUsage) -> dict[str, Any]:
+    days: int | None = None
+    if usage.last_sale_at is not None:
+        tz = renewal.zone(row.timezone)
+        today = renewal.local_day(clock.now(), tz)
+        days = max(0, (today - renewal.local_day(usage.last_sale_at, tz)).days)
     return {
         "id": row.id,
         "name": row.name,
@@ -878,6 +885,12 @@ def _summary(row: CompanyRow) -> dict[str, Any]:
         "created_at": row.created_at,
         "user_count": row.user_count,
         "last_activity_at": row.last_activity_at,
+        "plan_name": row.plan_name,
+        "active_products": usage.active_products,
+        "max_products": row.max_products,
+        "photo_count": usage.photo_count,
+        "last_sale_at": usage.last_sale_at,
+        "days_since_last_sale": days,
     }
 
 
@@ -888,12 +901,15 @@ def list_companies(
     page: int,
     page_size: int,
     status: str | None = None,
+    sort: CompanySort = "recent",
 ) -> CompanyPage:
-    rows, total = CompanyDirectory(session).search(
-        search=normalise_term(search), page=page, page_size=page_size, status=status
+    directory = CompanyDirectory(session)
+    rows, total = directory.search(
+        search=normalise_term(search), page=page, page_size=page_size, status=status, sort=sort
     )
+    usage = directory.usage([row.id for row in rows])
     return CompanyPage(
-        items=[CompanySummary(**_summary(row)) for row in rows],
+        items=[CompanySummary(**_summary(row, usage[row.id])) for row in rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -906,7 +922,7 @@ def get_company(session: Session, company_id: UUID) -> CompanyDetail:
     if row is None:
         raise NotFoundError("Entreprise introuvable.")
     return CompanyDetail(
-        **_summary(row),
+        **_summary(row, directory.usage([company_id])[company_id]),
         users=[
             CompanyUser(
                 id=user.id,

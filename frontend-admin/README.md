@@ -35,8 +35,9 @@ Comptes : `make create-platform-user EMAIL=… NAME="…" ROLE=administrator|sup
 connexion, liste des entreprises, fiche (comptes, suspendre ou réactiver avec confirmation
 et raison, **abonnement** : offre, essai, paiements déclarés, changer d'offre, ADR 0091) ; **Système** et **Tâches** (ADR 0090 : bilan des workers rafraîchi toutes les
 30 s, rebut de l'outbox, historique des tâches), avec un bandeau rouge sur toute page dès
-que le bilan est en panne. Aucune donnée commerciale de l'entreprise : les seuls montants
-sont ceux de son abonnement à CoGes.
+que le bilan est en panne. La liste et la fiche montrent l'usage (articles actifs, photos, date
+de la dernière vente confirmée, ADR 0163) : ni nombre de ventes, ni client, ni montant ; les
+seuls montants sont ceux de son abonnement à CoGes.
 
 **Accès support** (ADR 0092, `docs/runbooks/acces-support.md`) : sur la fiche, « Ouvrir un
 accès support » (motif obligatoire, 30 min à 4 h, 2 h par défaut), puis « Voir

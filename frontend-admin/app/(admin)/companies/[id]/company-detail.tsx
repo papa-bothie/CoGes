@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { useMe } from "@/components/admin-shell";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
+import { LastSale } from "@/components/last-sale";
 import { StatusBadge } from "@/components/status-badge";
 import { SubscriptionCard } from "@/components/subscription-card";
 import { SupportAccessCard } from "@/components/support-access-card";
@@ -13,7 +14,7 @@ import { BUTTON, Card, Notice } from "@/components/ui";
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import type { CompanyDetail } from "@/lib/api/schema";
-import { ROLE_LABELS, formatDate, formatDateTime } from "@/lib/format";
+import { ROLE_LABELS, formatDate, formatDateTime, formatOfLimit } from "@/lib/format";
 
 export function CompanyDetailView({
   companyId,
@@ -141,6 +142,22 @@ export function CompanyDetailView({
           <div>
             <dt className="text-sm text-encre-douce">Dernière activité</dt>
             <dd className="font-semibold">{formatDateTime(company.last_activity_at)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-encre-douce">Articles actifs</dt>
+            <dd className="font-semibold">
+              {formatOfLimit(company.active_products, company.max_products)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-encre-douce">Photos</dt>
+            <dd className="font-semibold">{company.photo_count}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-encre-douce">Dernière vente</dt>
+            <dd className="font-semibold">
+              <LastSale company={company} />
+            </dd>
           </div>
         </dl>
       </Card>

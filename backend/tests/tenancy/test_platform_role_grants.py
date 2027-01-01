@@ -202,6 +202,9 @@ MONITORING_FUNCTIONS = {
     "outbox_dead_letters",
 }
 
+#: Deux nombres et une date par boutique (ADR 0163) : ni vente, ni montant.
+USAGE_FUNCTIONS = {"company_usage"}
+
 #: Privilèges qui existent au niveau de la colonne ; DELETE, TRUNCATE et TRIGGER ne
 #: s'accordent qu'à la table entière (vérifiés à part : jamais, nulle part).
 _PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
@@ -331,9 +334,9 @@ def test_the_platform_role_has_no_escape_hatch(app_engine: Engine) -> None:
     assert not (role.rolsuper or role.rolbypassrls or role.rolcreatedb or role.rolcreaterole)
     assert not role.rolreplication
     assert memberships == 0, "le rôle hérite d'un autre rôle"
-    # Une fonction SECURITY DEFINER franchit la RLS pour lui : seules les quatre lectures
-    # de surveillance lui sont ouvertes, qui ne rendent ni entreprise ni contenu (ADR 0090).
-    assert set(definer_functions) == MONITORING_FUNCTIONS
+    # Une fonction SECURITY DEFINER lit pour lui : seules les quatre lectures de surveillance
+    # (ni entreprise, ni contenu, ADR 0090) et les chiffres d'usage lui sont ouverts.
+    assert set(definer_functions) == MONITORING_FUNCTIONS | USAGE_FUNCTIONS
     assert sequences == []
 
 

@@ -146,6 +146,11 @@ class PlatformMe(BaseModel):
     recovery_codes_left: int
 
 
+#: Tri de la liste (ADR 0163) : inscriptions récentes, boutiques les plus inactives
+#: (« jamais » en tête), plus gros catalogues.
+CompanySort = Literal["recent", "last_sale", "products"]
+
+
 class CompanySummary(BaseModel):
     """Une ligne de la liste des entreprises."""
 
@@ -159,6 +164,16 @@ class CompanySummary(BaseModel):
     user_count: int
     #: Dernière ligne de son journal d'audit ; `None` : aucune encore.
     last_activity_at: datetime | None
+    #: Chiffres d'usage (ADR 0163) : ni nombre de ventes, ni montant.
+    plan_name: str | None
+    active_products: int
+    #: Limite effective d'articles actifs ; `None` : sans limite (ADR 0162).
+    max_products: int | None
+    photo_count: int
+    #: Dernière vente confirmée ; `None` : jamais vendu.
+    last_sale_at: datetime | None
+    #: Jours du calendrier de la boutique depuis cette vente (0 : aujourd'hui).
+    days_since_last_sale: int | None
 
 
 class CompanyPage(BaseModel):

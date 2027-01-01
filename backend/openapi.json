@@ -11690,7 +11690,7 @@
           "platform-admin"
         ],
         "summary": "List Companies",
-        "description": "Entreprises clientes : nom, slug, statut, comptes, dernière activité. Aucun montant.",
+        "description": "Entreprises clientes : nom, slug, statut, comptes, dernière activité, offre, articles,\nphotos et date de la dernière vente. Ni nombre de ventes, ni montant (ADR 0163).",
         "operationId": "list_companies_api_v1_platform_companies_get",
         "parameters": [
           {
@@ -11752,6 +11752,21 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "recent",
+                "last_sale",
+                "products"
+              ],
+              "type": "string",
+              "default": "recent",
+              "title": "Sort"
             }
           }
         ],
@@ -15024,6 +15039,59 @@
             ],
             "title": "Last Activity At"
           },
+          "plan_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Name"
+          },
+          "active_products": {
+            "type": "integer",
+            "title": "Active Products"
+          },
+          "max_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products"
+          },
+          "photo_count": {
+            "type": "integer",
+            "title": "Photo Count"
+          },
+          "last_sale_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sale At"
+          },
+          "days_since_last_sale": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Since Last Sale"
+          },
           "users": {
             "items": {
               "$ref": "#/components/schemas/CompanyUser"
@@ -15042,6 +15110,12 @@
           "created_at",
           "user_count",
           "last_activity_at",
+          "plan_name",
+          "active_products",
+          "max_products",
+          "photo_count",
+          "last_sale_at",
+          "days_since_last_sale",
           "users"
         ],
         "title": "CompanyDetail"
@@ -15354,6 +15428,59 @@
               }
             ],
             "title": "Last Activity At"
+          },
+          "plan_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Name"
+          },
+          "active_products": {
+            "type": "integer",
+            "title": "Active Products"
+          },
+          "max_products": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Products"
+          },
+          "photo_count": {
+            "type": "integer",
+            "title": "Photo Count"
+          },
+          "last_sale_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sale At"
+          },
+          "days_since_last_sale": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Since Last Sale"
           }
         },
         "additionalProperties": false,
@@ -15365,7 +15492,13 @@
           "status",
           "created_at",
           "user_count",
-          "last_activity_at"
+          "last_activity_at",
+          "plan_name",
+          "active_products",
+          "max_products",
+          "photo_count",
+          "last_sale_at",
+          "days_since_last_sale"
         ],
         "title": "CompanySummary",
         "description": "Une ligne de la liste des entreprises."

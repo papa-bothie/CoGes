@@ -18,6 +18,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import text
+from sqlalchemy.sql.elements import TextClause
 
 from app.modules.platform.models import (
     Plan,
@@ -44,7 +45,10 @@ def _like_pattern(term: str) -> str:
 # Comptes vivants : ni supprimés ni désactivés ; dernière activité : la ligne d'audit la
 # plus récente (index `audit_logs_actor`, une ligne par entreprise).
 _SUMMARY_COLUMNS = """
-    c.id, c.name, c.slug::text AS slug, c.status::text AS status, c.created_at,
+    c.id, c.name, c.slug::text AS slug, c.status::text AS status, c.created_at, c.timezone,
+    p.name AS plan_name,
+    CASE WHEN p.max_products IS NOT NULL
+         THEN COALESCE(s.max_products_override, p.max_products) END AS max_products,
     (SELECT count(*) FROM users u
       WHERE u.company_id = c.id AND u.deleted_at IS NULL AND u.is_active) AS user_count,
     (SELECT a.occurred_at FROM audit_logs a
@@ -59,13 +63,40 @@ _SEARCH = """
     AND (CAST(:status AS text) IS NULL OR c.status::text = :status)
 """
 
-_LIST_COMPANIES = text(
-    f"SELECT {_SUMMARY_COLUMNS} FROM companies c WHERE {_SEARCH} "
+_FROM_COMPANIES = """
+    companies c
+    LEFT JOIN subscriptions s ON s.company_id = c.id
+    LEFT JOIN plans p ON p.id = s.plan_id
+"""
+_LIST_RECENT = text(
+    f"SELECT {_SUMMARY_COLUMNS} FROM {_FROM_COMPANIES} WHERE {_SEARCH} "
     "ORDER BY c.created_at DESC, c.id LIMIT :limit OFFSET :offset"
+)
+
+
+def _list_by_usage(order: str) -> TextClause:
+    """Le tri d'après les chiffres d'usage : ils se lisent pour toutes les boutiques qui
+    répondent à la recherche, et non pour la seule page (ADR 0163)."""
+    return text(
+        f"SELECT {_SUMMARY_COLUMNS} FROM {_FROM_COMPANIES} "
+        "JOIN company_usage(ARRAY(SELECT c.id FROM companies c "
+        f"WHERE {_SEARCH})) g ON g.company_id = c.id "
+        f"ORDER BY {order}, c.created_at, c.id LIMIT :limit OFFSET :offset"
+    )
+
+
+_LIST_COMPANIES = {
+    "recent": _LIST_RECENT,
+    "last_sale": _list_by_usage("g.last_sale_at ASC NULLS FIRST"),
+    "products": _list_by_usage("g.active_products DESC"),
+}
+_USAGE = text(
+    "SELECT company_id, active_products, photo_count, last_sale_at "
+    "FROM company_usage(CAST(:ids AS uuid[]))"
 )
 _COUNT_COMPANIES = text(f"SELECT count(*) FROM companies c WHERE {_SEARCH}")
 _GET_COMPANY = text(
-    f"SELECT {_SUMMARY_COLUMNS} FROM companies c WHERE c.id = :id AND c.deleted_at IS NULL"
+    f"SELECT {_SUMMARY_COLUMNS} FROM {_FROM_COMPANIES} WHERE c.id = :id AND c.deleted_at IS NULL"
 )
 _LOCK_COMPANY = text(
     "SELECT c.id, c.status::text AS status FROM companies c "
@@ -100,6 +131,18 @@ class CompanyRow:
     created_at: datetime
     user_count: int
     last_activity_at: datetime | None
+    timezone: str
+    plan_name: str | None
+    max_products: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class CompanyUsage:
+    """Ce que `company_usage()` rend d'une boutique (ADR 0163) : rien d'autre."""
+
+    active_products: int
+    photo_count: int
+    last_sale_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +163,9 @@ def _company(row: Any) -> CompanyRow:
         created_at=row.created_at,
         user_count=int(row.user_count),
         last_activity_at=row.last_activity_at,
+        timezone=row.timezone,
+        plan_name=row.plan_name,
+        max_products=row.max_products,
     )
 
 
@@ -130,18 +176,36 @@ class CompanyDirectory:
         self.session = session
 
     def search(
-        self, *, search: str | None, page: int, page_size: int, status: str | None = None
+        self,
+        *,
+        search: str | None,
+        page: int,
+        page_size: int,
+        status: str | None = None,
+        sort: str = "recent",
     ) -> tuple[list[CompanyRow], int]:
         params = {"pattern": _like_pattern(search) if search else None, "status": status}
         total = int(self.session.execute(_COUNT_COMPANIES, params).scalar_one())
         rows = self.session.execute(
-            _LIST_COMPANIES, {**params, "limit": page_size, "offset": (page - 1) * page_size}
+            _LIST_COMPANIES[sort], {**params, "limit": page_size, "offset": (page - 1) * page_size}
         ).all()
         return [_company(row) for row in rows], total
 
     def get(self, company_id: UUID) -> CompanyRow | None:
         row = self.session.execute(_GET_COMPANY, {"id": company_id}).one_or_none()
         return None if row is None else _company(row)
+
+    def usage(self, company_ids: list[UUID]) -> dict[UUID, CompanyUsage]:
+        """Les chiffres d'usage de ces boutiques, et d'elles seules (ADR 0163)."""
+        rows = self.session.execute(_USAGE, {"ids": company_ids}).all()
+        return {
+            row.company_id: CompanyUsage(
+                active_products=row.active_products,
+                photo_count=row.photo_count,
+                last_sale_at=row.last_sale_at,
+            )
+            for row in rows
+        }
 
     def lock_status(self, company_id: UUID) -> str | None:
         """Statut actuel, ligne verrouillée jusqu'au COMMIT (deux gestes ne se croisent pas)."""

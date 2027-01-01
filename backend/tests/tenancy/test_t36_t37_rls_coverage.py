@@ -36,10 +36,15 @@ BUS_TABLES = ["business_events", "companies", "idempotency_keys"]
 #: Seule table que `coges_ops` atteint : le journal des tâches planifiées.
 OPS_TABLES = ["job_runs"]
 
-#: Tables entières que `coges_billing` atteint (plus quatre colonnes de `users` et de
-#: `products`). Il n'a pas BYPASSRLS : il ne voit que l'entreprise du contexte.
+#: Tables entières que `coges_billing` atteint (plus les colonnes ci-dessous).
+#: Il n'a pas BYPASSRLS : il ne voit que l'entreprise du contexte.
 BILLING_TABLES = ["plans", "subscriptions"]
-BILLING_COUNTED_COLUMNS = ["company_id", "deleted_at", "id", "is_active"]
+BILLING_COUNTED_COLUMNS = {
+    "users": ["company_id", "deleted_at", "id", "is_active"],
+    # Chiffres d'usage (ADR 0163) : compter les photos, dater la dernière vente confirmée.
+    "products": ["company_id", "deleted_at", "id", "is_active", "photo_public_id"],
+    "sales": ["company_id", "sold_at", "status"],
+}
 
 #: Inscription libre-service (ADR 0118) : propriétaire des neuf fonctions qui lisent et
 #: écrivent les demandes, appelées sous `coges_app`. NOLOGIN, sans BYPASSRLS.
@@ -80,6 +85,8 @@ PRIVILEGED_FUNCTIONS = {
     "users_plan_limit",
     # L'offre de l'entreprise du contexte, rendue à `coges_app` (ADR 0132).
     "current_plan",
+    # Chiffres d'usage par boutique, pour l'administration seule (ADR 0163).
+    "company_usage",
     *SIGNUP_FUNCTIONS,
 }
 
@@ -665,13 +672,13 @@ def test_t36_billing_role_reach_is_named(app_engine: Engine) -> None:
                     {"role": BILLING_ROLE, "table": f"public.{table}"},
                 ).scalars()
             )
-            for table in ("users", "products")
+            for table in BILLING_COUNTED_COLUMNS
         }
     assert row.rolcanlogin is False, f"{BILLING_ROLE} doit rester NOLOGIN"
     assert row.rolbypassrls is False, f"{BILLING_ROLE} lit sous la RLS"
     assert reachable == BILLING_TABLES, f"portée inattendue : {reachable}"
     # Juste de quoi compter les comptes et les articles actifs (ADR 0091, 0162).
-    assert columns == {table: BILLING_COUNTED_COLUMNS for table in columns}
+    assert columns == BILLING_COUNTED_COLUMNS
 
 
 @pytest.mark.parametrize("role", [APP_ROLE, RELAY_ROLE, ANALYTICS_ROLE])

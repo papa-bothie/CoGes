@@ -243,6 +243,26 @@ test("5. qui a fait quoi : 2 clics depuis la fiche", async ({ page, request }) =
   await axe(page);
 });
 
+test("5 bis. les boutiques inactives se repèrent par la dernière vente (ADR 0163)", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/companies");
+  await page
+    .getByRole("group", { name: "Trier par" })
+    .getByRole("link", { name: "Dernière vente" })
+    .click();
+  await expect(page).toHaveURL(/sort=last_sale/);
+  await expect(page.getByText("Les boutiques les plus inactives en premier.")).toBeVisible();
+  // Une boutique sans vente arrive en tête, et le dit.
+  await expect(page.getByRole("row").nth(1)).toContainText("jamais");
+  await page.getByRole("link", { name: "Parcours administration" }).click();
+  const identity = page.getByLabel("Identité");
+  await expect(identity).toContainText("Articles actifs");
+  await expect(identity).toContainText("Dernière vente");
+  await axe(page);
+});
+
 test("6. ce qui demande une action se voit dès l'ouverture", async ({ page, request }) => {
   const headers = await adminHeaders(request);
   const companies = await request.get(`${API}/platform/companies`, {
