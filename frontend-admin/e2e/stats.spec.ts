@@ -25,8 +25,9 @@ async function paymentCount(request: APIRequestContext, headers: Record<string, 
   return (await response.json()).payment_count as number;
 }
 
+/** « du 01/01 au 12/01 », ou « le 01/01 » quand la période n'a qu'un jour (le 1er du mois). */
 function countText(count: number): RegExp {
-  return new RegExp(`^${count} paiements? enregistrés? du `);
+  return new RegExp(`^${count} paiements? enregistrés? (du|le) `);
 }
 
 test("statistiques : compteurs datés, revenu déclaré, nouvelles entreprises", async ({
