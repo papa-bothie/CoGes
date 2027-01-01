@@ -160,7 +160,22 @@ def test_a_deactivated_account_is_refused_at_once(
 # ------------------------------------------------------------------ entreprises
 
 
-SUMMARY_KEYS = {"id", "name", "slug", "status", "created_at", "user_count", "last_activity_at"}
+SUMMARY_KEYS = {
+    "id",
+    "name",
+    "slug",
+    "status",
+    "created_at",
+    "user_count",
+    "last_activity_at",
+    # Usage (ADR 0163) : deux nombres et une date, jamais un nombre de ventes.
+    "plan_name",
+    "active_products",
+    "max_products",
+    "photo_count",
+    "last_sale_at",
+    "days_since_last_sale",
+}
 
 
 def test_the_list_shows_metadata_and_nothing_else(

@@ -19,6 +19,11 @@ const SCREENS: { path: string; ready: (page: Page) => Promise<void> }[] = [
     ready: (page) =>
       expect(page.getByRole("link", { name: "Parcours administration" }).first()).toBeVisible(),
   },
+  {
+    path: "/companies?sort=last_sale",
+    ready: (page) =>
+      expect(page.getByText("Les boutiques les plus inactives en premier.")).toBeVisible(),
+  },
   { path: "/users", ready: (page) => expect(page.getByText(/\d+ comptes?/)).toBeVisible() },
   {
     path: "/team",

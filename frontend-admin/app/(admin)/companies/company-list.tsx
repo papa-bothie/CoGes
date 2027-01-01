@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
+import { LastSale } from "@/components/last-sale";
 import { StatusBadge } from "@/components/status-badge";
 import {
   BUTTON,
@@ -19,7 +20,7 @@ import {
 import { api, unwrap } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
 import type { CompanyPage, CompanySummary } from "@/lib/api/schema";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatOfLimit } from "@/lib/format";
 import { pageOf, withParams } from "@/lib/query";
 
 const PAGE_SIZE = 20;
@@ -29,6 +30,11 @@ const STATUSES = [
   { value: "active", label: "Actives" },
   { value: "suspended", label: "Suspendues" },
 ];
+const SORTS = [
+  { value: "", label: "Plus récentes" },
+  { value: "last_sale", label: "Dernière vente" },
+  { value: "products", label: "Nombre d'articles" },
+] as const;
 
 export function CompanyList() {
   const router = useRouter();
@@ -37,6 +43,7 @@ export function CompanyList() {
   const searchId = useId();
   const query = params.get("q") ?? "";
   const status = params.get("status") ?? "";
+  const sort = SORTS.find((option) => option.value === params.get("sort"))?.value ?? "";
   const page = pageOf(params);
   const [search, setSearch] = useState(query);
   const [data, setData] = useState<CompanyPage | null>(null);
@@ -53,6 +60,7 @@ export function CompanyList() {
             page_size: PAGE_SIZE,
             search: query || undefined,
             status: (status || undefined) as CompanySummary["status"] | undefined,
+            sort: sort || undefined,
           },
         },
       }),
@@ -63,7 +71,7 @@ export function CompanyList() {
     return () => {
       alive = false;
     };
-  }, [page, query, status]);
+  }, [page, query, status, sort]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
 
@@ -72,7 +80,7 @@ export function CompanyList() {
       <PageHeader
         id="titre-entreprises"
         title="Entreprises"
-        description="Les commerçants inscrits : statut, comptes, dernière activité. Aucune donnée commerciale."
+        description="Les commerçants inscrits : statut, comptes, activité. Ni ventes, ni clients, ni montants : seulement l'usage."
       />
       <form
         role="search"
@@ -108,6 +116,25 @@ export function CompanyList() {
             {option.label}
           </Chip>
         ))}
+      </div>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Trier par">
+          <span aria-hidden="true" className="text-sm text-encre-douce">
+            Trier par
+          </span>
+          {SORTS.map((option) => (
+            <Chip
+              key={option.label}
+              href={href({ sort: option.value || null })}
+              active={sort === option.value}
+            >
+              {option.label}
+            </Chip>
+          ))}
+        </div>
+        {sort === "last_sale" && (
+          <p className="text-sm text-encre-douce">Les boutiques les plus inactives en premier.</p>
+        )}
       </div>
 
       {error && <Notice tone="danger">{error}</Notice>}
@@ -145,6 +172,15 @@ export function CompanyList() {
                         Comptes
                       </th>
                       <th scope="col" className="px-4 py-3">
+                        Articles
+                      </th>
+                      <th scope="col" className="px-4 py-3">
+                        Photos
+                      </th>
+                      <th scope="col" className="px-4 py-3">
+                        Dernière vente
+                      </th>
+                      <th scope="col" className="px-4 py-3">
                         Dernière activité
                       </th>
                     </tr>
@@ -163,9 +199,21 @@ export function CompanyList() {
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={company.status} />
+                          {company.plan_name && (
+                            <span className="mt-1 block text-sm text-encre-douce">
+                              {company.plan_name}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3">{formatDate(company.created_at)}</td>
                         <td className="px-4 py-3">{company.user_count}</td>
+                        <td className="px-4 py-3">
+                          {formatOfLimit(company.active_products, company.max_products)}
+                        </td>
+                        <td className="px-4 py-3">{company.photo_count}</td>
+                        <td className="px-4 py-3">
+                          <LastSale company={company} />
+                        </td>
                         <td className="px-4 py-3">{formatDateTime(company.last_activity_at)}</td>
                       </tr>
                     ))}
@@ -187,6 +235,14 @@ export function CompanyList() {
                     <p className="mt-2 text-sm text-encre-douce">
                       {company.user_count} compte{company.user_count > 1 ? "s" : ""} · inscrite le{" "}
                       {formatDate(company.created_at)}
+                      {company.plan_name && ` · ${company.plan_name}`}
+                    </p>
+                    <p className="text-sm text-encre-douce">
+                      Articles : {formatOfLimit(company.active_products, company.max_products)} ·
+                      Photos : {company.photo_count}
+                    </p>
+                    <p className="text-sm">
+                      Dernière vente : <LastSale company={company} />
                     </p>
                   </li>
                 ))}

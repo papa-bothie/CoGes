@@ -4012,7 +4012,8 @@ export interface paths {
     };
     /**
      * List Companies
-     * @description Entreprises clientes : nom, slug, statut, comptes, dernière activité. Aucun montant.
+     * @description Entreprises clientes : nom, slug, statut, comptes, dernière activité, offre, articles,
+     *     photos et date de la dernière vente. Ni nombre de ventes, ni montant (ADR 0163).
      */
     get: operations["list_companies_api_v1_platform_companies_get"];
     put?: never;
@@ -5257,6 +5258,18 @@ export interface components {
       user_count: number;
       /** Last Activity At */
       last_activity_at: string | null;
+      /** Plan Name */
+      plan_name: string | null;
+      /** Active Products */
+      active_products: number;
+      /** Max Products */
+      max_products: number | null;
+      /** Photo Count */
+      photo_count: number;
+      /** Last Sale At */
+      last_sale_at: string | null;
+      /** Days Since Last Sale */
+      days_since_last_sale: number | null;
       /** Users */
       users: components["schemas"]["CompanyUser"][];
     };
@@ -5390,6 +5403,18 @@ export interface components {
       user_count: number;
       /** Last Activity At */
       last_activity_at: string | null;
+      /** Plan Name */
+      plan_name: string | null;
+      /** Active Products */
+      active_products: number;
+      /** Max Products */
+      max_products: number | null;
+      /** Photo Count */
+      photo_count: number;
+      /** Last Sale At */
+      last_sale_at: string | null;
+      /** Days Since Last Sale */
+      days_since_last_sale: number | null;
     };
     /**
      * CompanyUpdate
@@ -18834,6 +18859,7 @@ export interface operations {
         page_size?: number;
         search?: string | null;
         status?: ("trial" | "active" | "suspended") | null;
+        sort?: "recent" | "last_sale" | "products";
       };
       header?: never;
       path?: never;

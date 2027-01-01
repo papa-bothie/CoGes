@@ -41,6 +41,7 @@ from app.modules.platform.schemas import (
     AuditPage,
     CompanyDetail,
     CompanyPage,
+    CompanySort,
     CompanyStatus,
     CompanyStatusUpdate,
     InvitationAccept,
@@ -240,10 +241,17 @@ def list_companies(
     page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 20,
     search: Annotated[str | None, Query(max_length=100)] = None,
     status: CompanyStatus | None = None,
+    sort: CompanySort = "recent",
 ) -> CompanyPage:
-    """Entreprises clientes : nom, slug, statut, comptes, dernière activité. Aucun montant."""
+    """Entreprises clientes : nom, slug, statut, comptes, dernière activité, offre, articles,
+    photos et date de la dernière vente. Ni nombre de ventes, ni montant (ADR 0163)."""
     return service.list_companies(
-        platform.session, search=search, page=page, page_size=page_size, status=status
+        platform.session,
+        search=search,
+        page=page,
+        page_size=page_size,
+        status=status,
+        sort=sort,
     )
 
 
