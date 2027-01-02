@@ -58,7 +58,10 @@ test("appareil et choix en sombre : les pages d'entrée restent claires, l'appli
       const body = getComputedStyle(document.body);
       const meta = (name: string) =>
         document.querySelector(`meta[name="${name}"]`)?.getAttribute("content") ?? null;
-      const field = document.querySelector("input:not([type=hidden]):not([type=checkbox])");
+      // Un champ de saisie : ni case, ni bouton radio caché (bascule des offres de la vitrine).
+      const field = document.querySelector(
+        "input:not([type=hidden]):not([type=checkbox]):not([type=radio])",
+      );
       return {
         classes: (window as unknown as { __classes: string[] }).__classes,
         background: body.backgroundColor,
