@@ -99,6 +99,8 @@ READ_ROUTES: dict[str, tuple[str, dict[str, str]]] = {
     "/api/v1/platform/system/workers": (PLATFORM, {}),
     "/api/v1/platform/system/job-runs": (PLATFORM, {}),
     "/api/v1/platform/system/outbox": (PLATFORM, {}),
+    # Consommation (ADR 0164) : tailles et alertes, `test_platform_usage.py`.
+    "/api/v1/platform/system/usage": (PLATFORM, {}),
     # Demandes d'inscription (ADR 0118) : tables de la plateforme, `test_signup.py`.
     "/api/v1/platform/signup-requests": (PLATFORM, {}),
     "/api/v1/platform/signup-requests/stats": (PLATFORM, {}),

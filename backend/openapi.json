@@ -13419,6 +13419,28 @@
         }
       }
     },
+    "/api/v1/platform/system/usage": {
+      "get": {
+        "tags": [
+          "platform-admin"
+        ],
+        "summary": "Usage",
+        "description": "Consommation relevée chaque matin et alertes en cours (ADR 0164).\n\nCloudinary, base et disque : des tailles et des pourcentages, aucune entreprise.",
+        "operationId": "usage_api_v1_platform_system_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUsage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/signup-requests": {
       "get": {
         "tags": [
@@ -14993,6 +15015,90 @@
         "type": "object",
         "title": "CategoryUpdate",
         "description": "Modification partielle.\n\n`parent_id: null` **explicitement transmis** remonte la catégorie à la racine ;\nchamp absent = inchangé. C'est `exclude_unset` qui distingue les deux cas."
+      },
+      "CloudinaryUsage": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "not_configured",
+              "unavailable"
+            ],
+            "title": "State"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "used": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "percent",
+          "basis",
+          "used",
+          "limit",
+          "as_of"
+        ],
+        "title": "CloudinaryUsage",
+        "description": "Part de la limite Cloudinary. Transformations et trafic : 30 jours glissants."
       },
       "CompanyDetail": {
         "properties": {
@@ -16884,6 +16990,27 @@
         "title": "Dashboard",
         "description": "L'écran d'accueil, en une réponse.\n\nLes mesures **hors taxe** portent le nom que leur donne le § 4.10 ; la marge est\n« estimée » parce qu'elle ignore amortissements et provisions — c'est la question\ndu gérant, pas celle de son expert-comptable (décision 09)."
       },
+      "DatabaseMonth": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "database_bytes": {
+            "type": "integer",
+            "title": "Database Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "database_bytes"
+        ],
+        "title": "DatabaseMonth",
+        "description": "Taille de la base au premier jour relevé du mois."
+      },
       "DeadLetter": {
         "properties": {
           "id": {
@@ -18354,6 +18481,30 @@
             "type": "null"
           }
         ]
+      },
+      "DiskUsage": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "free_bytes": {
+            "type": "integer",
+            "title": "Free Bytes"
+          },
+          "percent": {
+            "type": "integer",
+            "title": "Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total_bytes",
+          "free_bytes",
+          "percent"
+        ],
+        "title": "DiskUsage"
       },
       "District": {
         "type": "string",
@@ -21980,6 +22131,44 @@
         "type": "string",
         "maxLength": 300
       },
+      "OpenAlert": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "last_notified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Notified At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "detail",
+          "opened_at",
+          "last_notified_at"
+        ],
+        "title": "OpenAlert"
+      },
       "OpenDeliveryPage": {
         "properties": {
           "items": {
@@ -23686,6 +23875,68 @@
         ],
         "title": "PlatformTokenResponse",
         "description": "Le refresh token part en cookie `httpOnly`, jamais dans le corps."
+      },
+      "PlatformUsage": {
+        "properties": {
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/DatabaseMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAlert"
+            },
+            "type": "array",
+            "title": "Alerts"
+          },
+          "email_missing": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "address",
+                  "smtp"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Missing"
+          },
+          "cloudinary_threshold": {
+            "type": "integer",
+            "title": "Cloudinary Threshold"
+          },
+          "disk_threshold": {
+            "type": "integer",
+            "title": "Disk Threshold"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "latest",
+          "months",
+          "alerts",
+          "email_missing",
+          "cloudinary_threshold",
+          "disk_threshold"
+        ],
+        "title": "PlatformUsage"
       },
       "PositiveAmount": {
         "$ref": "#/components/schemas/Amount-Input",
@@ -32362,6 +32613,25 @@
         ],
         "title": "SuspendedCompany"
       },
+      "TableSize": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "size_bytes"
+        ],
+        "title": "TableSize"
+      },
       "TaxLine": {
         "properties": {
           "rate": {
@@ -33056,6 +33326,56 @@
         ],
         "title": "UnreadCount",
         "description": "Compteur de non-lus de l'utilisateur courant."
+      },
+      "UsageDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "measured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Measured At"
+          },
+          "cloudinary": {
+            "$ref": "#/components/schemas/CloudinaryUsage"
+          },
+          "database_bytes": {
+            "type": "integer",
+            "title": "Database Bytes"
+          },
+          "largest_tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableSize"
+            },
+            "type": "array",
+            "title": "Largest Tables"
+          },
+          "disk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "measured_at",
+          "cloudinary",
+          "database_bytes",
+          "largest_tables",
+          "disk"
+        ],
+        "title": "UsageDay",
+        "description": "Le dernier relevé. Aucune donnée d'une entreprise."
       },
       "UserCreate": {
         "properties": {

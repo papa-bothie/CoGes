@@ -16,12 +16,15 @@ Sans SMTP configuré, rien ne part et rien n'échoue (`app/core/mailer.py`).
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import logging
+import shutil
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from app.core import mailer, renewal
+from app.core import cloudinary, mailer, renewal
 from app.core.config import get_settings
 from app.core.display import dmy
 from app.core.tenancy import TenantContext, tenant_transaction
@@ -29,11 +32,21 @@ from app.modules.companies import service as companies_service
 from app.modules.notifications import service as notifications_service
 from app.modules.notifications.schemas import NotificationType
 from app.modules.platform import service as platform_service
+from app.modules.products import service as products_service
 from app.modules.rbac import service as rbac_service
+from app.modules.system import consumption
+from app.modules.system.schemas import CloudinaryUsage, DiskUsage
 from app.modules.users import service as users_service
-from app.workers.beat import RENEWAL_NOTICE, SUBSCRIPTIONS_DAILY, SUPPORT_SESSIONS_CLOSE
+from app.workers.beat import (
+    RENEWAL_NOTICE,
+    SUBSCRIPTIONS_DAILY,
+    SUPPORT_SESSIONS_CLOSE,
+    USAGE_DAILY,
+)
 from app.workers.celery_app import celery_app
 from app.workers.jobs import tracked_job
+
+logger = logging.getLogger(__name__)
 
 #: Noms repris tels quels par `app.modules.platform.service`.
 STATUS_CHANGED = "platform.company_status_changed"
@@ -402,3 +415,81 @@ def send_invitation(self: Any, invitation_id: str, issue: int) -> bool:
         )
     except Exception as exc:
         raise self.retry(exc=exc) from exc
+
+
+# ------------------------------------------------- consommation et alertes (ADR 0164)
+
+USAGE_ALERTS = "platform.usage_alerts"
+
+
+def _measure_cloudinary() -> CloudinaryUsage:
+    empty: dict[str, Any] = dict.fromkeys(("percent", "basis", "used", "limit", "as_of"))
+    account = products_service.cloudinary_account()
+    if account is None:
+        return CloudinaryUsage(state="not_configured", **empty)
+    try:
+        with products_service.http_client() as client:
+            found = cloudinary.usage(account, client=client)
+    except cloudinary.CloudinaryError:
+        logger.warning("Consommation Cloudinary illisible", exc_info=True)
+        return CloudinaryUsage(state="unavailable", **empty)
+    return CloudinaryUsage(
+        state="ok",
+        percent=found.percent,
+        basis=found.basis,
+        used=found.used,
+        limit=found.limit,
+        as_of=found.as_of,
+    )
+
+
+def _measure_disk() -> DiskUsage | None:
+    """Le disque du serveur, par le volume du worker : un volume Docker local y vit."""
+    volume = get_settings().ml_artifacts_dir
+    try:
+        found = shutil.disk_usage(volume if volume.is_dir() else Path("/"))
+    except OSError:
+        logger.warning("Place sur le disque illisible", exc_info=True)
+        return None
+    return DiskUsage(
+        total_bytes=found.total,
+        free_bytes=found.free,
+        percent=consumption.disk_percent(found.total, found.free, found.used),
+    )
+
+
+@celery_app.task(name=USAGE_DAILY)
+@tracked_job(USAGE_DAILY)
+def usage_daily(now: str | None = None) -> bool:
+    """Relève la journée et juge les seuils, puis confie l'e-mail à sa propre tâche.
+
+    Rien sur le PC d'un client : ni administration, ni e-mail (ADR 0124)."""
+    if platform_service.is_on_site():
+        return False
+    consumption.record_day(
+        cloudinary=_measure_cloudinary(),
+        disk=_measure_disk(),
+        now=datetime.fromisoformat(now) if now else None,
+    )
+    usage_alerts.delay()
+    return True
+
+
+@celery_app.task(name=USAGE_ALERTS, bind=True, max_retries=5, default_retry_delay=300)
+def usage_alerts(self: Any, now: str | None = None) -> bool:
+    """Envoie l'e-mail dû. Il n'est noté « envoyé » qu'après l'envoi : sans adresse, sans
+    SMTP ou en panne, l'alerte reste due."""
+    team = (get_settings().platform_alert_email or "").strip()
+    if not team:
+        return False
+    moment = datetime.fromisoformat(now) if now else datetime.now(UTC)
+    notice = consumption.due_notice(moment)
+    if notice is None:
+        return False
+    try:
+        if not mailer.send_email(to=[team], subject=notice.subject, body=notice.body):
+            return False
+    except Exception as exc:
+        raise self.retry(exc=exc) from exc
+    consumption.mark_sent(notice, moment)
+    return True

@@ -8,7 +8,10 @@ gérant n'a aucune raison de compter les événements de ses concurrents.
 
 from __future__ import annotations
 
+import json
+from datetime import date, datetime
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import TextClause, text
 from sqlalchemy.orm import Session
@@ -139,3 +142,140 @@ class PlatformHealthRepository:
             return [], int(first[0].total) if first else 0
         total = int(rows[0].total) if rows else 0
         return [{k: v for k, v in row._mapping.items() if k != "total"} for row in rows], total
+
+
+# ------------------------------------------------------------ consommation (ADR 0164)
+
+_DATABASE_SIZE = text("SELECT pg_database_size(current_database())")
+
+#: Données, index et TOAST ; les partitions d'une table comptent avec elle.
+_LARGEST_TABLES = text(
+    """
+    SELECT COALESCE(parent.relname, c.relname)::text AS name,
+           sum(pg_total_relation_size(c.oid))::bigint AS size_bytes
+      FROM pg_catalog.pg_class c
+      LEFT JOIN pg_catalog.pg_inherits link ON link.inhrelid = c.oid
+      LEFT JOIN pg_catalog.pg_class parent  ON parent.oid = link.inhparent
+     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+     GROUP BY 1
+     ORDER BY 2 DESC, 1
+     LIMIT :limit
+    """
+)
+_SAVE_DAY = text(
+    """
+    INSERT INTO platform_usage_daily AS u
+      (day, measured_at, cloudinary_state, cloudinary_percent, cloudinary_basis,
+       cloudinary_used, cloudinary_limit, cloudinary_as_of, database_bytes, largest_tables,
+       disk_total_bytes, disk_free_bytes, disk_percent)
+    VALUES (:day, :measured_at, :cloudinary_state, :cloudinary_percent, :cloudinary_basis,
+            :cloudinary_used, :cloudinary_limit, :cloudinary_as_of, :database_bytes,
+            CAST(:largest_tables AS jsonb), :disk_total_bytes, :disk_free_bytes, :disk_percent)
+    ON CONFLICT (day) DO UPDATE SET
+      measured_at = EXCLUDED.measured_at,
+      cloudinary_state = EXCLUDED.cloudinary_state,
+      cloudinary_percent = EXCLUDED.cloudinary_percent,
+      cloudinary_basis = EXCLUDED.cloudinary_basis,
+      cloudinary_used = EXCLUDED.cloudinary_used,
+      cloudinary_limit = EXCLUDED.cloudinary_limit,
+      cloudinary_as_of = EXCLUDED.cloudinary_as_of,
+      database_bytes = EXCLUDED.database_bytes,
+      largest_tables = EXCLUDED.largest_tables,
+      disk_total_bytes = EXCLUDED.disk_total_bytes,
+      disk_free_bytes = EXCLUDED.disk_free_bytes,
+      disk_percent = EXCLUDED.disk_percent
+    """
+)
+_LATEST_DAY = text("SELECT * FROM platform_usage_daily ORDER BY day DESC LIMIT 1")
+_FIRST_MEASURE = text("SELECT min(day) FROM platform_usage_daily")
+_MONTHS = text(
+    """
+    SELECT day, database_bytes FROM (
+      SELECT DISTINCT ON (date_trunc('month', day)) day, database_bytes
+        FROM platform_usage_daily ORDER BY date_trunc('month', day), day
+    ) firsts
+    ORDER BY day DESC LIMIT :limit
+    """
+)
+_ALERT_COLUMNS = "id, key, detail, opened_at, last_notified_at, resolved_at"
+_OPEN_ALERTS = text(
+    f"SELECT {_ALERT_COLUMNS} FROM platform_alerts WHERE resolved_at IS NULL "
+    "ORDER BY opened_at, key"
+)
+_UNTOLD_RESOLUTIONS = text(
+    f"SELECT {_ALERT_COLUMNS} FROM platform_alerts WHERE resolved_at IS NOT NULL "
+    "AND last_notified_at IS NOT NULL AND resolution_notified_at IS NULL ORDER BY resolved_at, key"
+)
+_RAISE_ALERT = text(
+    """
+    INSERT INTO platform_alerts (key, detail, opened_at) VALUES (:key, :detail, :now)
+    ON CONFLICT (key) WHERE resolved_at IS NULL DO UPDATE SET
+      detail = EXCLUDED.detail
+    """
+)
+_RESOLVE_ALERT = text(
+    """
+    UPDATE platform_alerts
+       SET resolved_at = :now,
+           resolution_notified_at = CASE WHEN :quiet THEN CAST(:now AS timestamptz) END
+     WHERE key = :key AND resolved_at IS NULL;
+    """
+)
+_MARK_NOTIFIED = text(
+    """
+    UPDATE platform_alerts SET last_notified_at = :now WHERE id = ANY(:ids);
+    """
+)
+_MARK_RESOLUTION = text(
+    """
+    UPDATE platform_alerts SET resolution_notified_at = :now WHERE id = ANY(:ids);
+    """
+)
+
+
+class UsageRepository:
+    """Relevés et alertes de la plateforme, sous `coges_app_platform` seulement."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def database_bytes(self) -> int:
+        return int(self.session.execute(_DATABASE_SIZE).scalar_one())
+
+    def largest_tables(self, *, limit: int) -> list[dict[str, object]]:
+        rows = self.session.execute(_LARGEST_TABLES, {"limit": limit}).all()
+        return [{"name": row.name, "size_bytes": int(row.size_bytes)} for row in rows]
+
+    def save_day(self, values: dict[str, Any]) -> None:
+        tables = json.dumps(values["largest_tables"])
+        self.session.execute(_SAVE_DAY, {**values, "largest_tables": tables})
+
+    def latest_day(self) -> Any | None:
+        return self.session.execute(_LATEST_DAY).one_or_none()
+
+    def first_measure(self) -> date | None:
+        found: date | None = self.session.execute(_FIRST_MEASURE).scalar_one()
+        return found
+
+    def months(self, *, limit: int) -> list[Any]:
+        """Le premier relevé de chaque mois, du plus ancien au plus récent."""
+        return list(reversed(self.session.execute(_MONTHS, {"limit": limit}).all()))
+
+    def open_alerts(self) -> list[Any]:
+        return list(self.session.execute(_OPEN_ALERTS).all())
+
+    def untold_resolutions(self) -> list[Any]:
+        """Alertes finies dont l'équipe a reçu le début, pas encore la fin."""
+        return list(self.session.execute(_UNTOLD_RESOLUTIONS).all())
+
+    def raise_alert(self, key: str, detail: str, now: datetime) -> None:
+        self.session.execute(_RAISE_ALERT, {"key": key, "detail": detail, "now": now})
+
+    def resolve_alert(self, key: str, now: datetime, *, quiet: bool) -> None:
+        self.session.execute(_RESOLVE_ALERT, {"key": key, "now": now, "quiet": quiet})
+
+    def mark_notified(self, ids: list[UUID], now: datetime) -> None:
+        self.session.execute(_MARK_NOTIFIED, {"ids": ids, "now": now})
+
+    def mark_resolution_notified(self, ids: list[UUID], now: datetime) -> None:
+        self.session.execute(_MARK_RESOLUTION, {"ids": ids, "now": now})

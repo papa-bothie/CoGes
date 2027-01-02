@@ -11,7 +11,7 @@ import { ADMIN, enterCode } from "./mfa";
  * battement du worker. Seulement sur coges_e2e et un Redis local.
  */
 
-function systemState(state: "healthy" | "missing-heartbeat"): void {
+function systemState(state: "healthy" | "missing-heartbeat" | "usage"): void {
   execFileSync("../deploy/scripts/e2e.sh", ["system", state], { stdio: "inherit" });
 }
 
@@ -90,4 +90,33 @@ test("battement manquant : le bandeau rouge est sur toutes les pages, pas seulem
   systemState("healthy");
   await page.getByRole("button", { name: "Actualiser" }).click();
   await expect(banner(page)).toHaveCount(0);
+});
+
+test("consommation : chiffres datés, courbe, alerte en cours, à 360 px, clair et sombre", async ({
+  page,
+}) => {
+  systemState("healthy");
+  systemState("usage");
+  await signIn(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/system");
+  const usage = page.getByRole("region", { name: "Consommation" });
+  await expect(usage).toContainText("82 %");
+  await expect(usage).toContainText("Seuil dépassé");
+  await expect(usage).toContainText("Alertes en cours");
+  await expect(usage).toContainText("audit_logs");
+  // Les parcours tournent sans SMTP ni adresse : la page le dit.
+  await expect(usage).toContainText("Aucune alerte ne part par e-mail");
+  await expect(usage.getByRole("table", { name: /premier relevé/ }).getByRole("row")).toHaveCount(
+    4,
+  );
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await axe(page);
+  await page.getByRole("button", { name: "Passer en mode sombre" }).click();
+  await axe(page);
+  await usage.screenshot({ path: "test-results/consommation-360.png" });
 });

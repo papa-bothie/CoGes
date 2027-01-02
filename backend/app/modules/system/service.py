@@ -122,13 +122,9 @@ def workers_health(
     if outbox.dead_lettered:
         problems.append(f"outbox_dead_lettered:{outbox.dead_lettered}")
 
-    problems.extend(_partition_problems(repository, current))
+    problems.extend(partition_problems(repository, current))
 
-    runs = {
-        cast(str, row["job"]): row
-        for row in repository.job_runs_latest(stale_seconds=TASK_TIME_LIMIT_SECONDS)
-    }
-    jobs = [_job_health(job, freshness, runs, current) for job, freshness in JOB_FRESHNESS.items()]
+    jobs = jobs_health(repository, current)
     problems.extend(f"job_{job.state}:{job.job}" for job in jobs if not job.healthy)
 
     return WorkersHealth(
@@ -143,7 +139,16 @@ def workers_health(
     )
 
 
-def _partition_problems(repository: PlatformHealthRepository, now: datetime) -> list[str]:
+def jobs_health(repository: PlatformHealthRepository, now: datetime) -> list[JobHealth]:
+    """L'état de chaque tâche planifiée, pour le bilan et pour les alertes (ADR 0164)."""
+    runs = {
+        cast(str, row["job"]): row
+        for row in repository.job_runs_latest(stale_seconds=TASK_TIME_LIMIT_SECONDS)
+    }
+    return [_job_health(job, freshness, runs, now) for job, freshness in JOB_FRESHNESS.items()]
+
+
+def partition_problems(repository: PlatformHealthRepository, now: datetime) -> list[str]:
     """`audit_partition_missing:<AAAA-MM>`, puis `audit_default_not_empty` (ADR 0159).
 
     Le second ne sort que si le mois **courant** manque : c'est là que relancer la tâche

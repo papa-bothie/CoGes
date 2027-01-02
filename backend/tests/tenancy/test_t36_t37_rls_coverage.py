@@ -732,6 +732,9 @@ TABLES_WITHOUT_RLS: dict[str, str] = {
     # `coges_app` n'y a aucun droit, tout passe par les fonctions de `coges_signup`.
     "signup_requests": "demandes d'inscription, avant toute entreprise",
     "signup_email_tokens": "empreintes des liens de vérification des demandes",
+    # Consommation (ADR 0164) : des tailles et des pourcentages, aucune entreprise.
+    "platform_usage_daily": "relevé quotidien de la plateforme, hors de toute entreprise",
+    "platform_alerts": "alertes de l'équipe CoGes, hors de toute entreprise",
 }
 
 

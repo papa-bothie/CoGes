@@ -1487,6 +1487,15 @@ def set_acquired_rights(
 #: Raison écrite au journal de la plateforme ; elle désigne aussi les lignes de licence.
 LICENSE_REASON = "licence sur site"
 
+
+def is_on_site() -> bool:
+    """Installation chez un client : toutes ses boutiques ont une licence (ADR 0125).
+
+    Une licence posée par erreur en ligne ne suffit pas à faire taire la surveillance."""
+    with platform_transaction() as session:
+        return SubscriptionRepository(session).license_kinds() == {True}
+
+
 #: Longueur maximale de la note libre (date du contrat, fin de maintenance…).
 LICENSE_NOTE_MAX = 500
 

@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.errors import sqlstate
 from app.core.tenancy import TenantContext, tenant_transaction
 from app.modules.system.repository import PlatformHealthRepository
-from app.modules.system.service import _partition_problems
+from app.modules.system.service import partition_problems
 from app.workers.tasks import reconcile
 
 REPAIR = Path(__file__).resolve().parents[3] / "deploy" / "sql" / "move_audit_default_rows.sql"
@@ -105,8 +105,8 @@ def test_the_health_names_the_month_then_the_default_partition(
         reconcile.ensure_audit_partitions()
     with session_factory() as session:
         repository = PlatformHealthRepository(session)
-        assert _partition_problems(repository, NOW) == ["audit_partition_missing:2031-06"]
-        assert _partition_problems(repository, NOW.replace(month=6)) == [
+        assert partition_problems(repository, NOW) == ["audit_partition_missing:2031-06"]
+        assert partition_problems(repository, NOW.replace(month=6)) == [
             "audit_partition_missing:2031-06",
             "audit_default_not_empty",
         ]

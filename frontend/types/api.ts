@@ -4641,6 +4641,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/platform/system/usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Usage
+     * @description Consommation relevée chaque matin et alertes en cours (ADR 0164).
+     *
+     *     Cloudinary, base et disque : des tailles et des pourcentages, aucune entreprise.
+     */
+    get: operations["usage_api_v1_platform_system_usage_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/platform/signup-requests": {
     parameters: {
       query?: never;
@@ -5232,6 +5254,27 @@ export interface components {
       /** Parent Id */
       parent_id?: string | null;
       color?: components["schemas"]["CategoryColor"] | null;
+    };
+    /**
+     * CloudinaryUsage
+     * @description Part de la limite Cloudinary. Transformations et trafic : 30 jours glissants.
+     */
+    CloudinaryUsage: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "ok" | "not_configured" | "unavailable";
+      /** Percent */
+      percent: string | null;
+      /** Basis */
+      basis: string | null;
+      /** Used */
+      used: string | null;
+      /** Limit */
+      limit: string | null;
+      /** As Of */
+      as_of: string | null;
     };
     /** CompanyDetail */
     CompanyDetail: {
@@ -5874,6 +5917,19 @@ export interface components {
       cached: boolean;
     };
     /**
+     * DatabaseMonth
+     * @description Taille de la base au premier jour relevé du mois.
+     */
+    DatabaseMonth: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Database Bytes */
+      database_bytes: number;
+    };
+    /**
      * DeadLetter
      * @description Un événement au rebut : de quoi le rejouer à la main, rien de son contenu.
      */
@@ -6301,6 +6357,15 @@ export interface components {
     /** @enum {string} */
     DeliveryTarget: "in_transit" | "delivered" | "cancelled";
     Description: string | null;
+    /** DiskUsage */
+    DiskUsage: {
+      /** Total Bytes */
+      total_bytes: number;
+      /** Free Bytes */
+      free_bytes: number;
+      /** Percent */
+      percent: number;
+    };
     District: string;
     /** @enum {string} */
     EntrySource: "manual" | "import" | "zeroed";
@@ -7693,6 +7758,20 @@ export interface components {
       read: boolean;
     };
     Observation: string;
+    /** OpenAlert */
+    OpenAlert: {
+      /** Key */
+      key: string;
+      /** Detail */
+      detail: string;
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string;
+      /** Last Notified At */
+      last_notified_at: string | null;
+    };
     /**
      * OpenDeliveryPage
      * @description Les livraisons non soldées, les plus en retard d'abord, puis de la plus ancienne à
@@ -8294,6 +8373,20 @@ export interface components {
       token_type: string;
       /** Expires In */
       expires_in: number;
+    };
+    /** PlatformUsage */
+    PlatformUsage: {
+      latest: components["schemas"]["UsageDay"] | null;
+      /** Months */
+      months: components["schemas"]["DatabaseMonth"][];
+      /** Alerts */
+      alerts: components["schemas"]["OpenAlert"][];
+      /** Email Missing */
+      email_missing: ("address" | "smtp") | null;
+      /** Cloudinary Threshold */
+      cloudinary_threshold: number;
+      /** Disk Threshold */
+      disk_threshold: number;
     };
     PositiveAmount: components["schemas"]["Amount-Input"];
     PriceReason: string;
@@ -11329,6 +11422,13 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** TableSize */
+    TableSize: {
+      /** Name */
+      name: string;
+      /** Size Bytes */
+      size_bytes: number;
+    };
     /**
      * TaxLine
      * @description Une ligne « TVA (18 %) » du récapitulatif : un taux, sa base hors taxe, sa TVA.
@@ -11623,6 +11723,28 @@ export interface components {
       unread: number;
       /** Critical */
       critical: number;
+    };
+    /**
+     * UsageDay
+     * @description Le dernier relevé. Aucune donnée d'une entreprise.
+     */
+    UsageDay: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /**
+       * Measured At
+       * Format: date-time
+       */
+      measured_at: string;
+      cloudinary: components["schemas"]["CloudinaryUsage"];
+      /** Database Bytes */
+      database_bytes: number;
+      /** Largest Tables */
+      largest_tables: components["schemas"]["TableSize"][];
+      disk: components["schemas"]["DiskUsage"] | null;
     };
     /**
      * UserCreate
@@ -19820,6 +19942,26 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  usage_api_v1_platform_system_usage_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlatformUsage"];
         };
       };
     };

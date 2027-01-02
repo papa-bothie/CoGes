@@ -10,6 +10,8 @@ import type { PlatformOutbox, WorkersHealth } from "@/lib/api/schema";
 import { formatAge, formatDateTime, formatTime } from "@/lib/format";
 import { COMPONENT_LABELS, JOB_STATE_LABELS, jobLabel } from "@/lib/system";
 
+import { Consumption } from "./consumption";
+
 /** Pastille et mot : jamais la couleur seule. */
 export function Light({ healthy, label }: { healthy: boolean; label?: string }) {
   return (
@@ -68,6 +70,8 @@ export function SystemOverview() {
       )}
       {(state.kind === "ok" || state.kind === "down") && <Health health={state.health} />}
 
+      <Consumption />
+
       <section aria-labelledby="titre-rebut" className="space-y-2">
         <h2 id="titre-rebut" className="text-lg font-bold">
           Événements au rebut
@@ -82,7 +86,12 @@ export function SystemOverview() {
               À rejouer à la main, après avoir corrigé la cause (guide des workers). Seuls
               l&apos;identifiant, le type, la date et les tentatives sont montrés.
             </p>
-            <div className="overflow-x-auto rounded border border-trait bg-surface">
+            <div
+              role="group"
+              aria-label="Liste des événements au rebut"
+              tabIndex={0}
+              className="overflow-x-auto rounded border border-trait bg-surface"
+            >
               <table className="w-full text-left">
                 <thead className="border-b border-trait text-sm text-encre-douce">
                   <tr>
@@ -208,7 +217,12 @@ function Health({ health }: { health: WorkersHealth }) {
             Historique des tâches
           </Link>
         </div>
-        <div className="overflow-x-auto rounded border border-trait bg-surface">
+        <div
+          role="group"
+          aria-label="Liste des tâches planifiées"
+          tabIndex={0}
+          className="overflow-x-auto rounded border border-trait bg-surface"
+        >
           <table className="w-full text-left">
             <thead className="border-b border-trait text-sm text-encre-douce">
               <tr>

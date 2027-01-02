@@ -75,6 +75,7 @@ def test_every_scheduled_task_is_covered_here() -> None:
         "signup.maintenance",
         "products.sweep_photos_all",
         "quotes.daily_all",
+        "platform.usage_daily",
     }
     assert {entry["task"] for entry in BEAT_SCHEDULE.values()} == covered
 
@@ -130,6 +131,28 @@ def test_subscriptions_daily_rerun(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform.trial_summary, "delay", lambda *args: None)
     _, second = _twice(platform.subscriptions_daily)
     assert second == 0
+
+
+@pytest.mark.usefixtures("platform_bound_to_test_database")
+def test_usage_daily_rerun(monkeypatch: pytest.MonkeyPatch, owner_engine: Engine) -> None:
+    """Consommation (ADR 0164) : la seconde passe réécrit le relevé du jour, sans doublon."""
+    monkeypatch.setattr(platform.usage_alerts, "delay", lambda *args: None)
+    monkeypatch.setattr(platform.platform_service, "is_on_site", lambda: False)
+
+    def counts() -> tuple[int, int]:
+        with owner_engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM platform_usage_daily), "
+                    "(SELECT count(*) FROM platform_alerts WHERE resolved_at IS NULL)"
+                )
+            ).one()
+        return int(row[0]), int(row[1])
+
+    assert platform.usage_daily() is True
+    first = counts()
+    assert platform.usage_daily() is True
+    assert counts() == first
 
 
 @pytest.mark.usefixtures("platform_bound_to_test_database")

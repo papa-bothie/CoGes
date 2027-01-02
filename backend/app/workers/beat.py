@@ -36,6 +36,8 @@ PURGE_JOB_RUNS = "system.purge_job_runs"
 #: Abonnements (ADR 0091) : fin des essais, et sa sous-tâche par entreprise.
 SUBSCRIPTIONS_DAILY = "platform.subscriptions_daily"
 RENEWAL_NOTICE = "platform.renewal_notice"
+#: Consommation relevée et alertes de l'équipe (ADR 0164).
+USAGE_DAILY = "platform.usage_daily"
 #: Accès support (ADR 0092) : ferme à leur échéance les sessions restées ouvertes.
 SUPPORT_SESSIONS_CLOSE = "platform.support_sessions_close"
 #: Inscription libre-service (ADR 0118) : bascule à 48 h, abandon, effacement.
@@ -161,6 +163,12 @@ BEAT_SCHEDULE: dict[str, dict[str, Any]] = {
         "task": QUOTES_DAILY,
         "schedule": crontab(hour="6", minute="10"),
     },
+    # 07 h 00 — consommation (Cloudinary, base, disque) et alertes par e-mail (ADR 0164).
+    # En dernier : elle juge aussi les tâches de la nuit.
+    "usage-daily": {
+        "task": USAGE_DAILY,
+        "schedule": crontab(hour="7", minute="0"),
+    },
     # Toutes les 5 min — « beat est vivant et un worker consomme ». Écrit dans Redis et
     # pingue, sans toucher la base, qui peut ainsi s'endormir en préproduction.
     "beat-tick": {
@@ -204,4 +212,5 @@ JOB_FRESHNESS: dict[str, Freshness] = {
     SUPPORT_SESSIONS_CLOSE: Freshness(DAILY),
     SWEEP_PHOTOS: Freshness(DAILY, "products.sweep_photos"),
     QUOTES_DAILY: Freshness(DAILY, "quotes.daily"),
+    USAGE_DAILY: Freshness(DAILY),
 }
