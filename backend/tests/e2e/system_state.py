@@ -4,7 +4,7 @@
     deploy/scripts/e2e.sh system missing-heartbeat  # le worker ne bat plus
     deploy/scripts/e2e.sh system usage              # trois mois de consommation, une alerte
     deploy/scripts/e2e.sh system build-exports      # produit les exports en attente
-    deploy/scripts/e2e.sh system legal-stale <e-mail>   # acceptation d'une ancienne version
+    deploy/scripts/e2e.sh system legal-stale <e-mail> [version]  # ancienne acceptation
     deploy/scripts/e2e.sh system signup-link <e-mail>   # le lien qu'aurait envoyé le worker
     deploy/scripts/e2e.sh system renewal <code> <jour>  # fin d'essai à J-<jour>, puis la nuit
     deploy/scripts/e2e.sh system plan <code> <offre>    # change l'offre (dépôt-réserve, ADR 0148)
@@ -148,10 +148,10 @@ def build_exports() -> None:
             )
 
 
-def legal_stale(email: str) -> None:
+def legal_stale(email: str, version: str = "2000-01-01") -> None:
     """Le compte `email` n'a accepté qu'une **ancienne** version des textes légaux (ADR
-    0117) : ce que voit tout le monde le jour où `LEGAL_VERSION` change. La constante ne se
-    change pas sous une API qui tourne ; la version acceptée, si."""
+    0117) : ce que voit un gérant le jour où une version est à accepter de nouveau. La
+    constante ne se change pas sous une API qui tourne ; la version acceptée, si."""
     engine = create_engine(_engine_url())
     try:
         with engine.begin() as connection:
@@ -159,10 +159,10 @@ def legal_stale(email: str) -> None:
             connection.execute(text("ALTER TABLE users NO FORCE ROW LEVEL SECURITY"))
             updated = connection.execute(
                 text(
-                    "UPDATE users SET legal_accepted_version = '2000-01-01', "
+                    "UPDATE users SET legal_accepted_version = :version, "
                     "legal_accepted_at = now() WHERE email = :email AND deleted_at IS NULL"
                 ),
-                {"email": email},
+                {"email": email, "version": version},
             ).rowcount
             connection.execute(text("ALTER TABLE users FORCE ROW LEVEL SECURITY"))
     finally:
@@ -353,8 +353,8 @@ if __name__ == "__main__":
         "missing-heartbeat": missing_heartbeat,
         "build-exports": build_exports,
     }
-    if len(sys.argv) == 3 and sys.argv[1] == "legal-stale":
-        legal_stale(sys.argv[2])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "legal-stale":
+        legal_stale(*sys.argv[2:])
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == "signup-link":
         signup_link(sys.argv[2])

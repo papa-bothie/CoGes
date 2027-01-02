@@ -1,7 +1,7 @@
-<!-- version: 2026-12-27 -->
+<!-- version: 2027-02-03 -->
 # Conditions générales d'utilisation et de vente
 
-**Version 1.1 — en vigueur le 27 décembre 2026**
+**Version 1.2 — en vigueur le 3 février 2027**
 
 ## 1. Objet et acceptation
 
@@ -39,15 +39,17 @@ Chaque nouvelle entreprise bénéficie d'un **essai gratuit de 30 jours** de l'o
 
 ## 6. Offres et prix
 
-| Offre | 1 mois | 6 mois | 1 an | Utilisateurs inclus |
-| --- | --- | --- | --- | --- |
-| Pro | 4 900 F CFA | 29 400 F CFA | 52 920 F CFA | 3 |
-| Business | 9 900 F CFA | 59 400 F CFA | 106 920 F CFA | 7 |
-| Premium | sur devis | sur devis | sur devis | jusqu'à 10 |
+| Offre | 1 mois | 6 mois | 1 an | Utilisateurs inclus | Articles actifs |
+| --- | --- | --- | --- | --- | --- |
+| Pro | 4 900 F CFA | 29 400 F CFA | 52 920 F CFA | 3 | jusqu'à 500 |
+| Business | 9 900 F CFA | 59 400 F CFA | 106 920 F CFA | 7 | sans limite |
+| Premium | sur devis | sur devis | sur devis | jusqu'à 10 | sans limite |
+
+Seuls les **articles actifs** comptent : un article désactivé ou supprimé libère une place. Une entreprise qui a déjà plus d'articles actifs que son offre n'en permet **les garde tous** et continue de s'en servir ; pour en ajouter, elle en désactive ou change d'offre.
 
 Le paiement pour 6 mois est sans remise ; le paiement pour 1 an bénéficie d'une remise de 10 %.
 
-L'offre Business ajoute à l'offre Pro : l'ajout des articles, clients et fournisseurs depuis un fichier Excel ou CSV, le stock en boutique et au dépôt, les devis et le support prioritaire.
+L'offre Business ajoute à l'offre Pro : l'ajout des articles, clients et fournisseurs depuis un fichier Excel ou CSV, le stock en boutique et au dépôt, l'inventaire du stock, les devis et le support prioritaire.
 
 Le détail à jour de chaque offre figure sur la page Tarifs et dans « Mon abonnement ».
 
@@ -122,7 +124,7 @@ Le logiciel CoGes, sa marque et ses contenus restent la propriété de l'éditeu
 
 ## 15. Modification des conditions
 
-CoGes peut modifier ces conditions. Le client est prévenu dans l'application **au moins 30 jours avant** leur entrée en vigueur et doit les accepter à nouveau. S'il les refuse, il peut résilier sans frais avant cette date.
+CoGes peut modifier ces conditions. Le client est prévenu **par e-mail ou dans l'application avant** l'entrée en vigueur. S'il refuse les nouvelles conditions, il peut résilier sans frais avant cette date.
 
 ## 16. Droit applicable et litiges
 

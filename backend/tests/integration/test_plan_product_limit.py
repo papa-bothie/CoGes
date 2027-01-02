@@ -5,8 +5,8 @@ refuse l'article de trop, à la création comme à la réactivation, y compris e
 Puis l'API (création, création avec stock, modification, import), l'exception d'une
 boutique, la licence sur site et la migration aller-retour.
 
-Aucune offre n'a de limite avant le bloc T du prompt 58 : `product_cap` la pose le temps
-d'un test.
+Pro permet 500 articles depuis la révision 0070 (ADR 0165) ; `product_cap` pose une limite
+plus petite le temps d'un test.
 """
 
 from __future__ import annotations
@@ -118,11 +118,19 @@ def _create(client: TestClient, token: str, **fields: Any) -> Any:
 # ------------------------------------------------------------------ la base
 
 
-def test_no_plan_has_a_limit_yet(owner_engine: Engine) -> None:
-    """La limite de Pro entre en vigueur avec les CGU 1.2 (bloc T), pas avant."""
+def test_only_pro_has_a_limit_of_500(owner_engine: Engine) -> None:
+    """Entrée en vigueur avec les CGU 1.2 (révision 0070, ADR 0165)."""
     with owner_engine.connect() as connection:
-        caps = connection.execute(text("SELECT max_products FROM plans")).scalars().all()
-    assert set(caps) == {None}
+        caps = {
+            row.code: row.max_products
+            for row in connection.execute(
+                text(
+                    "SELECT code, max_products FROM plans "
+                    "WHERE code IN ('starter', 'business', 'premium')"
+                )
+            )
+        }
+    assert caps == {"starter": 500, "business": None, "premium": None}
 
 
 def test_the_500th_enters_and_the_501st_is_refused(
@@ -589,4 +597,29 @@ def test_the_revision_goes_down_and_up(
         command.upgrade(config, "head")
     with owner_engine.connect() as connection:
         assert connection.execute(columns).scalar_one() == 2
-    assert _usage(session_factory, shop.company_id) == (None, 2)
+    assert _usage(session_factory, shop.company_id) == (500, 2)
+
+
+def test_the_limit_of_500_spares_a_shop_already_above(
+    owner_engine: Engine,
+    session_factory: sessionmaker[Any],
+    migrated_database: str,
+    shop: DemoCompany,
+) -> None:
+    """La révision 0070 posée sur une boutique de 501 articles : rien n'est retiré, tout se
+    modifie, seule une nouvelle place est refusée. Redescendre rend la limite à NULL."""
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
+    config.set_main_option("sqlalchemy.url", migrated_database)
+    command.downgrade(config, "0069")
+    try:
+        _fill(session_factory, shop.company_id, 501)
+        assert _usage(session_factory, shop.company_id) == (None, 501)
+    finally:
+        command.upgrade(config, "head")
+    assert _usage(session_factory, shop.company_id) == (500, 501)
+    assert (
+        _execute(session_factory, shop.company_id, "UPDATE products SET name = name || ' bis'")
+        == 501
+    )
+    _refused(session_factory, shop.company_id)

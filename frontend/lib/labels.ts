@@ -257,7 +257,7 @@ export const labels = {
         "Pour utiliser CoGes, lisez et acceptez nos conditions d'utilisation et de vente et notre politique de confidentialité.",
       /** À réécrire à chaque nouvelle version des textes (docs/runbooks/textes-legaux.md). */
       changes:
-        "Nos conditions sont à jour : nouvelles offres Pro et Business, paiement pour 1 mois, 6 mois ou 1 an, et liste des prestataires complétée.",
+        "Nos conditions sont à jour : nouvelles offres Pro et Business, nombre d'articles par offre, paiement pour 1 mois, 6 mois ou 1 an, et liste des prestataires complétée.",
       conditionsLink: "Lire les conditions d'utilisation et de vente",
       privacyLink: "Lire la politique de confidentialité",
       consent:

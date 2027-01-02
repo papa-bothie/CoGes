@@ -6,7 +6,8 @@
 * le mot de passe provisoire passe d'abord, l'acceptation ensuite ;
 * la version enregistrée est celle du serveur, pour la personne connectée seulement ;
 * l'acceptation est un audit critique, écrit une fois ;
-* changer `LEGAL_VERSION` redemande l'acceptation à la requête suivante ;
+* changer `ACCEPTANCE_REQUIRED_SINCE` redemande l'acceptation à la requête suivante ; changer
+  `LEGAL_VERSION` seule ne bloque personne (ADR 0165) ;
 * l'acceptation d'une entreprise ne se lit ni ne s'écrit depuis une autre.
 """
 
@@ -160,14 +161,14 @@ def _staff(client: TestClient, manager: str, company: DemoCompany, role: str) ->
     return UUID(created.json()["id"]), email
 
 
-def _accepted_an_old_version(company_id: UUID, user_id: UUID) -> None:
+def _accepted_an_old_version(company_id: UUID, user_id: UUID, version: str = "2026-12-01") -> None:
     with tenant_transaction(TenantContext.bootstrap(company_id)) as session:
         session.execute(
             text(
-                "UPDATE users SET legal_accepted_version = '2026-12-01', "
+                "UPDATE users SET legal_accepted_version = :version, "
                 "legal_accepted_at = now() WHERE id = :id"
             ),
-            {"id": user_id},
+            {"id": user_id, "version": version},
         )
 
 
@@ -191,7 +192,22 @@ def test_one_accepts_for_oneself_only(api_client: TestClient) -> None:
     assert _audits(company.company_id, second_id)[0]["actor"] == second_id
 
 
-def test_version_1_1_asks_the_manager_who_accepted_the_old_one(api_client: TestClient) -> None:
+def test_version_1_2_does_not_ask_the_manager_who_accepted_1_1(api_client: TestClient) -> None:
+    """Prévenu par e-mail, il continue de travailler, et rien n'est écrit à sa place (ADR 0165)."""
+    company = _company()
+    _accepted_an_old_version(company.company_id, company.manager_id, "2026-12-27")
+    token = _raw_login(api_client, company)
+
+    assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
+    me = api_client.get(ME, headers=auth_headers(token)).json()
+    assert me["legal_version"] == LEGAL_VERSION == "2027-02-03"
+    assert me["user"]["must_accept_legal"] is False
+    assert me["user"]["legal_accepted_version"] == "2026-12-27"
+    assert _acceptance(company.company_id, company.manager_id)[0] == "2026-12-27"
+    assert _audits(company.company_id, company.manager_id) == []
+
+
+def test_the_manager_who_accepted_1_0_only_must_accept(api_client: TestClient) -> None:
     company = _company()
     _accepted_an_old_version(company.company_id, company.manager_id)
     token = _raw_login(api_client, company)
@@ -280,7 +296,20 @@ def test_temporary_password_first_then_acceptance(api_client: TestClient) -> Non
     assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
 
 
-def test_a_new_version_asks_the_manager_again(
+def test_a_new_version_alone_blocks_nobody(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    company = _company()
+    token = login_token(api_client, company)
+
+    monkeypatch.setattr(legal, "LEGAL_VERSION", "2099-01-01")
+    assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
+    me = api_client.get(ME, headers=auth_headers(token)).json()
+    assert me["legal_version"] == "2099-01-01"
+    assert me["user"]["must_accept_legal"] is False
+
+
+def test_a_version_to_accept_asks_the_manager_again(
     api_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     company = _company()
@@ -288,6 +317,7 @@ def test_a_new_version_asks_the_manager_again(
     assert api_client.get("/api/v1/products", headers=auth_headers(token)).status_code == 200
 
     monkeypatch.setattr(legal, "LEGAL_VERSION", "2099-01-01")
+    monkeypatch.setattr(legal, "ACCEPTANCE_REQUIRED_SINCE", "2099-01-01")
     # Dès la requête suivante, sans attendre une nouvelle connexion.
     blocked = api_client.get("/api/v1/products", headers=auth_headers(token))
     assert blocked.json()["error"]["code"] == "legal_acceptance_required"

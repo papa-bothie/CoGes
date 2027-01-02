@@ -95,7 +95,10 @@ function OfferCard({ offer, index }: { offer: Offre; index: number }) {
         <Price value={offer.monthly!} period={t.perMonth} periode="mois" />
         <Price value={offer.annual!} period={t.perYear} periode="an" />
       </div>
-      <p className="font-bold">{t.users(offer.maxUsers)}</p>
+      <div className="font-bold">
+        <p>{t.users(offer.maxUsers)}</p>
+        <p>{t.products(offer.maxProducts)}</p>
+      </div>
       {!isPro && <p className="text-muted-foreground">{t.everythingIn(PRO.name)}</p>}
       <ul className="space-y-2">
         {listed.map((code) => (

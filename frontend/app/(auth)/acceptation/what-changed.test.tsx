@@ -7,7 +7,7 @@ const me = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock("@/hooks/use-me", () => ({ useMe: () => me }));
 
 const SENTENCE =
-  "Nos conditions sont à jour : nouvelles offres Pro et Business, paiement pour 1 mois, 6 mois ou 1 an, et liste des prestataires complétée.";
+  "Nos conditions sont à jour : nouvelles offres Pro et Business, nombre d'articles par offre, paiement pour 1 mois, 6 mois ou 1 an, et liste des prestataires complétée.";
 
 function user(must: boolean, version: string | null) {
   me.data = { user: { must_accept_legal: must, legal_accepted_version: version } };

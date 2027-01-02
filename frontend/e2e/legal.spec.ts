@@ -8,7 +8,7 @@ import { E2E, LEGAL_HEADING, loginThroughUi, managerApi, type Credentials } from
 /**
  * Pages légales (prompt 36, ADR 0117) : `/conditions` et `/confidentialite` s'ouvrent sans
  * connexion et sans un appel à l'API ; `/cgu` et `/cgv` y mènent ; un gérant accepte une fois
- * les textes au premier login, plus ensuite, et de nouveau quand la version change ; un
+ * les textes au premier login, plus ensuite, et de nouveau quand une version l'exige ; un
  * vendeur n'est jamais arrêté (ADR 0153). Lot A
  * (ADR 0130) : plus de liens ailleurs qu'au moment d'accepter (et « Confidentialité » au pied
  * de la vitrine).
@@ -137,8 +137,8 @@ test.describe("acceptation", () => {
     await loginThroughUi(page, who, { acceptLegal: false });
   }
 
-  function acceptedAnOldVersion(who: Credentials) {
-    execFileSync("../deploy/scripts/e2e.sh", ["system", "legal-stale", who.email], {
+  function acceptedAnOldVersion(who: Credentials, version = "2000-01-01") {
+    execFileSync("../deploy/scripts/e2e.sh", ["system", "legal-stale", who.email, version], {
       stdio: "inherit",
     });
   }
@@ -206,7 +206,15 @@ test.describe("acceptation", () => {
     await expect(page.getByRole("menuitem", { name: /Conditions|Confidentialité/ })).toHaveCount(0);
   });
 
-  test("nouvelle version : l'écran revient et dit ce qui change", async ({ page }) => {
+  // CGU 1.2 (ADR 0165) : publiées sans nouvelle acceptation.
+  test("un gérant qui a accepté la 1.1 n'est pas arrêté par la 1.2", async ({ page }) => {
+    acceptedAnOldVersion(manager, "2026-12-27");
+    await signIn(page);
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: /^Bonjour / })).toBeVisible();
+  });
+
+  test("version à accepter de nouveau : l'écran revient et dit ce qui change", async ({ page }) => {
     acceptedAnOldVersion(manager);
     await signIn(page);
     await expect(page).toHaveURL(/\/acceptation$/, { timeout: 30_000 });
