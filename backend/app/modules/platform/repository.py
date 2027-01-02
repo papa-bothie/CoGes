@@ -494,6 +494,10 @@ class SubscriptionRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
+    def license_kinds(self) -> set[bool]:
+        """`{True}` : il n'existe que des licences sur site ; vide : aucun abonnement."""
+        return set(self.session.scalars(select(Subscription.is_license).distinct()))
+
     def plans(self) -> list[Plan]:
         return list(
             self.session.scalars(

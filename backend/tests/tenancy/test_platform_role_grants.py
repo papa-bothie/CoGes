@@ -35,6 +35,9 @@ WHOLE_TABLES: dict[str, set[str]] = {
     "plans": {"SELECT"},
     "subscriptions": {"SELECT", "INSERT", "UPDATE"},
     "subscription_payments": {"SELECT", "INSERT"},
+    # Consommation et alertes (ADR 0164) : relevées et mises à jour, jamais supprimées.
+    "platform_usage_daily": {"SELECT", "INSERT", "UPDATE"},
+    "platform_alerts": {"SELECT", "INSERT", "UPDATE"},
 }
 
 #: Accès support (ADR 0092) : une session s'ouvre en entier, puis seule sa fermeture

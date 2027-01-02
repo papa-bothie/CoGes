@@ -60,6 +60,7 @@ LABELS: dict[str, str] = {
     f"GET {_PLATFORM}/system/workers": "Voir l'état du système",
     f"GET {_PLATFORM}/system/job-runs": "Voir l'historique des tâches",
     f"GET {_PLATFORM}/system/outbox": "Voir les événements en échec",
+    f"GET {_PLATFORM}/system/usage": "Voir la consommation et les alertes",
     # Demandes d'inscription (ADR 0118), servies par le module Signup.
     f"GET {_PLATFORM}/signup-requests": "Voir les demandes d'inscription",
     f"GET {_PLATFORM}/signup-requests/stats": "Voir les statistiques des inscriptions",

@@ -34,7 +34,7 @@ Procédures : `docs/runbooks/administration.md`.
 Comptes : `make create-platform-user EMAIL=… NAME="…" ROLE=administrator|support`. Écrans :
 connexion, liste des entreprises, fiche (comptes, suspendre ou réactiver avec confirmation
 et raison, **abonnement** : offre, essai, paiements déclarés, changer d'offre, ADR 0091) ; **Système** et **Tâches** (ADR 0090 : bilan des workers rafraîchi toutes les
-30 s, rebut de l'outbox, historique des tâches), avec un bandeau rouge sur toute page dès
+30 s, rebut de l'outbox, historique des tâches ; consommation relevée chaque matin, ADR 0164), avec un bandeau rouge sur toute page dès
 que le bilan est en panne. La liste et la fiche montrent l'usage (articles actifs, photos, date
 de la dernière vente confirmée, ADR 0163) : ni nombre de ventes, ni client, ni montant ; les
 seuls montants sont ceux de son abonnement à CoGes.

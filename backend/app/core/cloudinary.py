@@ -1,12 +1,13 @@
 """Cloudinary : déposer, supprimer et lister des images, par httpx (ADR 0121).
 
-Trois appels de l'API publique, sans SDK :
+Quatre appels de l'API publique, sans SDK :
 
 - **déposer** (`POST /v1_1/<cloud>/image/upload`) et **supprimer**
   (`POST /v1_1/<cloud>/image/destroy`) : requêtes signées, SHA-256 des paramètres triés
   suivis du secret (« Authentication signatures » de la documentation Cloudinary) ;
 - **lister** un dossier (`GET /v1_1/<cloud>/resources/image/upload?prefix=`, API Admin) :
-  authentification de base, clé et secret.
+  authentification de base, clé et secret ;
+- **consommation** du compte (`GET /v1_1/<cloud>/usage`, même authentification, ADR 0164).
 
 Le secret ne sort jamais du serveur : ni dans une réponse de l'API CoGes, ni vers le
 navigateur, qui ne parle jamais à l'API Cloudinary (il lit seulement les images
@@ -19,7 +20,8 @@ import hashlib
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
@@ -55,6 +57,17 @@ class UploadedImage:
 class StoredImage:
     public_id: str
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class AccountUsage:
+    """Consommation rapportée à la limite. `basis` nomme le compteur retenu."""
+
+    percent: Decimal
+    basis: str
+    used: Decimal | None
+    limit: Decimal | None
+    as_of: date | None
 
 
 def signature(params: Mapping[str, str], secret: str) -> str:
@@ -164,3 +177,56 @@ def list_folder(
         cursor = body.get("next_cursor") or None
         if cursor is None:
             return found
+
+
+#: Compteurs regardés quand le total en crédits n'est pas rendu.
+_METERS = ("transformations", "bandwidth", "storage")
+
+
+def _decimal(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() and number >= 0 else None
+
+
+def _meter(body: Mapping[str, Any], name: str, as_of: date | None) -> AccountUsage | None:
+    item = body.get(name)
+    if not isinstance(item, Mapping):
+        return None
+    used, limit = _decimal(item.get("usage")), _decimal(item.get("limit"))
+    percent = _decimal(item.get("used_percent"))
+    if percent is None and used is not None and limit:
+        percent = used * 100 / limit
+    if percent is None:
+        return None
+    return AccountUsage(
+        percent=percent.quantize(Decimal("0.01")), basis=name, used=used, limit=limit, as_of=as_of
+    )
+
+
+def usage(account: CloudinaryAccount, *, client: httpx.Client) -> AccountUsage:
+    """Part consommée de la limite du compte (transformations et trafic : 30 jours glissants).
+
+    Le total en crédits s'il est rendu (la documentation ne le montre pas), sinon le plus
+    élevé des trois compteurs : c'est lui qui bloquera le premier.
+    """
+    try:
+        response = client.get(account.url("usage"), auth=(account.api_key, account.api_secret))
+    except httpx.HTTPError as exc:
+        raise CloudinaryError("Cloudinary injoignable (consommation).") from exc
+    body = _json(response, "la consommation")
+    try:
+        as_of = date.fromisoformat(str(body.get("last_updated"))[:10])
+    except ValueError:
+        as_of = None
+    total = _meter(body, "credits", as_of)
+    if total is not None:
+        return total
+    meters = [found for name in _METERS if (found := _meter(body, name, as_of))]
+    if not meters:
+        raise CloudinaryError("Réponse incomplète de Cloudinary (consommation).")
+    return max(meters, key=lambda meter: meter.percent)

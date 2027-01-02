@@ -18,11 +18,12 @@ from app.core.deps import (
     require_platform_role,
 )
 from app.core.repository import MAX_PAGE_SIZE
-from app.modules.system import service
+from app.modules.system import consumption, service
 from app.modules.system.schemas import (
     JobRunPage,
     OutboxHealth,
     PlatformOutbox,
+    PlatformUsage,
     WorkersHealth,
 )
 
@@ -130,3 +131,12 @@ def outbox(
     rejouer à la main (`docs/runbooks/workers.md`). Jamais son contenu.
     """
     return service.platform_outbox(platform.session, page=page, page_size=page_size, now=now)
+
+
+@platform_router.get("/usage", response_model=PlatformUsage)
+def usage(platform: Monitoring) -> PlatformUsage:
+    """Consommation relevée chaque matin et alertes en cours (ADR 0164).
+
+    Cloudinary, base et disque : des tailles et des pourcentages, aucune entreprise.
+    """
+    return consumption.read_usage(platform.session)

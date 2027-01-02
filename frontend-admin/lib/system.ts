@@ -33,6 +33,14 @@ const JOB_LABELS: Record<string, string> = {
   "system.purge_job_runs": "Purge de l'historique des tâches",
   "platform.subscriptions_daily": "Fin des essais",
   "platform.trial_notice": "Fin des essais",
+  "platform.renewal_notice": "Relances des boutiques",
+  "platform.support_sessions_close": "Fermeture des accès support",
+  "platform.usage_daily": "Relevé de la consommation",
+  "signup.maintenance": "Demandes d'inscription",
+  "products.sweep_photos_all": "Photos orphelines",
+  "products.sweep_photos": "Photos orphelines",
+  "quotes.daily_all": "Devis arrivés à échéance",
+  "quotes.daily": "Devis arrivés à échéance",
 };
 
 export function jobLabel(job: string): string {
@@ -89,3 +97,41 @@ function splitOnce(code: string): [string, string?] {
   const at = code.indexOf(":");
   return at < 0 ? [code] : [code.slice(0, at), code.slice(at + 1)];
 }
+
+// ------------------------------------------------------ consommation (ADR 0164)
+
+/** Le compteur Cloudinary retenu : le total en crédits, sinon le plus élevé des trois. */
+export const BASIS_LABELS: Record<string, string> = {
+  credits: "crédits, sur 30 jours",
+  transformations: "transformations d'images, sur 30 jours",
+  bandwidth: "trafic, sur 30 jours",
+  storage: "stockage",
+};
+
+const SIZE_UNITS = ["octets", "Ko", "Mo", "Go", "To"];
+const SIZE = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+/** « 470 Mo », « 1,2 Go » : puissances de 1 024, comme la base et `df -h`. */
+export function formatBytes(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${SIZE.format(value)}\u202f${SIZE_UNITS[unit]}`;
+}
+
+/** « 20 600 sur 25 000 », ou en octets pour le trafic et le stockage. */
+export function formatMeter(basis: string, used: string, limit: string): string {
+  const inBytes = basis === "bandwidth" || basis === "storage";
+  const show = (value: string) =>
+    inBytes ? formatBytes(Number(value)) : SIZE.format(Number(value));
+  return `${show(used)} sur ${show(limit)}`;
+}
+
+const MONTH = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+const SHORT_MONTH = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
+
+export const monthLabel = (day: string) => MONTH.format(new Date(day));
+export const shortMonthLabel = (day: string) => SHORT_MONTH.format(new Date(day));

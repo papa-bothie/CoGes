@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -170,3 +172,80 @@ class PlatformOutbox(BaseModel):
 
     lag: OutboxLag
     dead_letters: DeadLetterPage
+
+
+# ------------------------------------------------------------ consommation (ADR 0164)
+
+
+class CloudinaryUsage(BaseModel):
+    """Part de la limite Cloudinary. Transformations et trafic : 30 jours glissants."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: Literal["ok", "not_configured", "unavailable"]
+    percent: Decimal | None
+    #: Compteur retenu : `credits`, `transformations`, `bandwidth` ou `storage`.
+    basis: str | None
+    used: Decimal | None
+    limit: Decimal | None
+    #: Date des chiffres chez Cloudinary, souvent la veille.
+    as_of: date | None
+
+
+class TableSize(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    size_bytes: int
+
+
+class DiskUsage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_bytes: int
+    free_bytes: int
+    percent: int
+
+
+class UsageDay(BaseModel):
+    """Le dernier relevé. Aucune donnée d'une entreprise."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    measured_at: datetime
+    cloudinary: CloudinaryUsage
+    database_bytes: int
+    largest_tables: list[TableSize]
+    #: `None` : place illisible depuis le worker.
+    disk: DiskUsage | None
+
+
+class DatabaseMonth(BaseModel):
+    """Taille de la base au premier jour relevé du mois."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    database_bytes: int
+
+
+class OpenAlert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    detail: str
+    opened_at: datetime
+    last_notified_at: datetime | None
+
+
+class PlatformUsage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    latest: UsageDay | None
+    months: list[DatabaseMonth]
+    alerts: list[OpenAlert]
+    #: Ce qui manque pour que les alertes partent ; `None` : tout est réglé.
+    email_missing: Literal["address", "smtp"] | None
+    cloudinary_threshold: int
+    disk_threshold: int

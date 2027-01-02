@@ -2,6 +2,7 @@
 
     deploy/scripts/e2e.sh system healthy            # tout va bien
     deploy/scripts/e2e.sh system missing-heartbeat  # le worker ne bat plus
+    deploy/scripts/e2e.sh system usage              # trois mois de consommation, une alerte
     deploy/scripts/e2e.sh system build-exports      # produit les exports en attente
     deploy/scripts/e2e.sh system legal-stale <e-mail>   # acceptation d'une ancienne version
     deploy/scripts/e2e.sh system signup-link <e-mail>   # le lien qu'aurait envoyé le worker
@@ -19,6 +20,7 @@ le battement du worker. Jamais ailleurs que sur `coges_e2e` et un Redis local :
 
 from __future__ import annotations
 
+import json
 import sys
 
 from sqlalchemy import create_engine, text
@@ -84,6 +86,44 @@ def healthy() -> None:
 def missing_heartbeat() -> None:
     _engine_url()
     heartbeat.redis_client().delete(heartbeat.heartbeat_key("worker", HOST))
+
+
+def usage() -> None:
+    """Trois mois de consommation relevée et une alerte en cours (ADR 0164)."""
+    engine = create_engine(_engine_url())
+    tables = [
+        {"name": name, "size_bytes": size * 1024**2}
+        for name, size in (("audit_logs", 210), ("inventory_movements", 120), ("sale_items", 64))
+    ]
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM platform_alerts"))
+            connection.execute(text("DELETE FROM platform_usage_daily"))
+            connection.execute(
+                text(
+                    "INSERT INTO platform_usage_daily (day, measured_at, cloudinary_state, "
+                    "cloudinary_percent, cloudinary_basis, cloudinary_used, cloudinary_limit, "
+                    "cloudinary_as_of, database_bytes, largest_tables, disk_total_bytes, "
+                    "disk_free_bytes, disk_percent) "
+                    "SELECT day, day + time '07:00', 'ok', 82.4, 'transformations', 20600, "
+                    "25000, day - 1, size * 1048576, CAST(:tables AS jsonb), "
+                    "40 * 1073741824::bigint, 24 * 1073741824::bigint, 40 "
+                    "FROM (VALUES (date_trunc('month', now())::date - interval '2 months', 300), "
+                    "(date_trunc('month', now())::date - interval '1 month', 380), "
+                    "(date_trunc('month', now())::date, 470)) v (moment, size), "
+                    "LATERAL (SELECT v.moment::date AS day) d"
+                ),
+                {"tables": json.dumps(tables)},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO platform_alerts (key, detail, opened_at, last_notified_at) "
+                    "VALUES ('cloudinary', 'Photos (Cloudinary) : 82 % de la limite "
+                    "(transformations d''images).', now(), now())"
+                )
+            )
+    finally:
+        engine.dispose()
 
 
 def build_exports() -> None:
@@ -308,6 +348,7 @@ def reserve_off(slug: str) -> None:
 
 if __name__ == "__main__":
     actions = {
+        "usage": usage,
         "healthy": healthy,
         "missing-heartbeat": missing_heartbeat,
         "build-exports": build_exports,
