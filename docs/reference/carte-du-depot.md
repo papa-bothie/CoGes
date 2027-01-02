@@ -11,7 +11,7 @@ coges/
 │   ├── guides/                ← guides d'usage (formats d'import…)
 │   ├── prompts/               ← prompts de phase 00 → 20
 │   ├── prompt-sur-site/       ← les six lots de l'installation sur site
-│   └── runbooks/              ← guides d'intervention (vps, déploiement, workers, sauvegarde, textes légaux, inscriptions, e-mails, notifications, photos, sur site, offres et abonnements, relances et suspensions, effacement d'une boutique)
+│   └── runbooks/              ← guides d'intervention (vps, déploiement, workers, sauvegarde, textes légaux, inscriptions, e-mails, notifications, photos, sur site, offres et abonnements, relances et suspensions, effacement d'une boutique, consommation et alertes)
 ├── backend/                   ← FastAPI, modules, workers, migrations, tests (dont tests/perf)
 ├── frontend/                  ← Next.js App Router (commerçants)
 ├── frontend-admin/            ← administration de la plateforme (ADR 0089), sur admin.<domaine>

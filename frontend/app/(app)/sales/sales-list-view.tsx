@@ -77,6 +77,8 @@ function DayHeading({
 
 function SaleRow({ sale, timeZone, currency }: { sale: Sale; timeZone: string; currency: string }) {
   const pill = salePill(sale, currency);
+  // Annulée : dite en mots, barrée et en encre secondaire, comme en Caisse. Pas d'opacité,
+  // elle faisait passer le texte sous 4,5:1.
   const cancelled = sale.status === "cancelled";
   return (
     <div className="flex items-center gap-2 rounded-[18px] hover:bg-muted">
@@ -85,12 +87,13 @@ function SaleRow({ sale, timeZone, currency }: { sale: Sale; timeZone: string; c
         className={cn(
           "flex min-h-[100px] min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] px-4 py-3.5 text-foreground",
           "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          cancelled && "opacity-60",
         )}
       >
         <Avatar name={sale.customer_name} rubrique="clients" size="moyen" />
         <span className="min-w-0 flex-[1_1_200px]">
-          <span className="block text-libelle">{sale.customer_name ?? labels.sales.anonymous}</span>
+          <span className={cn("block text-libelle", cancelled && "text-encre-2")}>
+            {sale.customer_name ?? labels.sales.anonymous}
+          </span>
           <span className="block text-muted-foreground">
             {t.line(
               displayNumber(sale.sale_no),
@@ -99,7 +102,12 @@ function SaleRow({ sale, timeZone, currency }: { sale: Sale; timeZone: string; c
             )}
           </span>
         </span>
-        <span className={cn("text-[19px] font-extrabold numeric", cancelled && "line-through")}>
+        <span
+          className={cn(
+            "text-[19px] font-extrabold numeric",
+            cancelled && "text-encre-2 line-through",
+          )}
+        >
           {formatAmount(sale.total, currency)}
         </span>
         {pill && <StatusPill status={pill.status} amount={pill.amount} className="min-w-[140px]" />}
