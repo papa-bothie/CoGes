@@ -15,6 +15,8 @@ Depuis l'administration (`admin.<domaine>`, compte de l'équipe, ADR 0090) :
   planificateur, file Celery, retard de l'outbox, chaque tâche de `beat.py`, et la liste
   des événements au rebut (identifiant, type, date, tentatives — jamais leur contenu) ;
   rafraîchi toutes les 30 s ;
+- **Système**, section **Consommation** : Cloudinary, base et disque, relevés chaque matin, avec
+  leurs alertes par e-mail (`consommation-et-alertes.md`) ;
 - **Tâches** : l'historique des 90 derniers jours, filtrable par statut ; un clic sur une
   ligne en échec montre le message court enregistré (classe d'exception et SQLSTATE).
   Une tâche qui échoue de plus en plus souvent s'y voit avant de tomber pour de bon.

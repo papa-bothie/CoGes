@@ -93,7 +93,8 @@ https://<domaine>/api/v1/system/workers` (jeton dans `/etc/coges/coges.env`).
 
 ## Disque plein
 
-**Ce qu'on voit.** `check.sh` : « / plein à 9x % ». Les déploiements échouent, Redis ne
+**Ce qu'on voit.** Un e-mail « Disque du serveur » à 85 % (`consommation-et-alertes.md`), ou
+`check.sh` : « / plein à 9x % ». Les déploiements échouent, Redis ne
 peut plus écrire son journal. **Urgence : immédiat au-dessus de 95 %.**
 
 **Faire.**
@@ -277,6 +278,8 @@ valides reprennent à la requête suivante.
 - [ ] `sudo fail2ban-client status sshd` : beaucoup de bannissements ? Envisager un port
       SSH non standard (`bootstrap.sh --ssh-port`).
 - [ ] Certificat : plus de 30 jours restants (`check.sh`).
+- [ ] Administration, page Système, « Consommation » : courbe de la base, plus grosses
+      tables, Cloudinary (`consommation-et-alertes.md`, § 5).
 - [ ] Journal des déploiements et des tâches de nuit (`make ops-status` depuis le poste).
 - [ ] Sentry : nouveaux problèmes `component:api|worker|relay` ?
 - [ ] Une fois par trimestre : un exercice « reconstruire le VPS » sur un VPS jetable,

@@ -36,9 +36,9 @@ aléatoire.
 
 ## 4. Surveiller le quota
 
-Console Cloudinary → **Usage** : stockage, bande passante et transformations du mois. Le
-plan gratuit est mesuré en « crédits » ; une alerte d'usage peut être posée dans les
-réglages du compte. Le balayage de nuit fait un appel à l'API Admin par entreprise
+CoGes relève la consommation chaque matin et prévient à 80 % : `consommation-et-alertes.md`, § 1.
+À la main : console Cloudinary → **Usage** (stockage, et trafic et transformations des 30 derniers
+jours). Le plan gratuit est mesuré en « crédits ». Le balayage de nuit fait un appel à l'API Admin par entreprise
 (04 h 45) : surveiller la limite horaire de l'API Admin du plan si les boutiques se
 comptent en centaines.
 
