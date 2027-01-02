@@ -132,7 +132,7 @@ def test_a_new_shop_has_never_sold(client: TestClient, headers: dict[str, str]) 
     assert _one(client, headers, _shop()) == {
         "plan_name": "Pro",
         "active_products": 0,
-        "max_products": None,
+        "max_products": 500,
         "photo_count": 0,
         "last_sale_at": None,
         "days_since_last_sale": None,

@@ -12,7 +12,7 @@
       "semiannual": 29400,
       "annual": 52920,
       "maxUsers": 3,
-      "maxProducts": null,
+      "maxProducts": 500,
       "features": [
         "sales",
         "purchases",

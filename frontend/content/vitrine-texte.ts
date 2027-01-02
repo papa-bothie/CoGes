@@ -201,6 +201,9 @@ export const texte = {
      * pas de troisième position dans la bascule. */
     durations: "Paiement possible par mois, par 6 mois ou par an.",
     users: (count: number) => `Jusqu'à ${count} personnes`,
+    /** `null` : sans limite (ADR 0165). */
+    products: (max: number | null) =>
+      max === null ? "Articles sans limite" : `Jusqu'à ${max} articles actifs`,
     everythingIn: (name: string) => `Tout ${name}, et en plus :`,
     trial: `${TRIAL_DAYS} jours d'essai gratuit sur Pro`,
     /** Première carte (prompt 42) : le « 0 F » vient de `offres.trialPrice`, formaté par la section. */

@@ -1,7 +1,7 @@
-<!-- version: 2026-12-27 -->
+<!-- version: 2027-02-03 -->
 # Politique de confidentialité
 
-**Version 1.1 — en vigueur le 27 décembre 2026**
+**Version 1.2 — en vigueur le 3 février 2027**
 
 Cette politique explique quelles données personnelles CoGes traite, pourquoi, combien de temps, et quels sont vos droits, conformément à la **loi sénégalaise n° 2008-12 du 25 janvier 2008** sur la protection des données à caractère personnel.
 
@@ -16,6 +16,7 @@ Cette politique explique quelles données personnelles CoGes traite, pourquoi, c
 | --- | --- |
 | Comptes utilisateurs | nom, téléphone, e-mail, rôle, mot de passe (stocké uniquement sous forme chiffrée irréversible) |
 | Entreprise et abonnement | nom de l'entreprise, offre, paiements, historique d'abonnement |
+| Usage du Service, vu par l'équipe CoGes | pour chaque entreprise : nombre d'articles actifs, nombre de photos et date de la dernière vente, sans aucun montant ni nombre de ventes |
 | Demandes d'inscription | nom, téléphone, e-mail, nom de l'entreprise |
 | Clients et fournisseurs du commerçant | nom, téléphone, e-mail, adresse, NINEA et registre de commerce (clients entreprises), achats, dettes et paiements |
 | Données techniques | adresse IP, navigateur, dates de connexion, journal des actions sensibles (audit), adresse de notification du téléphone si les notifications sont activées |
@@ -29,6 +30,7 @@ CoGes ne collecte pas de données sensibles (santé, religion, opinions…) et d
 | Créer et gérer les comptes, fournir le Service | exécution du contrat (CGU/CGV) |
 | Gérer les abonnements et paiements | exécution du contrat |
 | Envoyer les e-mails de service et les notifications (inscription, alertes, rappels d'abonnement) | exécution du contrat |
+| Suivre les limites des offres et repérer les entreprises qui n'utilisent plus le Service | intérêt légitime |
 | Sécuriser le Service (connexions, double authentification admin, audit, détection d'erreurs) | intérêt légitime de sécurité |
 | Répondre aux demandes et réclamations | intérêt légitime |
 
@@ -95,4 +97,4 @@ Vous disposez des droits d'**accès**, de **rectification**, d'**opposition** po
 
 ## 10. Modification
 
-Cette politique peut évoluer. Toute modification importante est annoncée dans l'application avant son entrée en vigueur.
+Cette politique peut évoluer. Toute modification importante est annoncée par e-mail ou dans l'application avant son entrée en vigueur.

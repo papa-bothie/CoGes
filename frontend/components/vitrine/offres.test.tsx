@@ -78,6 +78,15 @@ describe("vitrine : Nos offres (prompt 41, B5)", () => {
     expect(within(business).queryByText(/24/)).toBeNull();
   });
 
+  it("chaque carte dit sa limite d'articles, tirée de la source partagée", () => {
+    render(<NosOffres signupEnabled />);
+    const pro = screen.getByRole("heading", { name: "CoGes Pro" }).closest("li")!;
+    expect(PRO.maxProducts).toBe(500);
+    expect(within(pro).getByText(`Jusqu'à ${PRO.maxProducts} articles actifs`)).toBeVisible();
+    const business = screen.getByRole("heading", { name: "CoGes Business" }).closest("li")!;
+    expect(within(business).getByText("Articles sans limite")).toBeVisible();
+  });
+
   it("l'inventaire est en service : seule la facture à vos couleurs est « bientôt »", () => {
     expect(FEATURE_LABELS.physical_inventory).toBe("Inventaire du stock");
     const soon = Object.entries(FEATURE_LABELS).filter(([, label]) => /bientôt/i.test(label));

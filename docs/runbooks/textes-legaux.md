@@ -2,9 +2,14 @@
 
 Conditions générales d'utilisation et de vente et politique de confidentialité (ADR 0117).
 Les textes vivent dans `frontend/content/legal/` ; le serveur garde leur version dans
-`backend/app/core/legal.py` (`LEGAL_VERSION`). Une nouvelle version redemande
-l'acceptation à **chaque gérant** dès sa requête suivante ; les employés ne sont jamais
-bloqués (ADR 0153).
+`backend/app/core/legal.py`, en deux dates (ADR 0165) :
+
+- `LEGAL_VERSION` : la version publiée, celle qu'enregistre une nouvelle inscription ;
+- `ACCEPTANCE_REQUIRED_SINCE` : la plus ancienne acceptation qui suffit encore.
+
+Une version **sans nouvelle acceptation** ne change que la première : personne n'est arrêté.
+Une version **à accepter de nouveau** change les deux : chaque gérant est arrêté dès sa
+requête suivante. Les employés ne sont jamais bloqués (ADR 0153).
 
 ## Étapes
 
@@ -16,12 +21,14 @@ bloqués (ADR 0153).
    `<!-- version: AAAA-MM-JJ -->`. Si seul un des deux textes change, seule sa ligne
    change.
 4. **Changer `LEGAL_VERSION`** dans `backend/app/core/legal.py` : la **plus récente** des
-   deux dates. `tests/unit/test_legal_version.py` échoue tant que ce n'est pas fait.
+   deux dates. S'il faut redemander l'acceptation, mettre aussi `ACCEPTANCE_REQUIRED_SINCE`
+   à cette valeur ; sinon, ne pas y toucher.
+   `tests/unit/test_legal_version.py` échoue tant que les textes et la constante diffèrent.
    Le même test refuse un crochet oublié (« [à définir] », « [à confirmer] », « [date …] »).
-   Changer un prix, une durée ou une offre : le tableau de l'article 6 doit suivre
+   Changer un prix, une durée, une limite ou une offre : le tableau de l'article 6 doit suivre
    `frontend/content/offres.json`, le même fichier de tests compare les deux.
 5. **Dire ce qui change** en une phrase : `labels.legal.acceptance.changes`
-   (`frontend/lib/labels.ts`), montrée au gérant qui avait accepté une autre version.
+   (`frontend/lib/labels.ts`), montrée au gérant qui doit accepter de nouveau.
 6. **Vérifier en local** :
    - `make test` (ou au moins `uv run --directory backend pytest tests/unit/test_legal_version.py`) ;
    - `make front-check` : le build échoue si le texte contient un élément Markdown non pris
@@ -33,18 +40,21 @@ bloqués (ADR 0153).
    fusionner.
 8. **Déployer** : Actions → « Déployer » → production, puis sur le VPS
    `sudo -u deploy /opt/coges/deploy.sh production vX.Y.Z`. Aucune migration n'est
-   nécessaire.
+   nécessaire pour le texte seul ; la 1.2 vient avec la révision 0070 (limite de Pro).
 
 ## Ce qui se passe ensuite
 
 - Les pages publiques montrent la nouvelle version tout de suite : elles sont rendues au
   build et le service worker ne garde aucune page.
-- À sa requête suivante, chaque gérant reçoit 409 `legal_acceptance_required` : le front
-  ouvre « Avant de continuer ». Une fois la case cochée, la version et l'heure sont
+- Si la version est à accepter de nouveau : à sa requête suivante, chaque gérant reçoit
+  409 `legal_acceptance_required` et le front ouvre « Avant de continuer ». Une fois la case cochée, la version et l'heure sont
   enregistrées sur `users` (`legal_accepted_version`, `legal_accepted_at`) avec une ligne
   d'audit critique.
-- Les conditions (article 15) promettent un préavis de 30 jours : annoncer la nouvelle
-  version dans l'application **avant** de la publier ainsi.
+- Les conditions (article 15) et la confidentialité (article 10) promettent une annonce **par
+  e-mail ou dans l'application avant** l'entrée en vigueur. Aucun message n'existe dans
+  l'application : envoyer l'e-mail aux gérants, et garder sa date et la liste des destinataires.
+- La 1.2 entre en vigueur le **3 février 2027** : e-mail au plus tard le 4 janvier (la 1.1
+  promettait 30 jours), déploiement le 3 février, pas avant.
 
 ## Un client demande la suppression de ses données
 

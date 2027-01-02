@@ -7,7 +7,7 @@
 #   deploy/scripts/e2e.sh front   # front sur :3100, branché sur l'API e2e (build séparé)
 #   deploy/scripts/e2e.sh admin   # administration (frontend-admin) sur :3200, même API e2e
 #   deploy/scripts/e2e.sh system healthy|missing-heartbeat   # état de la zone B (ADR 0090)
-#   deploy/scripts/e2e.sh system legal-stale <e-mail>        # textes légaux à réaccepter (ADR 0117)
+#   deploy/scripts/e2e.sh system legal-stale <e-mail> [version]  # textes légaux à réaccepter (ADR 0117)
 #   deploy/scripts/e2e.sh system signup-link <e-mail>        # lien de vérification d'une demande (ADR 0118)
 #   deploy/scripts/e2e.sh system plan <code> <offre>         # change l'offre d'une boutique (ADR 0148)
 #   deploy/scripts/e2e.sh system reserve-off <code>          # réserve vidée au magasin puis fermée (ADR 0148)
